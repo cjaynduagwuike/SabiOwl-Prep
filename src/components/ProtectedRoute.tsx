@@ -1,0 +1,105 @@
+import { Navigate } from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { useAuth } from '../context/useAuth'
+
+interface ProtectedRouteProps {
+  children: ReactNode
+  allowIncomplete?: boolean
+}
+
+function LoadingView() {
+  return (
+    <main className="grid min-h-screen place-items-center px-4">
+      <p className="text-body-md text-ink-secondary" role="status">
+        Loading your SabiOwl Prep account…
+      </p>
+    </main>
+  )
+}
+
+function ProfileErrorView({ onRetry, message }: { onRetry: () => void; message: string }) {
+  return (
+    <main className="mx-auto grid min-h-screen max-w-[420px] place-items-center px-4">
+      <section className="w-full border-l-[3px] border-l-alert-crimson bg-paper p-4">
+        <h1 className="text-headline-md font-bold text-ink-primary">
+          Your profile could not be loaded
+        </h1>
+        <p className="mt-2 text-body-sm text-ink-secondary">{message}</p>
+        <button
+          className="mt-4 rounded bg-brand-navy px-4 py-2 text-label-lg font-semibold text-on-brand-navy transition-colors duration-state-change hover:bg-brand-navy-hover"
+          onClick={onRetry}
+          type="button"
+        >
+          Try again
+        </button>
+      </section>
+    </main>
+  )
+}
+
+export function ProtectedRoute({
+  children,
+  allowIncomplete = false,
+}: ProtectedRouteProps) {
+  const { user, profile, loading, error, refreshProfile } = useAuth()
+
+  if (loading) {
+    return <LoadingView />
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />
+  }
+  if (!profile) {
+    return (
+      <ProfileErrorView
+        message={error ?? 'The profile query returned no profile row.'}
+        onRetry={() => {
+          void refreshProfile(user.id).catch(() => undefined)
+        }}
+      />
+    )
+  }
+
+  const onboardingComplete = Boolean(
+    profile.institution_id &&
+      profile.department_id &&
+      profile.level !== null &&
+      profile.study_pace,
+  )
+  if (!allowIncomplete && !onboardingComplete) {
+    return <Navigate to="/onboarding" replace />
+  }
+
+  return children
+}
+
+export function LoginRoute({ children }: { children: ReactNode }) {
+  const { user, profile, loading, error, refreshProfile } = useAuth()
+
+  if (loading) {
+    return <LoadingView />
+  }
+  if (!user) {
+    return children
+  }
+  if (!profile) {
+    return (
+      <ProfileErrorView
+        message={error ?? 'The profile query returned no profile row.'}
+        onRetry={() => {
+          void refreshProfile(user.id).catch(() => undefined)
+        }}
+      />
+    )
+  }
+
+  const onboardingComplete = Boolean(
+    profile.institution_id &&
+      profile.department_id &&
+      profile.level !== null &&
+      profile.study_pace,
+  )
+  return (
+    <Navigate to={onboardingComplete ? '/' : '/onboarding'} replace />
+  )
+}
