@@ -15,6 +15,18 @@ interface GuidedLearningStepFlowProps {
   onOpenVerifyModal: (checkId: string) => void;
 }
 
+function renderInlineBold(text: string) {
+  return text.split(/(\*\*.*?\*\*)/g).map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={idx} className="font-semibold text-[#0F172A]">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
 export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
   courseId,
   weekNumber,
@@ -94,10 +106,10 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
       </div>
 
       {stumbles > 5 && (
-        <div className="bg-[#FEF3C7] border border-[#D97706]/40 p-2.5 rounded-[4px] text-xs text-[#B45309]">
-          <strong>High Friction Step:</strong> Over {stumbles} students stumbled
-          on this transition. Watch sign rules closely.
-        </div>
+        <p className="text-[12px] text-[#64748B]">
+          Common sticking point ({stumbles} students pinned this step) — watch
+          the sign changes closely.
+        </p>
       )}
 
       <div className="bg-[#F3F8F9] p-3 rounded-[6px] font-mono text-center text-sm text-[#0F172A] border border-[#E2ECEF] overflow-x-auto">
@@ -109,28 +121,33 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
       </p>
 
       {step.trap_note && (
-        <div className="bg-red-50 border-l-2 border-red-500 p-2 text-xs text-red-900">
-          <strong>Trap Note:</strong> {step.trap_note}
+        <div className="border-l-2 border-[#B91C1C] bg-red-50/70 px-3 py-2 text-[12px] text-red-900">
+          <span className="font-semibold">Trap: </span>
+          {step.trap_note}
         </div>
       )}
 
       {approvedNote && (
-        <div className="bg-[#E6F4F1] border border-[#0D9488]/30 rounded-[4px] p-2.5 text-xs text-[#0F766E]">
-          <div className="font-bold pb-1">
+        <div className="border-l-2 border-[#0D9488] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#334155]">
+          <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#0F766E]">
             {approvedNote.isAdminVerified
               ? "Admin Verified Note"
-              : "Curated Sample Note"}
+              : "Curated Note"}
           </div>
-          <div>{approvedNote.text}</div>
+          <p className="leading-relaxed">
+            {renderInlineBold(approvedNote.text)}
+          </p>
         </div>
       )}
 
       {localSessionPreviewNote && (
-        <div className="bg-[#FEF3C7] border border-[#D97706]/40 rounded-[4px] p-2.5 text-xs text-[#92400E]">
-          <div className="font-bold pb-1">
-            Unpublished Demo Preview (Local Session Only)
+        <div className="border-l-2 border-[#64748B] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#475569]">
+          <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+            Demo Preview · Local Only
           </div>
-          <div>{localSessionPreviewNote}</div>
+          <p className="leading-relaxed">
+            {renderInlineBold(localSessionPreviewNote)}
+          </p>
         </div>
       )}
 
