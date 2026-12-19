@@ -30,16 +30,8 @@ interface RecommendedFocus {
 }
 
 export function CommandCentrePage() {
-  const {
-    user,
-    isAnonymous,
-    isAdmin,
-    role,
-    profile,
-    resetJudgeDemo,
-    actionLoading,
-    error,
-  } = useAuth();
+  const { user, isAnonymous, profile, resetJudgeDemo, actionLoading, error } =
+    useAuth();
   const { activeCourse, error: courseError } = useCourses();
 
   const [resetComplete, setResetComplete] = useState(false);
@@ -48,20 +40,6 @@ export function CommandCentrePage() {
   const [coveragePct, setCoveragePct] = useState(0);
   const [recommended, setRecommended] = useState<RecommendedFocus | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
-
-  const name = isAnonymous
-    ? "Anonymous Judge Demo"
-    : profile?.display_name || user?.email || "Signed-in student";
-  const roleLabel = isAnonymous ? "Judge Demo" : isAdmin ? "Admin" : "Student";
-  const context = [
-    profile?.institution?.name,
-    profile?.department?.name,
-    profile?.level === null || profile?.level === undefined
-      ? undefined
-      : `${profile.level}L`,
-  ]
-    .filter((value): value is string => Boolean(value))
-    .join(" · ");
 
   useEffect(() => {
     const course = activeCourse;
