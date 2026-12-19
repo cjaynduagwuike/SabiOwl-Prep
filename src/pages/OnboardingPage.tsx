@@ -1,0 +1,496 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { MaterialIcon } from '../components/MaterialIcon'
+import { useAuth } from '../context/useAuth'
+import { fetchDepartments, fetchEligibleCourses, fetchInstitutions } from '../lib/catalog'
+import {
+  readSelectedCourseIds,
+  saveCourseSelection,
+} from '../lib/courseSelection'
+import { supabase } from '../lib/supabase'
+import type {
+  AcademicLevel,
+  Course,
+  Department,
+  Institution,
+  StudyPace,
+} from '../types/database'
+
+const levels: AcademicLevel[] = [100, 200, 300, 400, 500]
+const paceHours: Record<StudyPace, number> = {
+  light: 3,
+  steady: 6,
+  crunch: 10,
+}
+
+function messageFromError(error: unknown): string {
+  return error instanceof Error ? error.message : 'Onboarding could not be saved.'
+}
+
+export function OnboardingPage() {
+  const { user, profile, refreshProfile, error: authError } = useAuth()
+  const navigate = useNavigate()
+  const [institutions, setInstitutions] = useState<Institution[]>([])
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [courses, setCourses] = useState<Course[]>([])
+  const [departmentDataFor, setDepartmentDataFor] = useState<string | null>(null)
+  const [courseDataFor, setCourseDataFor] = useState<string | null>(null)
+  const [institutionId, setInstitutionId] = useState(profile?.institution_id ?? '')
+  const [departmentId, setDepartmentId] = useState(profile?.department_id ?? '')
+  const [level, setLevel] = useState(
+    profile?.level === null || profile?.level === undefined
+      ? ''
+      : String(profile.level),
+  )
+  const [studyPace, setStudyPace] = useState<StudyPace>(
+    profile?.study_pace ?? 'light',
+  )
+  const [weeklyHours, setWeeklyHours] = useState(
+    profile?.weekly_budget_hours ?? paceHours.light,
+  )
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const userId = user?.id ?? null
+  const courseQueryKey = `${institutionId}|${departmentId}|${level}`
+  const departmentLoading = Boolean(
+    institutionId && departmentDataFor !== institutionId,
+  )
+  const courseLoading = courseDataFor !== courseQueryKey
+  const visibleDepartments =
+    departmentDataFor === institutionId ? departments : []
+  const visibleCourses =
+    courseDataFor === courseQueryKey ? courses : []
+
+  useEffect(() => {
+    let active = true
+    void fetchInstitutions()
+      .then((rows) => {
+        if (active) {
+          setInstitutions(rows)
+          setError(null)
+        }
+      })
+      .catch((catalogError: unknown) => {
+        if (active) {
+          setError(messageFromError(catalogError))
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setCatalogLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    if (!institutionId) {
+      return () => {
+        active = false
+      }
+    }
+
+    void fetchDepartments(institutionId)
+      .then((rows) => {
+        if (!active) {
+          return
+        }
+        setDepartments(rows)
+        setDepartmentDataFor(institutionId)
+        setDepartmentId((current) =>
+          rows.some((department) => department.id === current) ? current : '',
+        )
+      })
+      .catch((departmentError: unknown) => {
+        if (active) {
+          setDepartmentDataFor(institutionId)
+          setError(messageFromError(departmentError))
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [institutionId])
+
+  useEffect(() => {
+    let active = true
+    const numericLevel = levels.find((item) => String(item) === level) ?? null
+    void fetchEligibleCourses(
+      departmentId || null,
+      numericLevel,
+      institutionId || null,
+    )
+      .then((rows) => {
+        if (!active) {
+          return
+        }
+        setCourses(rows)
+        setCourseDataFor(courseQueryKey)
+        const storedValid = userId
+          ? readSelectedCourseIds(userId).filter((id) =>
+              rows.some((course) => course.id === id),
+            )
+          : []
+        setSelectedCourseIds((current) => {
+          const currentValid = current.filter((id) =>
+            rows.some((course) => course.id === id),
+          )
+          if (currentValid.length > 0) {
+            return currentValid
+          }
+          if (storedValid.length > 0) {
+            return storedValid
+          }
+          const preferred =
+            rows.find((course) => course.code === 'MTH 101') ?? rows[0]
+          return preferred ? [preferred.id] : []
+        })
+      })
+      .catch((courseError: unknown) => {
+        if (active) {
+          setCourseDataFor(courseQueryKey)
+          setError(messageFromError(courseError))
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [courseQueryKey, departmentId, institutionId, level, userId])
+
+  function toggleCourse(courseId: string) {
+    setSelectedCourseIds((current) =>
+      current.includes(courseId)
+        ? current.filter((id) => id !== courseId)
+        : [...current, courseId],
+    )
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    setNotice(null)
+
+    if (!user) {
+      setError('Sign in before saving study preferences.')
+      return
+    }
+    if (!institutionId || !departmentId || !level) {
+      setError('Choose an institution, department, and academic level.')
+      return
+    }
+    if (selectedCourseIds.length === 0) {
+      setError('Select at least one course.')
+      return
+    }
+    const academicLevel = levels.find((item) => String(item) === level)
+    if (!academicLevel) {
+      setError('Choose an academic level between 100L and 500L.')
+      return
+    }
+
+    const budget = Number(weeklyHours)
+    if (!Number.isFinite(budget) || budget < 1 || budget > 40) {
+      setError('Weekly study hours must be between 1.0 and 40.0.')
+      return
+    }
+
+    const activeCourseId = selectedCourseIds[0]
+    if (!activeCourseId) {
+      setError('Select an active course.')
+      return
+    }
+
+    setSaving(true)
+    try {
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({
+          institution_id: institutionId,
+          department_id: departmentId,
+          level: academicLevel,
+          study_pace: studyPace,
+          weekly_budget_hours: budget,
+        })
+        .eq('id', user.id)
+
+      if (updateError) {
+        throw updateError
+      }
+      saveCourseSelection(user.id, selectedCourseIds, activeCourseId)
+      await refreshProfile(user.id)
+      navigate('/', { replace: true })
+    } catch (saveError: unknown) {
+      setError(messageFromError(saveError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const paceOptions: Array<{
+    value: StudyPace
+    title: string
+    description: string
+  }> = [
+    {
+      value: 'light',
+      title: 'Light',
+      description: '1–3 hrs/week · Heavily abbreviated',
+    },
+    {
+      value: 'steady',
+      title: 'Steady',
+      description: '4–7 hrs/week · Mildly abbreviated',
+    },
+    {
+      value: 'crunch',
+      title: 'Crunch',
+      description: 'Exam preparation · Survival mode',
+    },
+  ]
+
+  return (
+    <main className="min-h-screen bg-canvas px-4 py-6 sm:py-8">
+      <div className="mx-auto w-full max-w-[420px]">
+        <header className="mb-6 flex items-center justify-between gap-3">
+          <Link to="/" aria-label="SabiOwl Prep" className="flex items-center gap-2">
+            <img
+              src="/sabiowl-logo.png"
+              alt="SabiOwl Prep"
+              className="h-12 w-12 object-contain"
+            />
+            <span className="text-title-md font-extrabold text-brand-navy">
+              SabiOwl <span className="font-semibold text-brand-teal">Prep</span>
+            </span>
+          </Link>
+          <span className="rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">
+            Study setup
+          </span>
+        </header>
+
+        <section className="border-b border-divider pb-5">
+          <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
+            <MaterialIcon name="tune" className="text-[17px]" />
+            Your study context
+          </p>
+          <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
+            Set up your learning account
+          </h1>
+          <p className="mt-2 text-body-md text-ink-secondary">
+            Choose your academic context and a realistic weekly study budget.
+          </p>
+        </section>
+
+        {notice && (
+          <p className="mt-4 border-l-[3px] border-l-brand-teal bg-badge-fill p-3 text-body-sm text-badge-ink" role="status">
+            {notice}
+          </p>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+          <div>
+            <label htmlFor="institution" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
+              Institution
+            </label>
+            <select
+              id="institution"
+              value={institutionId}
+              required
+              disabled={catalogLoading}
+              onChange={(event) => {
+                setInstitutionId(event.target.value)
+                setDepartmentId('')
+                setDepartmentDataFor(null)
+                setDepartments([])
+                setCourseDataFor(null)
+                setCourses([])
+                setSelectedCourseIds([])
+              }}
+              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
+            >
+              <option value="">
+                {catalogLoading ? 'Loading institutions…' : 'Select institution'}
+              </option>
+              {institutions.map((institution) => (
+                <option key={institution.id} value={institution.id}>
+                  {institution.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="department" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
+              Department
+            </label>
+            <select
+              id="department"
+              value={departmentId}
+              required
+              disabled={!institutionId || departmentLoading}
+              onChange={(event) => {
+                setDepartmentId(event.target.value)
+                setSelectedCourseIds([])
+              }}
+              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
+            >
+              <option value="">
+                {departmentLoading ? 'Loading departments…' : 'Select department'}
+              </option>
+              {visibleDepartments.map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <fieldset>
+            <legend className="mb-2 text-label-sm font-semibold text-ink-secondary">
+              Academic level
+            </legend>
+            <div className="grid grid-cols-5 gap-2">
+              {levels.map((item) => (
+                <button
+                  type="button"
+                  key={item}
+                  aria-pressed={level === String(item)}
+                  onClick={() => setLevel(String(item))}
+                  className={`min-h-10 rounded border px-1 text-label-sm font-semibold transition-colors duration-state-change ${
+                    level === String(item)
+                      ? 'border-brand-navy bg-brand-navy text-on-brand-navy'
+                      : 'border-divider bg-paper text-ink-secondary hover:bg-row-hover'
+                  }`}
+                >
+                  {item}L
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend className="mb-2 text-label-sm font-semibold text-ink-secondary">
+              Study pace
+            </legend>
+            <div className="space-y-2">
+              {paceOptions.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  aria-pressed={studyPace === option.value}
+                  onClick={() => {
+                    setStudyPace(option.value)
+                    setWeeklyHours(paceHours[option.value])
+                  }}
+                  className={`flex min-h-12 w-full items-center justify-between gap-3 rounded border px-3 py-2 text-left transition-colors duration-state-change ${
+                    studyPace === option.value
+                      ? 'border-brand-navy bg-row-hover'
+                      : 'border-divider bg-paper hover:bg-row-hover'
+                  }`}
+                >
+                  <span>
+                    <span className="block text-label-lg font-semibold text-ink-primary">
+                      {option.title}
+                    </span>
+                    <span className="mt-0.5 block text-body-sm text-ink-secondary">
+                      {option.description}
+                    </span>
+                  </span>
+                  {studyPace === option.value && (
+                    <MaterialIcon name="check_circle" className="text-brand-navy" />
+                  )}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div>
+            <label htmlFor="weekly-hours" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
+              Weekly study budget (hours)
+            </label>
+            <input
+              id="weekly-hours"
+              type="number"
+              min="1"
+              max="40"
+              step="0.5"
+              required
+              value={weeklyHours}
+              onChange={(event) => setWeeklyHours(Number(event.target.value))}
+              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 font-mono text-body-md tabular-nums text-ink-primary"
+            />
+            <p className="mt-1 text-body-sm text-ink-muted">
+              Set any value from 1.0 to 40.0 hours per week.
+            </p>
+          </div>
+
+          <fieldset>
+            <legend className="mb-1.5 text-label-sm font-semibold text-ink-secondary">
+              Courses for this account
+            </legend>
+            <p className="mb-2 text-body-sm text-ink-muted">
+              Selection is saved in this browser for Step 2.
+            </p>
+            {courseLoading ? (
+              <p className="text-body-sm text-ink-secondary" role="status">
+                Loading eligible courses…
+              </p>
+            ) : visibleCourses.length === 0 ? (
+              <p className="border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
+                No course rows are currently available. Reload the catalog or contact support.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {visibleCourses.map((course) => (
+                  <label
+                    key={course.id}
+                    className="flex min-h-11 items-center gap-3 border border-divider bg-paper px-3 py-2 text-body-sm transition-colors duration-state-change hover:bg-row-hover"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedCourseIds.includes(course.id)}
+                      onChange={() => toggleCourse(course.id)}
+                      className="h-4 w-4 accent-brand-navy"
+                    />
+                    <span className="font-mono text-mono-code font-semibold text-brand-navy">
+                      {course.code}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-ink-secondary">
+                      {course.title}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+
+          {(error || authError) && (
+            <p
+              className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
+              role="alert"
+            >
+              {error || authError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving || catalogLoading || departmentLoading || courseLoading}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded bg-brand-navy px-4 py-3 text-label-lg font-semibold text-on-brand-navy transition-colors duration-state-change hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {saving ? 'Saving preferences…' : 'Save and continue'}
+            {!saving && <MaterialIcon name="arrow_forward" />}
+          </button>
+        </form>
+      </div>
+    </main>
+  )
+}

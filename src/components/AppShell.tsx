@@ -1,0 +1,331 @@
+import { useState } from 'react'
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useNavigate,
+  type To,
+} from 'react-router-dom'
+import type { ReactNode } from 'react'
+import { useAuth } from '../context/useAuth'
+import { useCourses } from '../context/useCourses'
+import { MaterialIcon } from './MaterialIcon'
+
+interface ShellLink {
+  label: string
+  shortLabel: string
+  icon: string
+  to: To
+  isActive: (pathname: string, search: string) => boolean
+}
+
+function getShellLinks(courseCode: string): ShellLink[] {
+  const encodedCode = encodeURIComponent(courseCode)
+  const blueprint = `/course/${encodedCode}/blueprint`
+  const cbt = `/course/${encodedCode}/cbt`
+
+  return [
+    {
+      label: 'Command Centre',
+      shortLabel: 'Command',
+      icon: 'space_dashboard',
+      to: '/',
+      isActive: (pathname) => pathname === '/',
+    },
+    {
+      label: 'Courses',
+      shortLabel: 'Courses',
+      icon: 'menu_book',
+      to: blueprint,
+      isActive: (pathname, search) =>
+        pathname.startsWith('/course/') &&
+        pathname.endsWith('/blueprint') &&
+        !search.includes('panel=intelligence'),
+    },
+    {
+      label: 'Practice',
+      shortLabel: 'Practice',
+      icon: 'edit_note',
+      to: cbt,
+      isActive: (pathname) =>
+        pathname.startsWith('/course/') && pathname.endsWith('/cbt'),
+    },
+    {
+      label: 'Insights',
+      shortLabel: 'Insights',
+      icon: 'insights',
+      to: `${blueprint}?panel=intelligence`,
+      isActive: (_pathname, search) => search.includes('panel=intelligence'),
+    },
+    {
+      label: 'My Learning',
+      shortLabel: 'My Learning',
+      icon: 'school',
+      to: '/my-learning',
+      isActive: (pathname) => pathname === '/my-learning',
+    },
+  ]
+}
+
+function getInitials(name: string | null, email: string | undefined): string {
+  const source = name?.trim() || email?.trim() || 'Guest'
+  const parts = source.includes('@') ? [source.split('@')[0] ?? source] : source.split(/\s+/)
+  return parts
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('')
+}
+
+function academicContext(
+  institutionName: string | undefined,
+  level: number | null | undefined,
+): string {
+  if (!institutionName && level === null) {
+    return 'Academic profile not set'
+  }
+  const pieces = [
+    institutionName,
+    level === null || level === undefined ? undefined : `${level}L`,
+  ].filter((piece): piece is string => Boolean(piece))
+  return pieces.join(' · ') || 'Academic profile not set'
+}
+
+function ShellLinkItem({
+  item,
+  compact,
+}: {
+  item: ShellLink
+  compact: boolean
+}) {
+  const { pathname, search } = useLocation()
+  const active = item.isActive(pathname, search)
+
+  return (
+    <NavLink
+      to={item.to}
+      aria-current={active ? 'page' : undefined}
+      className={`flex items-center justify-center gap-1.5 rounded px-2 py-2 text-label-sm transition-colors duration-state-change md:justify-start md:px-2.5 md:text-label-lg ${
+        active
+          ? 'border-b-[3px] border-brand-navy text-brand-navy'
+          : 'text-ink-secondary hover:bg-row-hover hover:text-ink-primary'
+      } ${compact ? 'flex-col gap-0.5 px-1 py-1.5 text-[10px] md:flex-row md:px-2.5 md:py-2 md:text-label-lg' : ''}`}
+    >
+      <MaterialIcon
+        name={item.icon}
+        className={compact ? 'text-[19px] md:hidden' : 'text-[18px]'}
+      />
+      <span className="whitespace-nowrap">
+        {compact ? item.shortLabel : item.label}
+      </span>
+    </NavLink>
+  )
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { user, isAnonymous, isAdmin, profile, actionLoading, error, clearError, resetJudgeDemo, signOut } =
+    useAuth()
+  const { activeCourse, error: courseError } = useCourses()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuMessage, setMenuMessage] = useState<string | null>(null)
+
+  const creatorView = location.pathname === '/creator'
+  const shellLinks = getShellLinks(activeCourse?.code ?? 'MTH 101')
+  const name = profile?.display_name || user?.email || (isAnonymous ? 'Judge Demo' : 'Student')
+  const context = academicContext(profile?.institution?.name, profile?.level)
+  const roleLabel = isAnonymous
+    ? 'Judge Demo'
+    : isAdmin
+      ? 'Admin'
+      : 'Student'
+
+  async function handleRestartDemo() {
+    setMenuMessage(null)
+    try {
+      await resetJudgeDemo()
+      setMenuMessage('Judge Demo has been restarted.')
+    } catch {
+      setMenuMessage(null)
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } catch {
+      setMenuMessage('Sign out failed. Please try again.')
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink-primary">
+      <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
+        <div className="mx-auto flex h-full max-w-[1120px] items-center gap-3 px-3 sm:px-5">
+          <Link
+            to="/"
+            className="flex min-w-0 shrink-0 items-center gap-2"
+            aria-label="SabiOwl Prep Command Centre"
+          >
+            <span className="h-9 w-9 shrink-0 overflow-hidden rounded bg-canvas">
+              <img
+                src="/sabiowl-logo.png"
+                alt=""
+                className="h-full w-full scale-[1.45] object-cover object-[50%_22%]"
+              />
+            </span>
+            <span className="whitespace-nowrap text-[12px] font-extrabold text-brand-navy sm:text-title-md">
+              SabiOwl <span className="font-semibold text-brand-teal">Prep</span>
+            </span>
+          </Link>
+
+          <nav
+            aria-label="Primary Navigation"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 md:flex"
+          >
+            {shellLinks.map((item) => (
+              <ShellLinkItem key={item.label} item={item} compact={false} />
+            ))}
+          </nav>
+
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <span className="hidden max-w-[190px] truncate rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink lg:inline">
+              {context}
+            </span>
+            <div className="relative">
+              <button
+                type="button"
+                className="flex h-9 items-center gap-2 rounded-full border border-divider bg-paper px-1.5 pr-2 transition-colors duration-state-change hover:bg-row-hover"
+                aria-expanded={menuOpen}
+                aria-controls="profile-menu"
+                aria-label={`Open ${roleLabel} account menu`}
+                onClick={() => setMenuOpen((open) => !open)}
+              >
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-navy text-label-sm font-bold text-on-brand-navy">
+                  {getInitials(profile?.display_name ?? null, user?.email)}
+                </span>
+                <span className="hidden max-w-24 truncate text-label-sm font-semibold text-ink-primary sm:inline">
+                  {isAnonymous ? 'Demo' : name}
+                </span>
+                <MaterialIcon name="expand_more" className="text-[17px]" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  id="profile-menu"
+                  role="menu"
+                  aria-label="Account options"
+                  className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(288px,calc(100vw-24px))] border border-divider bg-paper p-3"
+                >
+                  <div className="border-b border-divider pb-3">
+                    <p className="truncate text-title-md font-semibold text-ink-primary">
+                      {isAnonymous ? 'Anonymous Judge Demo' : name}
+                    </p>
+                    {user?.email && (
+                      <p className="mt-1 truncate text-body-sm text-ink-secondary">
+                        {user.email}
+                      </p>
+                    )}
+                    <p className="mt-1 text-body-sm text-ink-secondary">
+                      {context}
+                    </p>
+                    {activeCourse && (
+                      <p className="mt-1 text-body-sm text-ink-secondary">
+                        Active course: {activeCourse.code}
+                      </p>
+                    )}
+                    <span className="mt-2 inline-flex rounded-full border border-badge-border bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">
+                      {roleLabel}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 py-2">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        navigate(creatorView ? '/' : '/creator')
+                      }}
+                    >
+                      <MaterialIcon name={creatorView ? 'school' : 'edit_note'} />
+                      {creatorView
+                        ? 'Switch to Student view'
+                        : 'Switch to Creator view'}
+                    </button>
+                    <Link
+                      role="menuitem"
+                      to="/onboarding"
+                      className="flex items-center gap-2 rounded px-2 py-2 text-body-sm text-ink-primary hover:bg-row-hover"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <MaterialIcon name="tune" />
+                      Study Preferences
+                    </Link>
+                    {isAnonymous && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover disabled:opacity-60"
+                        disabled={actionLoading}
+                        onClick={() => void handleRestartDemo()}
+                      >
+                        <MaterialIcon name="restart_alt" />
+                        {actionLoading ? 'Restarting demo…' : 'Restart demo'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover disabled:opacity-60"
+                      disabled={actionLoading}
+                      onClick={() => void handleSignOut()}
+                    >
+                      <MaterialIcon name="logout" />
+                      {actionLoading ? 'Working…' : 'Sign Out'}
+                    </button>
+                  </div>
+
+                  {(menuMessage || error || courseError) && (
+                    <p
+                      className="border-t border-divider pt-2 text-body-sm text-alert-crimson"
+                      role="status"
+                    >
+                      {menuMessage || error || courseError}
+                    </p>
+                  )}
+                  {error && (
+                    <button
+                      type="button"
+                      className="mt-2 text-label-sm font-semibold text-brand-navy underline"
+                      onClick={clearError}
+                    >
+                      Dismiss error
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="min-h-screen pb-20 md:pb-0" id="main-content">
+        <div className="mx-auto w-full max-w-[720px] px-4 py-6 sm:px-6 sm:py-8">
+          {children}
+        </div>
+      </main>
+
+      <nav
+        aria-label="Mobile Navigation"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-divider bg-paper px-1 md:hidden"
+      >
+        {shellLinks.map((item) => (
+          <ShellLinkItem key={item.label} item={item} compact />
+        ))}
+      </nav>
+    </div>
+  )
+}
