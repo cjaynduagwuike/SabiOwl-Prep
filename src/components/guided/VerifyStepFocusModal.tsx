@@ -1,0 +1,250 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  rpcSaveAnswer,
+  rpcStartVerifyStep,
+  rpcSubmitVerifyStep,
+} from "../../lib/rpc";
+
+interface VerifyStepFocusModalProps {
+  checkId: string;
+  isOpen: boolean;
+  onSuccess: () => void;
+  onClose: () => void;
+}
+
+export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
+  checkId,
+  isOpen,
+  onSuccess,
+  onClose,
+}) => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [question, setQuestion] = useState<{
+    id: string;
+    stem: string;
+    options: [string, string, string, string];
+    week_number: number;
+  } | null>(null);
+  const [selectedOption, setSelectedOption] = useState<
+    "A" | "B" | "C" | "D" | null
+  >(null);
+  const [isGuessing, setIsGuessing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<{
+    is_correct: boolean;
+    rationale_md: string;
+  } | null>(null);
+
+  const loadVerificationQuestion = useCallback(
+    (retryNew = false) => {
+      setLoading(true);
+      setError(null);
+      setResult(null);
+      setSelectedOption(null);
+      setIsGuessing(false);
+      rpcStartVerifyStep(checkId, retryNew)
+        .then((res) => {
+          setAttemptId(res.attempt_id);
+          setQuestion(res.question);
+        })
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : "";
+          const code =
+            typeof err === "object" && err !== null && "code" in err
+              ? String((err as { code?: unknown }).code)
+              : "";
+          if (
+            code === "no_fresh_question_available" ||
+            message.includes("no_fresh_question_available")
+          ) {
+            setError(
+              "No fresh question available for this step yet — revisit the worked step above.",
+            );
+          } else {
+            setError("Failed to load step verification question.");
+          }
+        })
+        .finally(() => setLoading(false));
+    },
+    [checkId],
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    loadVerificationQuestion(false);
+  }, [isOpen, loadVerificationQuestion]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async () => {
+    if (!attemptId || !selectedOption || !question) return;
+    setSubmitting(true);
+    try {
+      await rpcSaveAnswer(
+        attemptId,
+        question.id,
+        selectedOption,
+        false,
+        isGuessing,
+      );
+      const res = await rpcSubmitVerifyStep(attemptId, checkId);
+      setResult(res);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Submission error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <div className="w-full max-w-[480px] bg-white rounded-[6px] border border-[#E2ECEF] p-5 space-y-4">
+        <div className="flex justify-between items-center border-b border-[#E2ECEF] pb-2">
+          <h3 className="text-sm font-bold text-[#1E3A8A]">
+            Step Verification Transfer
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[#64748B] hover:text-[#0F172A] text-sm"
+          >
+            ✕
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="text-xs text-[#64748B] text-center py-6">
+            Loading parallel transfer check...
+          </div>
+        ) : error ? (
+          <div className="text-xs text-red-600 bg-red-50 p-3 rounded-[4px] border border-red-200">
+            {error}
+          </div>
+        ) : question ? (
+          <div className="space-y-4">
+            <div className="bg-[#F3F8F9] p-3 rounded-[4px] font-mono text-center text-xs text-[#0F172A] border border-[#E2ECEF]">
+              {question.stem}
+            </div>
+
+            <div className="space-y-2">
+              {question.options.map((optText, idx) => {
+                const key = (["A", "B", "C", "D"] as const)[idx] ?? "A";
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => !result && setSelectedOption(key)}
+                    className={`w-full text-left text-xs p-2.5 rounded-[4px] border transition-colors flex items-center justify-between ${
+                      selectedOption === key
+                        ? "border-[#1E3A8A] bg-[#EBF4F6] text-[#1E3A8A] font-semibold"
+                        : "border-[#E2ECEF] hover:bg-[#F3F8F9]"
+                    }`}
+                  >
+                    <span>
+                      <strong>{key}.</strong> {optText}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {!result && (
+              <div className="flex items-center justify-between pt-1 border-t border-[#E2ECEF]">
+                <span className="text-xs text-[#475569] font-medium">
+                  Confidence:
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsGuessing(false)}
+                    className={`text-xs px-2.5 py-1 rounded-[4px] border ${
+                      !isGuessing
+                        ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
+                        : "border-[#E2ECEF] text-[#475569]"
+                    }`}
+                  >
+                    Sure
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsGuessing(true)}
+                    className={`text-xs px-2.5 py-1 rounded-[4px] border ${
+                      isGuessing
+                        ? "bg-[#D97706] text-white border-[#D97706]"
+                        : "border-[#E2ECEF] text-[#475569]"
+                    }`}
+                  >
+                    Guessing
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {result && (
+              <div
+                className={`p-3 rounded-[4px] text-xs space-y-2 ${
+                  result.is_correct
+                    ? "bg-green-50 text-green-800 border border-green-200"
+                    : "bg-red-50 text-red-800 border border-red-200"
+                }`}
+              >
+                <div className="font-bold">
+                  {result.is_correct
+                    ? "Verified! Mastery promoted to 1.0."
+                    : "Incorrect transfer."}
+                </div>
+                <div className="mt-1">{result.rationale_md}</div>
+                {result.is_correct ? (
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSuccess();
+                        onClose();
+                      }}
+                      className="bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold px-4 py-2 min-h-[44px] rounded-[6px] transition-colors"
+                    >
+                      Back to my study plan
+                    </button>
+                  </div>
+                ) : (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => loadVerificationQuestion(true)}
+                      className="bg-[#1E3A8A] text-white px-3 py-1.5 rounded-[4px] font-semibold hover:bg-[#172554]"
+                    >
+                      Try another fresh question
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!result && (
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3 py-1.5 text-xs text-[#64748B] hover:text-[#0F172A]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={!selectedOption || submitting}
+                  className="bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 min-h-[44px] rounded-[6px]"
+                >
+                  {submitting ? "Verifying..." : "Submit Answer"}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+};
