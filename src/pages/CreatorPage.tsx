@@ -1,63 +1,383 @@
-import { MaterialIcon } from '../components/MaterialIcon'
-import { useAuth } from '../context/useAuth'
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { MaterialIcon } from "../components/MaterialIcon";
+import { useAuth } from "../context/useAuth";
+import { useCourses } from "../context/useCourses";
+import {
+  rpcApproveStumbleBounty,
+  rpcGetCourseIntelligence,
+  rpcResolveStumbleBounty,
+  type CourseIntelligenceResponse,
+} from "../lib/rpc";
+
+type StumbleBounty = CourseIntelligenceResponse["stumble_bounties"][number];
+
+function getDemoPreviewKey(userId: string): string {
+  return `sabiowl:demo_bounty_previews:${userId}`;
+}
+
+function readDemoPreviews(userId: string): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem(getDemoPreviewKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDemoPreview(
+  userId: string,
+  bountyId: string,
+  note: string,
+): Record<string, string> {
+  const next = { ...readDemoPreviews(userId), [bountyId]: note };
+  try {
+    sessionStorage.setItem(getDemoPreviewKey(userId), JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
 
 export function CreatorPage() {
-  const { isAnonymous, isAdmin } = useAuth()
+  const { user, isAnonymous, isAdmin } = useAuth();
+  const { activeCourse } = useCourses();
+
+  const [bounties, setBounties] = useState<StumbleBounty[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [demoPreviews, setDemoPreviews] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
   const mode = isAnonymous
     ? {
-        label: 'Judge Demo · Local-only preview',
+        label: "Judge Demo · Local-only preview",
         description:
-          'This session is read-only. Local preview actions will be added in a later phase.',
-        icon: 'visibility',
+          'Save an "Aha! Translation" note to preview it on the student step card in this browser session only.',
+        icon: "visibility",
       }
     : isAdmin
       ? {
-          label: 'Admin reviewer',
+          label: "Admin reviewer",
           description:
-            'Admin moderation controls will be connected in a later phase.',
-          icon: 'verified_user',
+            "Write translations or approve pending community notes to publish them for all students.",
+          icon: "verified_user",
         }
       : {
-          label: 'Signed-in contributor',
+          label: "Signed-in contributor",
           description:
-            'Contributor submissions and pending moderation will be connected in a later phase.',
-          icon: 'edit_note',
+            'Submit an "Aha! Translation" for any open stumble bounty. Notes enter moderation before publishing.',
+          icon: "edit_note",
+        };
+
+  useEffect(() => {
+    if (isAnonymous && user?.id) {
+      setDemoPreviews(readDemoPreviews(user.id));
+    } else {
+      setDemoPreviews({});
+    }
+  }, [isAnonymous, user?.id]);
+
+  useEffect(() => {
+    const courseId = activeCourse?.id;
+    if (!courseId) return;
+
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    rpcGetCourseIntelligence(courseId)
+      .then((res) => {
+        if (cancelled) return;
+        const sorted = [...(res.stumble_bounties ?? [])].sort(
+          (a, b) => b.stumble_count - a.stumble_count,
+        );
+        setBounties(sorted);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load stumble bounty queue.",
+          );
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCourse?.id]);
+
+  async function handleSaveTranslation(bounty: StumbleBounty) {
+    const text = (drafts[bounty.id] ?? "").trim();
+    if (!text) return;
+
+    setError(null);
+    setNotice(null);
+
+    if (isAnonymous) {
+      if (!user?.id) return;
+      const updated = writeDemoPreview(user.id, bounty.id, text);
+      setDemoPreviews(updated);
+      setDrafts((prev) => ({ ...prev, [bounty.id]: "" }));
+      setNotice(
+        `Saved local demo preview for Week ${bounty.week_number}, Step ${bounty.step_index}. Open the step card to see it.`,
+      );
+      return;
+    }
+
+    setBusyId(bounty.id);
+    try {
+      const res = await rpcResolveStumbleBounty(bounty.id, text);
+      setBounties((prev) =>
+        prev.map((item) =>
+          item.id === bounty.id
+            ? {
+                ...item,
+                status: res.status,
+                moderation_status: res.moderation_status,
+                aha_translation_md: res.aha_translation_md,
+              }
+            : item,
+        ),
+      );
+      setDrafts((prev) => ({ ...prev, [bounty.id]: "" }));
+      setNotice(
+        `Submitted translation for Week ${bounty.week_number}, Step ${bounty.step_index} (pending moderation).`,
+      );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to submit translation.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleApprove(bounty: StumbleBounty) {
+    setError(null);
+    setNotice(null);
+    setBusyId(bounty.id);
+    try {
+      const res = await rpcApproveStumbleBounty(bounty.id);
+      setBounties((prev) =>
+        prev.map((item) =>
+          item.id === bounty.id
+            ? {
+                ...item,
+                moderation_status: res.moderation_status,
+                reviewed_by: res.reviewed_by,
+              }
+            : item,
+        ),
+      );
+      setNotice(
+        `Approved Week ${bounty.week_number}, Step ${bounty.step_index} for live display.`,
+      );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to approve bounty.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
-    <div className="space-y-6">
-      <header className="border-b border-divider pb-5">
-        <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
+    <div className="space-y-5">
+      <header className="border-b border-divider pb-4">
+        <p className="mb-1.5 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
-          Creator workspace
+          {activeCourse
+            ? `${activeCourse.code} · Creator Workspace`
+            : "Creator Workspace"}
         </p>
         <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
           Stumble Bounty Queue
         </h1>
-        <p className="mt-2 text-body-md text-ink-secondary">
-          Contributor and review tools are intentionally deferred.
+        <p className="mt-1.5 text-body-sm text-ink-secondary">
+          {mode.description}
         </p>
       </header>
 
-      <section className="border-l-[3px] border-l-brand-navy bg-paper p-4">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">
-          <MaterialIcon name={mode.icon} className="text-[17px]" />
+      <section className="flex flex-wrap items-center justify-between gap-2 border-l-[3px] border-l-brand-navy bg-paper px-4 py-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-[12px] font-semibold leading-none text-badge-ink">
+          <MaterialIcon name={mode.icon} className="text-[15px]" />
           {mode.label}
         </span>
-        <p className="mt-3 text-body-md text-ink-primary">{mode.description}</p>
-        <p className="mt-2 text-body-sm text-ink-secondary">
-          The live queue is not queried in Step 2. No demo bounty rows or fabricated queue counts are shown.
-        </p>
+        <span className="font-mono text-[12px] tabular-nums text-ink-muted">
+          {bounties.length} {bounties.length === 1 ? "bounty" : "bounties"}
+        </span>
       </section>
 
-      <section className="border-y border-divider py-4">
-        <h2 className="text-headline-md font-bold text-ink-primary">
-          Workspace placeholder
-        </h2>
-        <p className="mt-2 text-body-sm text-ink-secondary">
-          Creator queue reading, local-only demo previews, contributor submissions, and Admin approval controls are ready for a later phase.
+      {notice && (
+        <p
+          className="border-l-[3px] border-l-brand-teal bg-badge-fill p-3 text-body-sm text-badge-ink"
+          role="status"
+        >
+          {notice}
         </p>
-      </section>
+      )}
+      {error && (
+        <p
+          className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
+
+      {loading ? (
+        <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
+          Loading stumble bounties…
+        </div>
+      ) : bounties.length === 0 ? (
+        <section className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-secondary">
+          No stumble bounties logged for {activeCourse?.code ?? "this course"}{" "}
+          yet. Pin a step from Guided Learning to open one.
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {bounties.map((bounty) => {
+            const localPreview = demoPreviews[bounty.id];
+            const draftValue = drafts[bounty.id] ?? "";
+            const isBusy = busyId === bounty.id;
+            const stepHref = `/course/${encodeURIComponent(
+              activeCourse?.code ?? "MTH 101",
+            )}/blueprint?week=${bounty.week_number}&step=${bounty.step_index}&focus=step`;
+
+            const statusBadge =
+              bounty.moderation_status === "approved"
+                ? "border-[#0D9488]/40 bg-[#E6F4F1] text-[#0F766E]"
+                : bounty.status === "resolved"
+                  ? "border-[#D97706]/40 bg-[#FEF3C7] text-[#92400E]"
+                  : "border-[#CBD5E1] bg-white text-[#475569]";
+
+            const statusLabel =
+              bounty.moderation_status === "approved"
+                ? "Approved"
+                : bounty.status === "resolved"
+                  ? "Pending Review"
+                  : "Open";
+
+            return (
+              <article
+                key={bounty.id}
+                className="space-y-3 rounded-[6px] border border-divider bg-paper p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider pb-2.5">
+                  <div>
+                    <h2 className="text-body-sm font-bold text-brand-navy">
+                      Week {bounty.week_number} · Example{" "}
+                      {bounty.example_index + 1} · Step {bounty.step_index}
+                    </h2>
+                    <p className="mt-0.5 font-mono text-[12px] tabular-nums text-ink-muted">
+                      {bounty.stumble_count} student
+                      {bounty.stumble_count === 1 ? "" : "s"} stuck
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold leading-none ${statusBadge}`}
+                    >
+                      {statusLabel}
+                    </span>
+                    <Link
+                      to={stepHref}
+                      className="rounded-[6px] border border-[#CBD5E1] bg-white px-2.5 py-1 text-[12px] font-medium leading-tight text-brand-navy transition-colors hover:bg-row-hover"
+                    >
+                      Open step
+                    </Link>
+                  </div>
+                </div>
+
+                {bounty.aha_translation_md && (
+                  <div className="rounded-[4px] border border-[#0D9488]/30 bg-[#E6F4F1] p-2.5 text-[12px] text-[#0F766E]">
+                    <div className="pb-1 font-bold">
+                      {bounty.moderation_status === "approved"
+                        ? bounty.reviewed_by
+                          ? "Admin Verified Note"
+                          : "Curated Sample Note"
+                        : "Submitted Draft (Awaiting Approval)"}
+                    </div>
+                    <div>{bounty.aha_translation_md}</div>
+                  </div>
+                )}
+
+                {localPreview && (
+                  <div className="rounded-[4px] border border-[#D97706]/40 bg-[#FEF3C7] p-2.5 text-[12px] text-[#92400E]">
+                    <div className="pb-1 font-bold">
+                      Unpublished Demo Preview (Local Session Only)
+                    </div>
+                    <div>{localPreview}</div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <label
+                    htmlFor={`bounty-draft-${bounty.id}`}
+                    className="block text-[12px] font-semibold text-ink-primary"
+                  >
+                    {isAnonymous
+                      ? 'Preview an "Aha! Translation"'
+                      : 'Write an "Aha! Translation"'}
+                  </label>
+                  <textarea
+                    id={`bounty-draft-${bounty.id}`}
+                    rows={2}
+                    value={draftValue}
+                    onChange={(e) =>
+                      setDrafts((prev) => ({
+                        ...prev,
+                        [bounty.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="Explain the exact mental jump in plain language..."
+                    className="w-full rounded-[6px] border border-divider bg-white p-2.5 text-[12px] text-ink-primary focus:border-brand-navy focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {isAdmin &&
+                      !isAnonymous &&
+                      bounty.status === "resolved" &&
+                      bounty.moderation_status === "pending" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleApprove(bounty)}
+                          className="rounded-[6px] border border-[#0D9488] bg-[#E6F4F1] px-3 py-1.5 text-[12px] font-semibold leading-tight text-[#0F766E] transition-colors hover:bg-[#D1ECE6] disabled:opacity-50"
+                        >
+                          {isBusy ? "Approving…" : "Approve & Publish"}
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      disabled={!draftValue.trim() || isBusy}
+                      onClick={() => void handleSaveTranslation(bounty)}
+                      className="rounded-[6px] bg-brand-navy px-4 py-2 text-[12px] font-semibold leading-tight text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-50"
+                    >
+                      {isAnonymous
+                        ? "Save Local Preview"
+                        : isBusy
+                          ? "Submitting…"
+                          : "Submit Translation"}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
-  )
+  );
 }
