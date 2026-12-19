@@ -80,10 +80,16 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
           type="button"
           onClick={handlePinStumble}
           disabled={hasPinned}
-          className="text-xs text-[#D97706] hover:bg-[#FEF3C7] px-2 py-1 rounded-[4px] border border-[#D97706]/30 flex items-center gap-1 transition-colors"
+          className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[12px] font-medium leading-none transition-colors ${
+            hasPinned
+              ? "border-[#D97706]/40 bg-[#FEF3C7] text-[#92400E]"
+              : "border-[#CBD5E1] bg-white text-[#475569] hover:border-[#D97706]/50 hover:bg-[#FEF3C7]/60 hover:text-[#92400E]"
+          }`}
         >
           <span>{hasPinned ? "Pinned" : "I'm Stuck Here"}</span>
-          <span className="font-mono tabular-nums font-bold">({stumbles})</span>
+          <span className="font-mono tabular-nums font-semibold">
+            ({stumbles})
+          </span>
         </button>
       </div>
 
@@ -147,7 +153,7 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
               type="button"
               onClick={handleExplainItBackSubmit}
               disabled={!reflection.trim() || isSubmittingCheck}
-              className="bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 min-h-[44px] rounded-[6px] transition-colors"
+              className="bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-[12px] leading-tight font-semibold px-4 py-2 min-h-[44px] rounded-[6px] transition-colors"
             >
               {isSubmittingCheck ? "Recording..." : "Submit Reflection"}
             </button>
@@ -157,14 +163,14 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
             <div className="text-xs font-semibold text-[#0F172A]">
               Compare your reflection against the key steps:
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setSelfCheckChoice("covered_both")}
-                className={`text-xs px-3 py-1.5 rounded-[4px] border ${
+                className={`rounded-[6px] border px-3 py-1.5 text-[12px] leading-tight transition-colors ${
                   selfCheckChoice === "covered_both"
-                    ? "bg-[#0D9488] text-white border-[#0D9488]"
-                    : "border-[#E2ECEF] text-[#475569]"
+                    ? "border-[#0D9488] bg-[#E6F4F1] font-semibold text-[#0F766E]"
+                    : "border-[#CBD5E1] bg-white font-medium text-[#475569] hover:bg-[#EBF4F6]"
                 }`}
               >
                 I covered both
@@ -172,10 +178,10 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
               <button
                 type="button"
                 onClick={() => setSelfCheckChoice("missed_idea")}
-                className={`text-xs px-3 py-1.5 rounded-[4px] border ${
+                className={`rounded-[6px] border px-3 py-1.5 text-[12px] leading-tight transition-colors ${
                   selfCheckChoice === "missed_idea"
-                    ? "bg-[#D97706] text-white border-[#D97706]"
-                    : "border-[#E2ECEF] text-[#475569]"
+                    ? "border-[#D97706] bg-[#FEF3C7] font-semibold text-[#92400E]"
+                    : "border-[#CBD5E1] bg-white font-medium text-[#475569] hover:bg-[#EBF4F6]"
                 }`}
               >
                 I missed an idea
@@ -186,7 +192,7 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
                 type="button"
                 onClick={() => onOpenVerifyModal(recordedCheckId)}
                 disabled={!selfCheckChoice}
-                className="bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 min-h-[44px] rounded-[6px] transition-colors"
+                className="rounded-[6px] bg-[#1E3A8A] px-4 py-2 text-[12px] font-semibold leading-tight text-white transition-colors hover:bg-[#172554] disabled:opacity-50"
               >
                 Try a fresh question →
               </button>
