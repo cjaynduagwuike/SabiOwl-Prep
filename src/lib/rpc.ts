@@ -1,0 +1,398 @@
+import { supabase } from "./supabase";
+
+export class RpcError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = "RpcError";
+  }
+}
+
+function handleRpcResponse<T>(
+  data: T | null,
+  error: { code?: string; message: string } | null,
+): T {
+  if (error) {
+    throw new RpcError(error.code || "rpc_error", error.message);
+  }
+  return data as T;
+}
+
+export type AttemptMode =
+  | "free_sample"
+  | "full_mock"
+  | "weak_spot"
+  | "trap_ambush";
+
+export interface StartAttemptResult {
+  attempt_id: string;
+  deadline_at: string;
+  questions: {
+    id: string;
+    position: number;
+    week_number: number;
+    stem: string;
+    options: [string, string, string, string];
+  }[];
+}
+
+export interface AttemptReviewRow {
+  question_id: string;
+  position: number;
+  week_number: number;
+  stem: string;
+  options: [string, string, string, string];
+  flagged: boolean;
+  is_guessing: boolean;
+  selected_key: "A" | "B" | "C" | "D" | null;
+  correct_key: "A" | "B" | "C" | "D";
+  is_correct: boolean | null;
+  rationale_md: string;
+}
+
+export interface CourseIntelligenceResponse {
+  weeks: {
+    week_number: number;
+    title: string;
+    weight_pct: number;
+    perceived_difficulty: number | null;
+    difficulty_responses: number;
+    normalized_difficulty: number | null;
+    cbt_failure_rate_pct: number | null;
+    cbt_attempts_count: number;
+    personal_rating: number | null;
+    personal_normalized_difficulty: number | null;
+    personal_cbt_failure_rate_pct: number | null;
+    personal_cbt_attempts_count: number;
+  }[];
+  stumble_bounties: {
+    id: string;
+    week_number: number;
+    example_index: number;
+    step_index: number;
+    stumble_count: number;
+    status: "open" | "resolved";
+    moderation_status: "pending" | "approved" | "rejected";
+    reviewed_by: string | null;
+    aha_translation_md: string | null;
+  }[];
+}
+
+// Temporary cast while the remaining 13 RPCs aren't declared in Database.public.Functions yet
+const callRpc = (fn: string, args?: Record<string, unknown>) =>
+  (
+    supabase as unknown as {
+      rpc: (
+        name: string,
+        params?: Record<string, unknown>,
+      ) => Promise<{
+        data: unknown;
+        error: { code?: string; message: string } | null;
+      }>;
+    }
+  ).rpc(fn, args);
+
+export async function rpcStartAttempt(courseId: string, mode: AttemptMode) {
+  const { data, error } = await callRpc("start_attempt", {
+    p_course_id: courseId,
+    p_mode: mode,
+  });
+  return handleRpcResponse<StartAttemptResult>(
+    data as StartAttemptResult | null,
+    error,
+  );
+}
+
+export async function rpcSaveAnswer(
+  attemptId: string,
+  questionId: string,
+  selectedKey: "A" | "B" | "C" | "D" | null,
+  flagged = false,
+  isGuessing: boolean | null = null,
+) {
+  const { data, error } = await callRpc("save_answer", {
+    p_attempt_id: attemptId,
+    p_question_id: questionId,
+    p_selected_key: selectedKey,
+    p_flagged: flagged,
+    p_is_guessing: isGuessing,
+  });
+  return handleRpcResponse<{ ok: boolean }>(
+    data as { ok: boolean } | null,
+    error,
+  );
+}
+
+export async function rpcSubmitAttempt(attemptId: string) {
+  const { data, error } = await callRpc("submit_attempt", {
+    p_attempt_id: attemptId,
+  });
+  return handleRpcResponse<{
+    score: number;
+    total: number;
+    status?: "submitted" | "expired";
+  }>(
+    data as {
+      score: number;
+      total: number;
+      status?: "submitted" | "expired";
+    } | null,
+    error,
+  );
+}
+
+export async function rpcGetAttemptReview(attemptId: string) {
+  const { data, error } = await callRpc("get_attempt_review", {
+    p_attempt_id: attemptId,
+  });
+  return handleRpcResponse<AttemptReviewRow[]>(
+    data as AttemptReviewRow[] | null,
+    error,
+  );
+}
+
+export async function rpcGetCourseProgress(courseId: string) {
+  const { data, error } = await callRpc("get_course_progress", {
+    p_course_id: courseId,
+  });
+  return handleRpcResponse<{
+    latest_score_pct: number | null;
+    missed_by_week: { week_number: number; missed_count: number }[];
+    passed_chalk_weeks: number[];
+  }>(
+    data as {
+      latest_score_pct: number | null;
+      missed_by_week: { week_number: number; missed_count: number }[];
+      passed_chalk_weeks: number[];
+    } | null,
+    error,
+  );
+}
+
+export async function rpcSubmitDifficultyRating(
+  courseId: string,
+  weekNumber: number,
+  rating: number,
+  cohortLabel = "2026-Jan",
+) {
+  const { data, error } = await callRpc("submit_difficulty_rating", {
+    p_course_id: courseId,
+    p_week_number: weekNumber,
+    p_rating: rating,
+    p_cohort_label: cohortLabel,
+  });
+  return handleRpcResponse<{
+    week_number: number;
+    difficulty_score: number;
+    difficulty_responses: number;
+  }>(
+    data as {
+      week_number: number;
+      difficulty_score: number;
+      difficulty_responses: number;
+    } | null,
+    error,
+  );
+}
+
+export async function rpcLogStumblePin(
+  courseId: string,
+  weekNumber: number,
+  exampleIndex: number,
+  stepIndex: number,
+  note: string | null = null,
+) {
+  const { data, error } = await callRpc("log_stumble_pin", {
+    p_course_id: courseId,
+    p_week_number: weekNumber,
+    p_example_index: exampleIndex,
+    p_step_index: stepIndex,
+    p_note: note,
+  });
+  return handleRpcResponse<{
+    bounty_id: string | null;
+    stumble_count: number;
+    status: "open" | "resolved";
+  }>(
+    data as {
+      bounty_id: string | null;
+      stumble_count: number;
+      status: "open" | "resolved";
+    } | null,
+    error,
+  );
+}
+
+export async function rpcResolveStumbleBounty(
+  bountyId: string,
+  ahaTranslationMd: string,
+) {
+  const { data, error } = await callRpc("resolve_stumble_bounty", {
+    p_bounty_id: bountyId,
+    p_aha_translation_md: ahaTranslationMd,
+  });
+  return handleRpcResponse<{
+    bounty_id: string;
+    status: "resolved";
+    moderation_status: "pending";
+    aha_translation_md: string;
+  }>(
+    data as {
+      bounty_id: string;
+      status: "resolved";
+      moderation_status: "pending";
+      aha_translation_md: string;
+    } | null,
+    error,
+  );
+}
+
+export async function rpcApproveStumbleBounty(bountyId: string) {
+  const { data, error } = await callRpc("approve_stumble_bounty", {
+    p_bounty_id: bountyId,
+  });
+  return handleRpcResponse<{
+    bounty_id: string;
+    moderation_status: "approved";
+    reviewed_by: string;
+    reviewed_at: string;
+  }>(
+    data as {
+      bounty_id: string;
+      moderation_status: "approved";
+      reviewed_by: string;
+      reviewed_at: string;
+    } | null,
+    error,
+  );
+}
+
+export async function rpcRecordChalkCheck(
+  courseId: string,
+  weekNumber: number,
+  exampleIndex: number,
+  stepIndex: number,
+  reflectionText: string | null,
+  selfCheckStatus: "submitted" | "self_checked" | "skipped" = "submitted",
+) {
+  const { data, error } = await callRpc("record_chalk_check", {
+    p_course_id: courseId,
+    p_week_number: weekNumber,
+    p_example_index: exampleIndex,
+    p_step_index: stepIndex,
+    p_reflection_text: reflectionText,
+    p_self_check_status: selfCheckStatus,
+  });
+  return handleRpcResponse<{
+    id: string;
+    self_check_status: "submitted" | "self_checked" | "skipped";
+    reserved_question_id: string | null;
+    passed: boolean | null;
+  }>(
+    data as {
+      id: string;
+      self_check_status: "submitted" | "self_checked" | "skipped";
+      reserved_question_id: string | null;
+      passed: boolean | null;
+    } | null,
+    error,
+  );
+}
+
+export async function rpcGetCourseIntelligence(courseId: string) {
+  const { data, error } = await callRpc("get_course_intelligence", {
+    p_course_id: courseId,
+  });
+  return handleRpcResponse<CourseIntelligenceResponse>(
+    data as CourseIntelligenceResponse | null,
+    error,
+  );
+}
+
+export async function rpcStartVerifyStep(
+  chalkCheckId: string,
+  retryNew = false,
+) {
+  const { data, error } = await callRpc("start_verify_step", {
+    p_chalk_check_id: chalkCheckId,
+    p_retry_new: retryNew,
+  });
+  return handleRpcResponse<{
+    attempt_id: string;
+    chalk_check_id: string;
+    question: {
+      id: string;
+      stem: string;
+      options: [string, string, string, string];
+      week_number: number;
+    };
+  }>(
+    data as {
+      attempt_id: string;
+      chalk_check_id: string;
+      question: {
+        id: string;
+        stem: string;
+        options: [string, string, string, string];
+        week_number: number;
+      };
+    } | null,
+    error,
+  );
+}
+
+export async function rpcSubmitVerifyStep(
+  attemptId: string,
+  chalkCheckId: string,
+) {
+  const { data, error } = await callRpc("submit_verify_step", {
+    p_attempt_id: attemptId,
+    p_chalk_check_id: chalkCheckId,
+  });
+  return handleRpcResponse<{
+    attempt_id: string;
+    chalk_check_id: string;
+    is_correct: boolean;
+    is_guessing: boolean;
+    selected_key: "A" | "B" | "C" | "D" | null;
+    correct_key: "A" | "B" | "C" | "D";
+    rationale_md: string;
+    passed: boolean;
+  }>(
+    data as {
+      attempt_id: string;
+      chalk_check_id: string;
+      is_correct: boolean;
+      is_guessing: boolean;
+      selected_key: "A" | "B" | "C" | "D" | null;
+      correct_key: "A" | "B" | "C" | "D";
+      rationale_md: string;
+      passed: boolean;
+    } | null,
+    error,
+  );
+}
+
+export async function rpcInitJudgeDemo() {
+  const { data, error } = await callRpc("init_judge_demo");
+  return handleRpcResponse<{
+    ok: boolean;
+    status: "initialized" | "already_initialized";
+  }>(
+    data as {
+      ok: boolean;
+      status: "initialized" | "already_initialized";
+    } | null,
+    error,
+  );
+}
+
+export async function rpcResetJudgeDemo() {
+  const { data, error } = await callRpc("reset_judge_demo");
+  return handleRpcResponse<{ ok: boolean; status: "initialized" }>(
+    data as { ok: boolean; status: "initialized" } | null,
+    error,
+  );
+}
