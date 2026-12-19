@@ -29,15 +29,6 @@ interface RecommendedFocus {
   durationMinutes: number;
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid gap-1 border-b border-divider py-3 sm:grid-cols-[minmax(130px,0.8fr)_1.2fr] sm:items-center">
-      <dt className="text-label-sm font-semibold text-ink-muted">{label}</dt>
-      <dd className="break-all text-body-sm text-ink-primary">{value}</dd>
-    </div>
-  );
-}
-
 export function CommandCentrePage() {
   const {
     user,
@@ -342,51 +333,6 @@ export function CommandCentrePage() {
             <MaterialIcon name="arrow_forward" />
           </Link>
         </div>
-      </section>
-
-      <section
-        aria-labelledby="account-state-title"
-        className="border-t border-divider pt-5"
-      >
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <h2
-            id="account-state-title"
-            className="text-headline-md font-bold text-ink-primary"
-          >
-            Account state
-          </h2>
-          <span className="rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">
-            {roleLabel}
-          </span>
-        </div>
-        <dl className="border-y border-divider">
-          <InfoRow label="Name" value={name} />
-          <InfoRow
-            label="Email"
-            value={user?.email ?? "Not available for this session"}
-          />
-          <InfoRow label="Role / mode" value={role} />
-          <InfoRow
-            label="Institution · department · level"
-            value={context || "Not set"}
-          />
-          <InfoRow
-            label="Active course"
-            value={
-              activeCourse
-                ? `${activeCourse.code} · ${activeCourse.title}`
-                : "No course selected"
-            }
-          />
-          <InfoRow
-            label="Study pace"
-            value={profile?.study_pace ?? "Not set"}
-          />
-          <InfoRow
-            label="Weekly study budget"
-            value={`${profile?.weekly_budget_hours ?? "Not set"} hours`}
-          />
-        </dl>
       </section>
     </div>
   );
