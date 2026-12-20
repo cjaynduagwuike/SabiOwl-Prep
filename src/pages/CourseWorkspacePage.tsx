@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
+import { MathText } from "../components/MathText";
+import { StudyPlanner } from "../components/StudyPlanner";
 import { GuidedLearningStepFlow } from "../components/guided/GuidedLearningStepFlow";
 import { VerifyStepFocusModal } from "../components/guided/VerifyStepFocusModal";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { markWeekStepViewed } from "../lib/progressSnapshotStore";
+import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
+import { buildStudyTopics } from "../lib/studyPlanner";
+import { getDepthTierForHours } from "../lib/adaptiveCompression";
 import {
   rpcGetCourseIntelligence,
+  rpcGetCourseProgress,
   type CourseIntelligenceResponse,
 } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
@@ -22,8 +28,8 @@ export function CourseWorkspacePage() {
   const { code = "MTH 101" } = useParams();
   const { search } = useLocation();
   const navigate = useNavigate();
-  const { user, isAnonymous } = useAuth();
-  const { availableCourses, activeCourse } = useCourses();
+  const { user, isAnonymous, profile, refreshProfile } = useAuth();
+  const { availableCourses, activeCourse, selectedCourses } = useCourses();
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
   const course =
@@ -42,6 +48,7 @@ export function CourseWorkspacePage() {
     courseId: string;
     weeks: BlueprintWeekRow[];
     intel: CourseIntelligenceResponse;
+    progress: Awaited<ReturnType<typeof rpcGetCourseProgress>>;
   } | null>(null);
   const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(
     weekParam > 0 ? weekParam : 6,
@@ -50,6 +57,11 @@ export function CourseWorkspacePage() {
   const [verifyCheckId, setVerifyCheckId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [localHours, setLocalHours] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [panicMode, setPanicMode] = useState(false);
+  const [todayMs] = useState(() => Date.now());
 
   useEffect(() => {
     setSelectedWeekNumber(weekParam > 0 ? weekParam : 6);
@@ -72,8 +84,9 @@ export function CourseWorkspacePage() {
         .eq("course_id", course.id)
         .order("week_number", { ascending: true }),
       rpcGetCourseIntelligence(course.id),
+      rpcGetCourseProgress(course.id),
     ])
-      .then(([weeksRes, intelRes]) => {
+      .then(([weeksRes, intelRes, progressRes]) => {
         if (cancelled) return;
         if (weeksRes.error) {
           setLoadError(weeksRes.error.message);
@@ -84,6 +97,7 @@ export function CourseWorkspacePage() {
           courseId: course.id,
           weeks: loadedWeeks,
           intel: intelRes,
+          progress: progressRes,
         });
 
         if (user?.id) {
@@ -112,6 +126,53 @@ export function CourseWorkspacePage() {
     loadedCourseData?.courseId === course?.id ? loadedCourseData : null;
   const courseWeeks = courseData?.weeks ?? [];
   const intel = courseData?.intel ?? null;
+  const weeklyHours = localHours ?? Math.min(12, Math.max(0.5, profile?.weekly_budget_hours ?? 2));
+  const depthTier = getDepthTierForHours(weeklyHours);
+  const examDays = course?.exam_date
+    ? Math.max(1, Math.ceil((new Date(course.exam_date).getTime() - todayMs) / 86_400_000))
+    : 14;
+  const studyTopics = courseData && course
+    ? buildStudyTopics({
+        weeks: courseData.weeks,
+        intelligence: courseData.intel,
+        missedByWeek: courseData.progress.missed_by_week ?? [],
+        passedWeeks: courseData.progress.passed_chalk_weeks ?? [],
+        viewedWeeks: user?.id ? getViewedStepWeeks(user.id, course.id) : [],
+        creditUnits: course.credit_units,
+        daysUntilExam: examDays,
+      })
+    : null;
+
+  async function syncWeeklyBudget() {
+    if (!user?.id || selectedCourses.length > 1) return;
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const { error } = await supabase.from("profiles").update({ weekly_budget_hours: weeklyHours }).eq("id", user.id);
+      if (error) throw error;
+      await refreshProfile(user.id);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Could not sync your weekly budget.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const planner = expandedWorkspace && courseWeeks.length > 0 ? (
+    <StudyPlanner
+      topics={studyTopics?.topics ?? []}
+      hasExamWeights={studyTopics?.hasExamWeights ?? false}
+      hours={weeklyHours}
+      onHoursChange={setLocalHours}
+      onSync={syncWeeklyBudget}
+      syncing={syncing}
+      syncError={syncError}
+      canSync={selectedCourses.length <= 1 && weeklyHours !== profile?.weekly_budget_hours}
+      onSelectWeek={(weekNumber) => setSelectedWeekNumber(weekNumber)}
+      courseCode={course?.code ?? normalizedCode}
+      onModeChange={setPanicMode}
+    />
+  ) : null;
   const activeWeek =
     courseWeeks.find((w) => w.week_number === selectedWeekNumber) ??
     courseWeeks[0] ??
@@ -119,6 +180,11 @@ export function CourseWorkspacePage() {
   const workedExamples = activeWeek
     ? parseWorkedExamples(activeWeek.worked_examples_json)
     : [];
+  const principles = activeWeek && Array.isArray(activeWeek.key_principles_json)
+    ? activeWeek.key_principles_json.filter((item): item is string => typeof item === "string") : [];
+  const traps = activeWeek && Array.isArray(activeWeek.lecturer_traps_json)
+    ? activeWeek.lecturer_traps_json.filter((item): item is { trap: string; detail: string } =>
+        typeof item === "object" && item !== null && !Array.isArray(item) && typeof item.trap === "string" && typeof item.detail === "string") : [];
   const firstExample = workedExamples[0] ?? null;
   const targetStep =
     firstExample && stepParam !== null
@@ -197,6 +263,8 @@ export function CourseWorkspacePage() {
         </p>
       )}
 
+      {!isFocusMode && planner}
+
       {course && activeWeek && targetStep && (
         <GuidedLearningStepFlow
           courseCode={course.code}
@@ -224,11 +292,14 @@ export function CourseWorkspacePage() {
         </button>
       )}
 
-      {expandedWorkspace && courseWeeks.length > 0 && (
+      {isFocusMode && planner}
+
+      {expandedWorkspace && !panicMode && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
           <h2 className="text-headline-md font-bold text-ink-primary">
             Syllabus Blueprint
           </h2>
+          <p className="text-body-sm text-ink-secondary">{weeklyHours.toFixed(1)} hours per week · {depthTier === "light" ? "Heavily Abbreviated" : depthTier === "steady" ? "Mildly Abbreviated" : "Full"} depth</p>
           <div className="divide-y divide-divider border-y border-divider">
             {courseWeeks.map((w) => {
               const isSelected = w.week_number === activeWeek?.week_number;
@@ -264,6 +335,15 @@ export function CourseWorkspacePage() {
               );
             })}
           </div>
+          {activeWeek && (
+            <div className="border-l-[3px] border-brand-navy bg-row-hover p-4">
+              <h3 className="text-body-md font-bold text-ink-primary">Week {activeWeek.week_number} · {activeWeek.title}</h3>
+              <MathText text={depthTier === "crunch" ? activeWeek.full_summary_md : activeWeek.core_concept_md} className="mt-2 text-body-sm text-ink-secondary" />
+              {depthTier === "steady" && <MathText text={activeWeek.mild_summary_md} className="mt-2 text-body-sm text-ink-secondary" />}
+              {principles.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Key principles</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{principles.map((principle) => <li key={principle}><MathText text={principle} /></li>)}</ul></div>}
+              {traps.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Lecturer traps</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{traps.map((trap) => <li key={trap.trap}><strong>{trap.trap}:</strong> <MathText text={trap.detail} /></li>)}</ul></div>}
+            </div>
+          )}
         </section>
       )}
 
