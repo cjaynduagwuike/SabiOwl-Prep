@@ -38,8 +38,11 @@ export function CourseWorkspacePage() {
   const stepParam = params.has("step") ? Number(params.get("step")) : null;
   const isFocusMode = params.get("focus") === "step";
 
-  const [weeks, setWeeks] = useState<BlueprintWeekRow[]>([]);
-  const [intel, setIntel] = useState<CourseIntelligenceResponse | null>(null);
+  const [loadedCourseData, setLoadedCourseData] = useState<{
+    courseId: string;
+    weeks: BlueprintWeekRow[];
+    intel: CourseIntelligenceResponse;
+  } | null>(null);
   const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(
     weekParam > 0 ? weekParam : 6,
   );
@@ -49,8 +52,8 @@ export function CourseWorkspacePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (weekParam > 0) setSelectedWeekNumber(weekParam);
-  }, [weekParam]);
+    setSelectedWeekNumber(weekParam > 0 ? weekParam : 6);
+  }, [course?.id, weekParam]);
 
   useEffect(() => {
     if (isFocusMode) setExpandedWorkspace(false);
@@ -77,8 +80,11 @@ export function CourseWorkspacePage() {
           return;
         }
         const loadedWeeks = (weeksRes.data ?? []) as BlueprintWeekRow[];
-        setWeeks(loadedWeeks);
-        setIntel(intelRes);
+        setLoadedCourseData({
+          courseId: course.id,
+          weeks: loadedWeeks,
+          intel: intelRes,
+        });
 
         if (user?.id) {
           markWeekStepViewed(user.id, course.id, weekParam > 0 ? weekParam : 6);
@@ -102,8 +108,14 @@ export function CourseWorkspacePage() {
     };
   }, [course?.id, user?.id, weekParam]);
 
+  const courseData =
+    loadedCourseData?.courseId === course?.id ? loadedCourseData : null;
+  const courseWeeks = courseData?.weeks ?? [];
+  const intel = courseData?.intel ?? null;
   const activeWeek =
-    weeks.find((w) => w.week_number === selectedWeekNumber) ?? weeks[0] ?? null;
+    courseWeeks.find((w) => w.week_number === selectedWeekNumber) ??
+    courseWeeks[0] ??
+    null;
   const workedExamples = activeWeek
     ? parseWorkedExamples(activeWeek.worked_examples_json)
     : [];
@@ -212,13 +224,13 @@ export function CourseWorkspacePage() {
         </button>
       )}
 
-      {expandedWorkspace && weeks.length > 0 && (
+      {expandedWorkspace && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
           <h2 className="text-headline-md font-bold text-ink-primary">
             Syllabus Blueprint
           </h2>
           <div className="divide-y divide-divider border-y border-divider">
-            {weeks.map((w) => {
+            {courseWeeks.map((w) => {
               const isSelected = w.week_number === activeWeek?.week_number;
               return (
                 <button

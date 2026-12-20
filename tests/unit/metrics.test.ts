@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   computeGuidedLearningScore,
   computeCourseReadiness,
+  computeOverallReadiness,
   computeDailyReadinessDelta,
+  computeTopicPriorityScore,
+  isCourseColdStart,
   normalizeDifficulty,
   computeBlindSpotGap,
   computeCalibrationDiagnostic,
@@ -27,6 +30,40 @@ describe("Authoritative Metric Suite v1.0", () => {
     ];
     expect(computeCourseReadiness(topics, null)).toBe(85.0);
     expect(computeCourseReadiness(topics, 90.0)).toBe(97.0);
+  });
+
+  it("recognizes a course with no attempts as a cold start", () => {
+    expect(isCourseColdStart(null, 0, [0, 0])).toBe(true);
+    expect(isCourseColdStart(null, 1, [0, 0])).toBe(false);
+    expect(isCourseColdStart(80, 0, [0, 0])).toBe(false);
+  });
+
+  it("weights overall readiness by credit units and exam proximity", () => {
+    expect(
+      computeOverallReadiness([
+        { creditUnits: 2, daysUntilExam: 10, courseReadiness: 80 },
+        { creditUnits: 3, daysUntilExam: 30, courseReadiness: 50 },
+      ]),
+    ).toBe(70);
+  });
+
+  it("scales topic priority directly with course credit units", () => {
+    const shared = {
+      weightPct: 50,
+      mastery: 0.5,
+      blindSpotGap: 0.2,
+      daysUntilExam: 14,
+    };
+    const oneUnitScore = computeTopicPriorityScore({
+      ...shared,
+      creditUnits: 1,
+    });
+    const twoUnitScore = computeTopicPriorityScore({
+      ...shared,
+      creditUnits: 2,
+    });
+
+    expect(twoUnitScore).toBe(oneUnitScore * 2);
   });
 
   it("enforces two-tier G_t progression", () => {
@@ -91,5 +128,29 @@ describe("Authoritative Metric Suite v1.0", () => {
     ]);
     const totalHours = result.reduce((sum, r) => sum + r.allocatedHours, 0);
     expect(totalHours).toBe(6.0);
+  });
+
+  it("allocates study hours in proportion to credit units for equal course need", () => {
+    const result = allocateStudyHoursHamilton(4.0, [
+      {
+        courseId: "one-unit",
+        code: "ONE 101",
+        creditUnits: 1,
+        daysUntilExam: 14,
+        topics: [{ weightPct: 100, mastery: 0 }],
+      },
+      {
+        courseId: "three-units",
+        code: "THR 101",
+        creditUnits: 3,
+        daysUntilExam: 14,
+        topics: [{ weightPct: 100, mastery: 0 }],
+      },
+    ]);
+
+    expect(result.find((course) => course.courseId === "one-unit")?.allocatedHours)
+      .toBe(1);
+    expect(result.find((course) => course.courseId === "three-units")?.allocatedHours)
+      .toBe(3);
   });
 });

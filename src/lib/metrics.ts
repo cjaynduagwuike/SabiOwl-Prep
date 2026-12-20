@@ -84,6 +84,18 @@ export function computeCourseReadiness(
   return Number(Math.min(85.0, weightedMasterySum * 100).toFixed(2));
 }
 
+export function isCourseColdStart(
+  latestFullMockPct: number | null,
+  attemptCount: number,
+  topicAttemptCounts: number[],
+): boolean {
+  return (
+    latestFullMockPct === null &&
+    attemptCount === 0 &&
+    topicAttemptCounts.every((count) => count === 0)
+  );
+}
+
 export function computeOverallReadiness(
   courses: {
     creditUnits: number;

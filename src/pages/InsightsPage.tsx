@@ -13,6 +13,7 @@ import {
   computeTopicMastery,
   computeTopicTouchIndicator,
   estimateTopicStudyMinutes,
+  isCourseColdStart,
 } from "../lib/metrics";
 import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
 import {
@@ -90,7 +91,14 @@ export function InsightsPage() {
     (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
 
   const [snapshot, setSnapshot] = useState<InsightsSnapshot | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{
+    courseId: string;
+    message: string;
+  } | null>(null);
+  const courseSnapshot =
+    snapshot?.courseId === course?.id ? snapshot : null;
+  const courseLoadError =
+    loadError && loadError.courseId === course?.id ? loadError.message : null;
 
   useEffect(() => {
     const courseId = course?.id;
@@ -204,11 +212,13 @@ export function InsightsPage() {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setLoadError(
-            err instanceof Error
-              ? err.message
-              : "Could not load course insights.",
-          );
+          setLoadError({
+            courseId,
+            message:
+              err instanceof Error
+                ? err.message
+                : "Could not load course insights.",
+          });
         }
       });
 
@@ -218,9 +228,19 @@ export function InsightsPage() {
   }, [course?.id, user?.id]);
 
   const encodedCode = encodeURIComponent(course?.code ?? normalizedCode);
-  const loading = Boolean(course?.id && user?.id && snapshot?.courseId !== course.id && !loadError);
+  const loading = Boolean(
+    course?.id && user?.id && !courseSnapshot && !courseLoadError,
+  );
   const totalMissed =
-    snapshot?.topics.reduce((sum, t) => sum + t.missedCount, 0) ?? 0;
+    courseSnapshot?.topics.reduce((sum, t) => sum + t.missedCount, 0) ?? 0;
+  const coldStart = Boolean(
+    courseSnapshot &&
+      isCourseColdStart(
+        courseSnapshot.latestFullMockPct,
+        courseSnapshot.recentAttempts.length,
+        courseSnapshot.topics.map((topic) => topic.attemptsCount),
+      ),
+  );
 
   return (
     <div className="space-y-6">
@@ -240,7 +260,7 @@ export function InsightsPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {snapshot && totalMissed === 0 ? (
+            {courseSnapshot && totalMissed === 0 ? (
               <button
                 type="button"
                 disabled
@@ -270,12 +290,12 @@ export function InsightsPage() {
         </div>
       </header>
 
-      {loadError && (
+      {courseLoadError && (
         <p
           className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
           role="alert"
         >
-          {loadError}
+          {courseLoadError}
         </p>
       )}
 
@@ -285,7 +305,36 @@ export function InsightsPage() {
         </div>
       )}
 
-      {snapshot && (
+      {coldStart && course && (
+        <section className="space-y-3 border-l-[3px] border-l-brand-teal bg-badge-fill p-4">
+          <div>
+            <h2 className="text-label-lg font-semibold text-badge-ink">
+              Start building your {course.code} insights
+            </h2>
+            <p className="mt-1 text-body-sm text-badge-ink">
+              No practice attempts yet. A short diagnostic will reveal what to
+              focus on, or you can begin with a guided lesson.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/course/${encodedCode}/cbt?mode=free_sample`}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-on-brand-navy"
+            >
+              Start Free Sample
+              <MaterialIcon name="arrow_forward" className="text-[15px]" />
+            </Link>
+            <Link
+              to={`/course/${encodedCode}/blueprint`}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy"
+            >
+              Explore Guided Learning
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {courseSnapshot && (
         <>
           {/* Summary Strip */}
           <section className="grid gap-3 sm:grid-cols-3">
@@ -294,12 +343,12 @@ export function InsightsPage() {
                 Course Readiness
               </p>
               <p className="mt-1 font-mono text-mono-metric font-bold tabular-nums text-brand-teal">
-                {snapshot.readinessPct.toFixed(0)}%
+                {courseSnapshot.readinessPct.toFixed(0)}%
               </p>
               <p className="mt-1 text-body-sm text-ink-secondary">
-                {snapshot.latestFullMockPct === null
+                {courseSnapshot.latestFullMockPct === null
                   ? "Capped at 85% until a Full Mock is completed"
-                  : `Latest Full Mock: ${snapshot.latestFullMockPct}%`}
+                  : `Latest Full Mock: ${courseSnapshot.latestFullMockPct}%`}
               </p>
             </div>
 
@@ -308,7 +357,7 @@ export function InsightsPage() {
                 Exam Coverage
               </p>
               <p className="mt-1 font-mono text-mono-metric font-bold tabular-nums text-brand-navy">
-                {snapshot.coveragePct.toFixed(0)}%
+                {courseSnapshot.coveragePct.toFixed(0)}%
               </p>
               <p className="mt-1 text-body-sm text-ink-secondary">
                 Weighted syllabus topics touched
@@ -334,7 +383,7 @@ export function InsightsPage() {
               Topic Mastery & Weak-Spot Breakdown
             </h2>
             <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper">
-              {snapshot.topics.map((topic) => {
+              {courseSnapshot.topics.map((topic) => {
                 const badge = topic.quadrant
                   ? QUADRANT_BADGE[topic.quadrant]
                   : null;
@@ -396,14 +445,14 @@ export function InsightsPage() {
             <h2 className="text-headline-md font-bold text-ink-primary">
               Recent Attempt History
             </h2>
-            {snapshot.recentAttempts.length === 0 ? (
+            {courseSnapshot.recentAttempts.length === 0 ? (
               <p className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
                 No completed practice attempts yet for this course. Start a Free
                 Sample Diagnostic or Trap Ambush Drill in Practice.
               </p>
             ) : (
               <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper">
-                {snapshot.recentAttempts.map((attempt) => {
+                {courseSnapshot.recentAttempts.map((attempt) => {
                   const scoreText =
                     attempt.score !== null &&
                     attempt.total !== null &&

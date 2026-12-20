@@ -102,6 +102,30 @@ export function PracticePage() {
   const [readinessSnapshot, setReadinessSnapshot] =
     useState<PostAttemptReadinessSnapshot | null>(null);
   const handledQueryRef = useRef<string | null>(null);
+  const [pageCourseId, setPageCourseId] = useState<string | null>(
+    course?.id ?? null,
+  );
+  const courseStateReady = pageCourseId === course?.id;
+  const currentCourseIdRef = useRef(course?.id);
+
+  useEffect(() => {
+    currentCourseIdRef.current = course?.id;
+  }, [course?.id]);
+
+  useEffect(() => {
+    if (pageCourseId === (course?.id ?? null)) return;
+    setPageCourseId(course?.id ?? null);
+    setPhase({ kind: "select" });
+    setPublishedQuestionCount(null);
+    setWeakSpotCount(null);
+    setRecentAttempts([]);
+    setStartingMode(null);
+    setSubmitting(false);
+    setDrillingWeakSpots(false);
+    setError(null);
+    setReadinessSnapshot(null);
+    handledQueryRef.current = null;
+  }, [course?.id, pageCourseId]);
 
   const loadCoursePracticeMeta = useCallback(
     async (courseId: string, lastExamWeek: number, userId: string) => {
@@ -174,6 +198,7 @@ export function PracticePage() {
         rpcGetCourseProgress(courseId),
         rpcGetCourseIntelligence(courseId),
       ]);
+      if (currentCourseIdRef.current !== courseId) return;
 
       const viewedWeeks = new Set(getViewedStepWeeks(userId, courseId));
       const passedWeeks = new Set(progress.passed_chalk_weeks ?? []);
@@ -213,6 +238,7 @@ export function PracticePage() {
         profile?.baseline_readiness ?? null,
         profile?.baseline_date ?? null,
       );
+      if (currentCourseIdRef.current !== courseId) return;
 
       const recencyInput = reviewRows.map((row, index) => ({
         isCorrect: row.is_correct === true,
@@ -238,11 +264,14 @@ export function PracticePage() {
 
     try {
       const attempt = await rpcStartAttempt(course.id, mode);
+      if (currentCourseIdRef.current !== course.id) return;
       setPhase({ kind: "running", mode, attempt });
     } catch (err: unknown) {
-      setError(formatRpcError(err, "Unable to start CBT session."));
+      if (currentCourseIdRef.current === course.id) {
+        setError(formatRpcError(err, "Unable to start CBT session."));
+      }
     } finally {
-      setStartingMode(null);
+      if (currentCourseIdRef.current === course.id) setStartingMode(null);
     }
   };
 
@@ -256,6 +285,7 @@ export function PracticePage() {
       try {
         const submitResult = await rpcSubmitAttempt(attemptId);
         const reviewRows = await rpcGetAttemptReview(attemptId);
+        if (currentCourseIdRef.current !== course?.id) return;
 
         setPhase({
           kind: "review",
@@ -266,6 +296,7 @@ export function PracticePage() {
         });
 
         await recalculateReadiness(reviewRows);
+        if (currentCourseIdRef.current !== course?.id) return;
 
         if (course?.id && user?.id) {
           const meta = await loadCoursePracticeMeta(
@@ -278,9 +309,13 @@ export function PracticePage() {
           setWeakSpotCount(meta.weakSpotCount);
         }
       } catch (err: unknown) {
-        setError(formatRpcError(err, "Failed to grade and load attempt review."));
+        if (currentCourseIdRef.current === course?.id) {
+          setError(
+            formatRpcError(err, "Failed to grade and load attempt review."),
+          );
+        }
       } finally {
-        setSubmitting(false);
+        if (currentCourseIdRef.current === course?.id) setSubmitting(false);
       }
     },
     [course, loadCoursePracticeMeta, phase, recalculateReadiness, user],
@@ -291,8 +326,10 @@ export function PracticePage() {
     mode: AttemptMode | "sample_history",
   ) => {
     setError(null);
+    const courseId = course?.id;
     try {
       const reviewRows = await rpcGetAttemptReview(attemptId);
+      if (currentCourseIdRef.current !== courseId) return;
       setPhase({
         kind: "review",
         mode,
@@ -300,21 +337,31 @@ export function PracticePage() {
         rows: reviewRows,
       });
       await recalculateReadiness(reviewRows);
+      if (currentCourseIdRef.current !== courseId) return;
     } catch (err: unknown) {
-      setError(formatRpcError(err, "Unable to load attempt review."));
+      if (currentCourseIdRef.current === courseId) {
+        setError(formatRpcError(err, "Unable to load attempt review."));
+      }
     }
   };
 
   useEffect(() => {
     const courseId = course?.id;
-    if (!courseId) return;
+    if (!courseId || !courseStateReady) return;
+    let cancelled = false;
 
     const queryKey = searchParams.toString();
     if (!queryKey) {
       handledQueryRef.current = null;
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
-    if (handledQueryRef.current === queryKey) return;
+    if (handledQueryRef.current === queryKey) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     const reviewId = searchParams.get("review");
     const modeParam = searchParams.get("mode");
@@ -332,6 +379,7 @@ export function PracticePage() {
 
       void rpcGetAttemptReview(reviewId)
         .then(async (reviewRows) => {
+          if (cancelled) return;
           setPhase({
             kind: "review",
             mode: reviewMode,
@@ -342,9 +390,13 @@ export function PracticePage() {
           setSearchParams({}, { replace: true });
         })
         .catch((err: unknown) => {
-          setError(formatRpcError(err, "Unable to load attempt review."));
+          if (!cancelled) {
+            setError(formatRpcError(err, "Unable to load attempt review."));
+          }
         });
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (
@@ -357,19 +409,30 @@ export function PracticePage() {
       setStartingMode(modeParam);
       void rpcStartAttempt(courseId, modeParam)
         .then((attempt) => {
+          if (cancelled) return;
           setReadinessSnapshot(null);
           setPhase({ kind: "running", mode: modeParam, attempt });
           setSearchParams({}, { replace: true });
         })
         .catch((err: unknown) => {
+          if (cancelled) return;
           setError(formatRpcError(err, "Unable to start CBT session."));
           setSearchParams({}, { replace: true });
         })
         .finally(() => {
-          setStartingMode(null);
+          if (!cancelled) setStartingMode(null);
         });
     }
-  }, [course?.id, recalculateReadiness, searchParams, setSearchParams]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    course?.id,
+    courseStateReady,
+    recalculateReadiness,
+    searchParams,
+    setSearchParams,
+  ]);
 
   const handleDrillWeakSpots = async () => {
     if (!course?.id) return;
@@ -377,12 +440,15 @@ export function PracticePage() {
     setDrillingWeakSpots(true);
     try {
       const attempt = await rpcStartAttempt(course.id, "weak_spot");
+      if (currentCourseIdRef.current !== course.id) return;
       setReadinessSnapshot(null);
       setPhase({ kind: "running", mode: "weak_spot", attempt });
     } catch (err: unknown) {
-      setError(formatRpcError(err, "Unable to start Weak-Spot Drill."));
+      if (currentCourseIdRef.current === course.id) {
+        setError(formatRpcError(err, "Unable to start Weak-Spot Drill."));
+      }
     } finally {
-      setDrillingWeakSpots(false);
+      if (currentCourseIdRef.current === course.id) setDrillingWeakSpots(false);
     }
   };
 
@@ -413,7 +479,7 @@ export function PracticePage() {
         </div>
       </header>
 
-      {error && (
+      {courseStateReady && error && (
         <p
           className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
           role="alert"
@@ -422,7 +488,12 @@ export function PracticePage() {
         </p>
       )}
 
-      {phase.kind === "select" && (
+      {!courseStateReady && (
+        <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
+          Loading this course’s practice options…
+        </div>
+      )}
+      {courseStateReady && phase.kind === "select" && (
         <ModeSelector
           courseCode={course?.code ?? normalizedCode}
           publishedQuestionCount={publishedQuestionCount}
@@ -436,8 +507,7 @@ export function PracticePage() {
           }
         />
       )}
-
-      {phase.kind === "running" && (
+      {courseStateReady && phase.kind === "running" && (
         <CbtRunner
           attempt={phase.attempt}
           mode={phase.mode}
@@ -450,8 +520,7 @@ export function PracticePage() {
           }}
         />
       )}
-
-      {phase.kind === "review" && (() => {
+      {courseStateReady && phase.kind === "review" && (() => {
         const hasWeakSpots =
           phase.rows.some(
             (r) => r.is_correct === false || r.selected_key === null,

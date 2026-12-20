@@ -12,10 +12,12 @@ import {
   computeCourseReadiness,
   computeDailyReadinessDelta,
   computeGuidedLearningScore,
+  computeOverallReadiness,
   computeTopicMastery,
   computeTopicPriorityScore,
   computeTopicTouchIndicator,
   estimateTopicStudyMinutes,
+  isCourseColdStart,
 } from "../lib/metrics";
 import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
 import { rpcGetCourseIntelligence, rpcGetCourseProgress } from "../lib/rpc";
@@ -32,7 +34,7 @@ interface RecommendedFocus {
 export function CommandCentrePage() {
   const { user, isAnonymous, profile, resetJudgeDemo, actionLoading, error } =
     useAuth();
-  const { activeCourse, error: courseError } = useCourses();
+  const { activeCourse, selectedCourses, error: courseError } = useCourses();
 
   const [resetComplete, setResetComplete] = useState(false);
   const [readiness, setReadiness] = useState(0);
@@ -40,6 +42,17 @@ export function CommandCentrePage() {
   const [coveragePct, setCoveragePct] = useState(0);
   const [recommended, setRecommended] = useState<RecommendedFocus | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
+  const [metricsKey, setMetricsKey] = useState<string | null>(null);
+  const [coldStart, setColdStart] = useState(false);
+  const selectedCourseIds =
+    selectedCourses.length > 0
+      ? selectedCourses.map((course) => course.id)
+      : activeCourse
+        ? [activeCourse.id]
+        : [];
+  const currentMetricsKey = activeCourse
+    ? `${activeCourse.id}:${[...selectedCourseIds].sort().join(",")}`
+    : null;
 
   useEffect(() => {
     const course = activeCourse;
@@ -49,30 +62,38 @@ export function CommandCentrePage() {
     let cancelled = false;
     setMetricsLoading(true);
 
-    const daysUntilExam = course.exam_date
-      ? Math.max(
-          1,
-          Math.ceil(
-            (new Date(course.exam_date).getTime() - Date.now()) /
-              (1000 * 60 * 60 * 24),
-          ),
-        )
-      : 14;
+    const courses =
+      selectedCourses.length > 0 ? selectedCourses : [course];
+    const requestMetricsKey = `${course.id}:${courses
+      .map((selectedCourse) => selectedCourse.id)
+      .sort()
+      .join(",")}`;
+    const daysUntilExam = (courseExamDate: string | null) =>
+      courseExamDate
+        ? Math.max(
+            1,
+            Math.ceil(
+              (new Date(courseExamDate).getTime() - Date.now()) /
+                (1000 * 60 * 60 * 24),
+            ),
+          )
+        : 14;
 
-    Promise.all([
-      rpcGetCourseProgress(course.id),
-      rpcGetCourseIntelligence(course.id),
-    ])
-      .then(async ([progress, intel]) => {
-        if (cancelled) return;
-
-        const viewedWeeks = new Set(getViewedStepWeeks(userId, course.id));
+    Promise.all(
+      courses.map(async (selectedCourse) => {
+        const [progress, intel] = await Promise.all([
+          rpcGetCourseProgress(selectedCourse.id),
+          rpcGetCourseIntelligence(selectedCourse.id),
+        ]);
+        const viewedWeeks = new Set(
+          getViewedStepWeeks(userId, selectedCourse.id),
+        );
         const passedWeeks = new Set(progress.passed_chalk_weeks ?? []);
         const missedMap = new Map<number, number>();
         (progress.missed_by_week ?? []).forEach((m) =>
           missedMap.set(m.week_number, m.missed_count),
         );
-
+        const examDays = daysUntilExam(selectedCourse.exam_date);
         const topicMetrics = intel.weeks.map((week) => {
           const hasVerified = passedWeeks.has(week.week_number);
           const hasViewed = viewedWeeks.has(week.week_number);
@@ -80,7 +101,6 @@ export function CommandCentrePage() {
             hasVerified,
             hasViewed,
           );
-
           const failurePct =
             week.personal_cbt_attempts_count > 0 &&
             week.personal_cbt_failure_rate_pct !== null
@@ -89,7 +109,6 @@ export function CommandCentrePage() {
           const accuracy =
             failurePct !== null ? Math.max(0, 1 - failurePct / 100) : null;
           const attemptsCount = week.personal_cbt_attempts_count ?? 0;
-
           const mastery = computeTopicMastery(
             accuracy,
             guidedScore,
@@ -106,11 +125,11 @@ export function CommandCentrePage() {
             null;
           const blindSpotGap = computeBlindSpotGap(accuracy, normDiff);
           const priorityScore = computeTopicPriorityScore({
-            creditUnits: course.credit_units,
+            creditUnits: selectedCourse.credit_units,
             weightPct: week.weight_pct ?? 0,
             mastery,
             blindSpotGap,
-            daysUntilExam,
+            daysUntilExam: examDays,
           });
 
           return {
@@ -122,37 +141,75 @@ export function CommandCentrePage() {
             durationMinutes: estimateTopicStudyMinutes(30, mastery),
           };
         });
-
         const courseReadiness = computeCourseReadiness(
-          topicMetrics.map((t) => ({
-            weightPct: t.week.weight_pct ?? 0,
-            mastery: t.mastery,
+          topicMetrics.map((topic) => ({
+            weightPct: topic.week.weight_pct ?? 0,
+            mastery: topic.mastery,
           })),
           progress.latest_score_pct,
         );
-        const courseCoverage = computeCourseExamCoverage(
-          topicMetrics.map((t) => ({
-            weightPct: t.week.weight_pct ?? 0,
-            touched: t.touched,
+        return {
+          course: selectedCourse,
+          progress,
+          topicMetrics,
+          courseReadiness,
+          courseCoverage: computeCourseExamCoverage(
+            topicMetrics.map((topic) => ({
+              weightPct: topic.week.weight_pct ?? 0,
+              touched: topic.touched,
+            })),
+          ),
+        };
+      }),
+    )
+      .then(async (courseMetrics) => {
+        if (cancelled) return;
+        const activeMetrics = courseMetrics.find(
+          (item) => item.course.id === course.id,
+        );
+        if (!activeMetrics) {
+          throw new Error("Active course metrics were not loaded.");
+        }
+        const overallReadiness = computeOverallReadiness(
+          courseMetrics.map((item) => ({
+            creditUnits: item.course.credit_units,
+            daysUntilExam: daysUntilExam(item.course.exam_date),
+            courseReadiness: item.courseReadiness,
           })),
         );
 
         const synced = await syncDailyReadinessBaseline(
           userId,
-          courseReadiness,
+          overallReadiness,
           profile?.baseline_readiness ?? null,
           profile?.baseline_date ?? null,
         );
 
         if (cancelled) return;
 
-        setReadiness(courseReadiness);
-        setCoveragePct(courseCoverage);
+        setReadiness(overallReadiness);
+        setCoveragePct(activeMetrics.courseCoverage);
         setDailyDelta(
-          computeDailyReadinessDelta(courseReadiness, synced.baselineReadiness),
+          computeDailyReadinessDelta(
+            overallReadiness,
+            synced.baselineReadiness,
+          ),
+        );
+        setColdStart(
+          isCourseColdStart(
+            activeMetrics.progress.latest_score_pct,
+            activeMetrics.topicMetrics.reduce(
+              (count, topic) =>
+                count + (topic.week.personal_cbt_attempts_count ?? 0),
+              0,
+            ),
+            activeMetrics.topicMetrics.map(
+              (topic) => topic.week.personal_cbt_attempts_count ?? 0,
+            ),
+          ),
         );
 
-        const ranked = [...topicMetrics]
+        const ranked = [...activeMetrics.topicMetrics]
           .filter((t) => (t.week.weight_pct ?? 0) > 0)
           .sort((a, b) => {
             if (b.missedCount !== a.missedCount)
@@ -176,6 +233,7 @@ export function CommandCentrePage() {
                 : `Highest exam weight (${(top.week.weight_pct ?? 0).toFixed(1)}%) with remaining mastery upside.`,
           });
         }
+        setMetricsKey(requestMetricsKey);
       })
       .catch((err) => {
         console.error("Command Centre metric load failed:", err);
@@ -189,11 +247,19 @@ export function CommandCentrePage() {
     };
   }, [
     activeCourse,
+    currentMetricsKey,
+    selectedCourses,
     user?.id,
     isAnonymous,
     profile?.baseline_readiness,
     profile?.baseline_date,
   ]);
+
+  const metricsForActiveCourse =
+    currentMetricsKey !== null && metricsKey === currentMetricsKey;
+  const activeMetricsLoading = Boolean(
+    activeCourse && (!metricsForActiveCourse || metricsLoading),
+  );
 
   async function handleRestart() {
     setResetComplete(false);
@@ -230,7 +296,36 @@ export function CommandCentrePage() {
         </h1>
       </header>
 
-      {recommended ? (
+      {metricsForActiveCourse && coldStart && activeCourse && (
+        <section className="space-y-3 border-l-[3px] border-l-brand-teal bg-badge-fill p-4">
+          <div>
+            <h2 className="text-label-lg font-semibold text-badge-ink">
+              A fresh start with {activeCourse.code}
+            </h2>
+            <p className="mt-1 text-body-sm text-badge-ink">
+              Your course metrics will take shape as you practice. Start with a
+              short diagnostic or explore a guided lesson.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/course/${encodeURIComponent(activeCourse.code)}/cbt?mode=free_sample`}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-on-brand-navy"
+            >
+              Start Free Sample
+              <MaterialIcon name="arrow_forward" className="text-[15px]" />
+            </Link>
+            <Link
+              to={`/course/${encodeURIComponent(activeCourse.code)}/blueprint`}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy"
+            >
+              Explore Guided Learning
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {metricsForActiveCourse && recommended ? (
         <WhyThisTopicCard
           courseCode={activeCourse?.code ?? "MTH 101"}
           topicName={recommended.topicName}
@@ -240,16 +335,16 @@ export function CommandCentrePage() {
           reason={recommended.reason}
           durationMinutes={recommended.durationMinutes}
         />
-      ) : metricsLoading ? (
+      ) : activeMetricsLoading ? (
         <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
           Calculating your highest-yield study step…
         </div>
       ) : null}
 
       <KpiStrip
-        overallReadiness={readiness}
-        dailyDelta={dailyDelta}
-        examCoveragePct={coveragePct}
+        overallReadiness={metricsForActiveCourse ? readiness : 0}
+        dailyDelta={metricsForActiveCourse ? dailyDelta : 0}
+        examCoveragePct={metricsForActiveCourse ? coveragePct : 0}
         weeklyHours={profile?.weekly_budget_hours ?? 2.0}
       />
 

@@ -124,7 +124,12 @@ function ShellLinkItem({
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, isAnonymous, isAdmin, profile, actionLoading, error, clearError, resetJudgeDemo, signOut } =
     useAuth()
-  const { activeCourse, error: courseError } = useCourses()
+  const {
+    activeCourse,
+    selectedCourses,
+    selectActiveCourseById,
+    error: courseError,
+  } = useCourses()
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -168,6 +173,30 @@ export function AppShell({ children }: { children: ReactNode }) {
       navigate('/login', { replace: true })
     } catch {
       setMenuMessage('Sign out failed. Please try again.')
+    }
+  }
+
+  function handleActiveCourseChange(courseId: string) {
+    try {
+      selectActiveCourseById(courseId)
+      const selectedCourse = selectedCourses.find(
+        (course) => course.id === courseId,
+      )
+      const courseRoute = location.pathname.match(
+        /^\/course\/[^/]+\/(blueprint|cbt|insights)$/,
+      )
+      if (selectedCourse && courseRoute) {
+        navigate(
+          `/course/${encodeURIComponent(selectedCourse.code)}/${courseRoute[1]}${location.search}${location.hash}`,
+        )
+      }
+      setMenuMessage(null)
+    } catch (courseSelectError) {
+      setMenuMessage(
+        courseSelectError instanceof Error
+          ? courseSelectError.message
+          : 'Could not change the active course.',
+      )
     }
   }
 
@@ -258,6 +287,27 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <p className="mt-1 text-body-sm text-ink-secondary">
                         Active course: {activeCourse.code}
                       </p>
+                    )}
+                    {selectedCourses.length > 1 && (
+                      <label className="mt-3 block">
+                        <span className="mb-1 block text-label-sm font-semibold text-ink-secondary">
+                          Switch active course
+                        </span>
+                        <select
+                          aria-label="Switch active course"
+                          value={activeCourse?.id ?? ''}
+                          onChange={(event) =>
+                            handleActiveCourseChange(event.target.value)
+                          }
+                          className="min-h-10 w-full rounded border border-divider bg-paper px-2 text-body-sm text-ink-primary"
+                        >
+                          {selectedCourses.map((course) => (
+                            <option key={course.id} value={course.id}>
+                              {course.code} · {course.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     )}
                     <span className="mt-2 inline-flex rounded-full border border-badge-border bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">
                       {roleLabel}
