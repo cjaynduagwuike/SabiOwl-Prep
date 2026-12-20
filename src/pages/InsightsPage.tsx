@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
+import { CourseIntelligence } from "../components/CourseIntelligence";
 import { type RecentAttemptSummary } from "../components/practice/ModeSelector";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import {
-  classifyIntelligenceQuadrant,
-  computeBlindSpotGap,
   computeCourseExamCoverage,
   computeCourseReadiness,
   computeGuidedLearningScore,
@@ -30,9 +29,6 @@ interface TopicInsightRow {
   masteryPct: number;
   missedCount: number;
   attemptsCount: number;
-  failureRatePct: number | null;
-  quadrant: "blind_spot" | "high_friction" | "overestimated" | "mastered" | null;
-  blindSpotGap: number;
   studyMinutes: number;
   hasVerified: boolean;
 }
@@ -45,30 +41,6 @@ interface InsightsSnapshot {
   topics: TopicInsightRow[];
   recentAttempts: RecentAttemptSummary[];
 }
-
-const QUADRANT_BADGE: Record<
-  NonNullable<TopicInsightRow["quadrant"]>,
-  { label: string; className: string }
-> = {
-  blind_spot: {
-    label: "Blind Spot",
-    className:
-      "border-alert-crimson-border bg-alert-crimson-bg text-alert-crimson",
-  },
-  high_friction: {
-    label: "High Friction",
-    className:
-      "border-accent-amber-border bg-accent-amber-bg text-accent-amber",
-  },
-  overestimated: {
-    label: "Overestimated",
-    className: "border-divider bg-canvas text-ink-secondary",
-  },
-  mastered: {
-    label: "Mastered",
-    className: "border-badge-border bg-badge-fill text-badge-ink",
-  },
-};
 
 const MODE_LABELS: Record<RecentAttemptSummary["mode"], string> = {
   free_sample: "Free Sample Diagnostic",
@@ -139,13 +111,13 @@ export function InsightsPage() {
               hasViewed,
             );
 
-            const failurePct =
+            const personalFailurePct =
               week.personal_cbt_attempts_count > 0 &&
               week.personal_cbt_failure_rate_pct !== null
                 ? week.personal_cbt_failure_rate_pct
-                : week.cbt_failure_rate_pct;
+                : null;
             const accuracy =
-              failurePct !== null ? Math.max(0, 1 - failurePct / 100) : null;
+              personalFailurePct !== null ? Math.max(0, 1 - personalFailurePct / 100) : null;
             const attemptsCount = week.personal_cbt_attempts_count ?? 0;
 
             const mastery = computeTopicMastery(
@@ -158,16 +130,6 @@ export function InsightsPage() {
               attemptsCount,
               hasVerified,
             );
-            const normDiff =
-              week.personal_normalized_difficulty ??
-              week.normalized_difficulty ??
-              null;
-            const blindSpotGap = computeBlindSpotGap(accuracy, normDiff);
-            const quadrant =
-              normDiff !== null && failurePct !== null
-                ? classifyIntelligenceQuadrant(normDiff, failurePct)
-                : null;
-
             return {
               weekNumber: week.week_number,
               title: week.title,
@@ -177,9 +139,6 @@ export function InsightsPage() {
               touched,
               missedCount: missedMap.get(week.week_number) ?? 0,
               attemptsCount,
-              failureRatePct: failurePct,
-              quadrant,
-              blindSpotGap,
               studyMinutes: estimateTopicStudyMinutes(30, mastery),
               hasVerified,
             };
@@ -336,6 +295,7 @@ export function InsightsPage() {
 
       {courseSnapshot && (
         <>
+          <CourseIntelligence key={courseSnapshot.courseId} courseId={courseSnapshot.courseId} />
           {/* Summary Strip */}
           <section className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-[6px] border border-divider border-l-[3px] border-l-brand-teal bg-paper p-4">
@@ -384,9 +344,6 @@ export function InsightsPage() {
             </h2>
             <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper">
               {courseSnapshot.topics.map((topic) => {
-                const badge = topic.quadrant
-                  ? QUADRANT_BADGE[topic.quadrant]
-                  : null;
                 return (
                   <div
                     key={topic.weekNumber}
@@ -400,13 +357,6 @@ export function InsightsPage() {
                         <span className="text-label-lg font-semibold text-ink-primary">
                           {topic.title}
                         </span>
-                        {badge && (
-                          <span
-                            className={`rounded-[4px] border px-2 py-0.5 text-label-sm font-semibold ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
-                        )}
                       </div>
 
                       <p className="font-mono text-mono-sm text-ink-muted">

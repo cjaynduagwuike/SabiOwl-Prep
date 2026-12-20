@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { MathText } from "../components/MathText";
 import { StudyPlanner } from "../components/StudyPlanner";
+import { CourseIntelligence } from "../components/CourseIntelligence";
 import { GuidedLearningStepFlow } from "../components/guided/GuidedLearningStepFlow";
 import { VerifyStepFocusModal } from "../components/guided/VerifyStepFocusModal";
 import { useAuth } from "../context/useAuth";
@@ -346,6 +347,10 @@ export function CourseWorkspacePage() {
           )}
         </section>
       )}
+
+      {expandedWorkspace && !panicMode && course && <CourseIntelligence key={course.id} courseId={course.id} onRated={(updated) => {
+        setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
+      }} />}
 
       <div className="flex flex-wrap gap-3 pt-2">
         <Link
