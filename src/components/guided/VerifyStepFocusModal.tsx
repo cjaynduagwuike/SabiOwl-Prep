@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { MathText } from "../MathText";
 import {
   rpcSaveAnswer,
   rpcStartVerifyStep,
@@ -103,7 +104,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="w-full max-w-[480px] bg-white rounded-[6px] border border-[#E2ECEF] p-5 space-y-4">
+      <div className="w-full max-w-[480px] max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden bg-white rounded-[6px] border border-[#E2ECEF] p-4 sm:p-5 space-y-4">
         <div className="flex justify-between items-center border-b border-[#E2ECEF] pb-2">
           <h3 className="text-sm font-bold text-[#1E3A8A]">
             Step Verification Transfer
@@ -140,8 +141,8 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
           </div>
         ) : question ? (
           <div className="space-y-4">
-            <div className="bg-[#F3F8F9] p-3 rounded-[4px] font-mono text-center text-xs text-[#0F172A] border border-[#E2ECEF]">
-              {question.stem}
+            <div className="bg-[#F3F8F9] p-3 rounded-[4px] text-center text-xs text-[#0F172A] border border-[#E2ECEF] overflow-x-auto break-words">
+              <MathText text={question.stem} />
             </div>
 
             <div className="space-y-2">
@@ -158,8 +159,9 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                         : "border-[#E2ECEF] hover:bg-[#F3F8F9]"
                     }`}
                   >
-                    <span>
-                      <strong>{key}.</strong> {optText}
+                    <span className="min-w-0 break-words">
+                      <strong className="font-mono">{key}.</strong>{" "}
+                      <MathText text={optText} />
                     </span>
                   </button>
                 );
@@ -211,7 +213,9 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                     ? "Verified! Mastery promoted to 1.0."
                     : "Incorrect transfer."}
                 </div>
-                <div className="mt-1">{result.rationale_md}</div>
+                <div className="mt-1 break-words leading-relaxed">
+                  <MathText text={result.rationale_md} />
+                </div>
                 {result.is_correct ? (
                   <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                     {courseCode && (
