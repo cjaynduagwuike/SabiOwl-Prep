@@ -1,79 +1,81 @@
-import { useState } from 'react'
+import { useState } from "react";
 import {
   Link,
   NavLink,
   useLocation,
   useNavigate,
   type To,
-} from 'react-router-dom'
-import type { ReactNode } from 'react'
-import { useAuth } from '../context/useAuth'
-import { useCourses } from '../context/useCourses'
-import { MaterialIcon } from './MaterialIcon'
+} from "react-router-dom";
+import type { ReactNode } from "react";
+import { useAuth } from "../context/useAuth";
+import { useCourses } from "../context/useCourses";
+import { MaterialIcon } from "./MaterialIcon";
 
 interface ShellLink {
-  label: string
-  shortLabel: string
-  icon: string
-  to: To
-  isActive: (pathname: string, search: string) => boolean
+  label: string;
+  shortLabel: string;
+  icon: string;
+  to: To;
+  isActive: (pathname: string, search: string) => boolean;
 }
 
 function getShellLinks(courseCode: string): ShellLink[] {
-  const encodedCode = encodeURIComponent(courseCode)
-  const blueprint = `/course/${encodedCode}/blueprint`
-  const insights = `/course/${encodedCode}/insights`
-  const cbt = `/course/${encodedCode}/cbt`
+  const encodedCode = encodeURIComponent(courseCode);
+  const blueprint = `/course/${encodedCode}/blueprint`;
+  const insights = `/course/${encodedCode}/insights`;
+  const cbt = `/course/${encodedCode}/cbt`;
 
   return [
     {
-      label: 'Command Centre',
-      shortLabel: 'Command',
-      icon: 'space_dashboard',
-      to: '/',
-      isActive: (pathname) => pathname === '/',
+      label: "Command Centre",
+      shortLabel: "Command",
+      icon: "space_dashboard",
+      to: "/",
+      isActive: (pathname) => pathname === "/",
     },
     {
-      label: 'Courses',
-      shortLabel: 'Courses',
-      icon: 'menu_book',
+      label: "Courses",
+      shortLabel: "Courses",
+      icon: "menu_book",
       to: blueprint,
       isActive: (pathname) =>
-        pathname.startsWith('/course/') && pathname.endsWith('/blueprint'),
+        pathname.startsWith("/course/") && pathname.endsWith("/blueprint"),
     },
     {
-      label: 'Practice',
-      shortLabel: 'Practice',
-      icon: 'edit_note',
+      label: "Practice",
+      shortLabel: "Practice",
+      icon: "edit_note",
       to: cbt,
       isActive: (pathname) =>
-        pathname.startsWith('/course/') && pathname.endsWith('/cbt'),
+        pathname.startsWith("/course/") && pathname.endsWith("/cbt"),
     },
     {
-      label: 'Insights',
-      shortLabel: 'Insights',
-      icon: 'insights',
+      label: "Insights",
+      shortLabel: "Insights",
+      icon: "insights",
       to: insights,
       isActive: (pathname) =>
-        pathname.startsWith('/course/') && pathname.endsWith('/insights'),
+        pathname.startsWith("/course/") && pathname.endsWith("/insights"),
     },
     {
-      label: 'My Learning',
-      shortLabel: 'My Learning',
-      icon: 'school',
-      to: '/my-learning',
-      isActive: (pathname) => pathname === '/my-learning',
+      label: "My Learning",
+      shortLabel: "My Learning",
+      icon: "school",
+      to: "/my-learning",
+      isActive: (pathname) => pathname === "/my-learning",
     },
-  ]
+  ];
 }
 
 function getInitials(name: string | null, email: string | undefined): string {
-  const source = name?.trim() || email?.trim() || 'Guest'
-  const parts = source.includes('@') ? [source.split('@')[0] ?? source] : source.split(/\s+/)
+  const source = name?.trim() || email?.trim() || "Guest";
+  const parts = source.includes("@")
+    ? [source.split("@")[0] ?? source]
+    : source.split(/\s+/);
   return parts
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
-    .join('')
+    .join("");
 }
 
 function academicContext(
@@ -81,124 +83,135 @@ function academicContext(
   level: number | null | undefined,
 ): string {
   if (!institutionName && level === null) {
-    return 'Academic profile not set'
+    return "Academic profile not set";
   }
   const pieces = [
     institutionName,
     level === null || level === undefined ? undefined : `${level}L`,
-  ].filter((piece): piece is string => Boolean(piece))
-  return pieces.join(' · ') || 'Academic profile not set'
+  ].filter((piece): piece is string => Boolean(piece));
+  return pieces.join(" · ") || "Academic profile not set";
 }
 
 function ShellLinkItem({
   item,
   compact,
 }: {
-  item: ShellLink
-  compact: boolean
+  item: ShellLink;
+  compact: boolean;
 }) {
-  const { pathname, search } = useLocation()
-  const active = item.isActive(pathname, search)
+  const { pathname, search } = useLocation();
+  const active = item.isActive(pathname, search);
 
   return (
     <NavLink
       to={item.to}
-      aria-current={active ? 'page' : undefined}
+      aria-current={active ? "page" : undefined}
       className={`flex items-center justify-center gap-1.5 rounded px-2 py-2 text-label-sm transition-colors duration-state-change md:justify-start md:px-2.5 md:text-label-lg ${
         active
           ? compact
-            ? 'font-semibold text-brand-navy md:border-b-[3px] md:border-brand-navy'
-            : 'border-b-[3px] border-brand-navy text-brand-navy'
-          : 'text-ink-secondary hover:bg-row-hover hover:text-ink-primary'
-      } ${compact ? 'min-w-0 flex-1 flex-col gap-0.5 px-0.5 py-1.5 text-[10px] md:flex-none md:flex-row md:px-2.5 md:py-2 md:text-label-lg' : ''}`}
+            ? "font-semibold text-brand-navy md:border-b-[3px] md:border-brand-navy"
+            : "border-b-[3px] border-brand-navy text-brand-navy"
+          : "text-ink-secondary hover:bg-row-hover hover:text-ink-primary"
+      } ${compact ? "min-w-0 flex-1 flex-col gap-0.5 px-0.5 py-1.5 text-[10px] md:flex-none md:flex-row md:px-2.5 md:py-2 md:text-label-lg" : ""}`}
     >
       <MaterialIcon
         name={item.icon}
-        className={compact ? 'text-[19px] md:hidden' : 'text-[18px]'}
+        className={compact ? "text-[19px] md:hidden" : "text-[18px]"}
       />
-      <span className={compact ? 'max-w-full truncate whitespace-nowrap' : 'whitespace-nowrap'}>
+      <span
+        className={
+          compact
+            ? "max-w-full truncate whitespace-nowrap"
+            : "whitespace-nowrap"
+        }
+      >
         {compact ? item.shortLabel : item.label}
       </span>
     </NavLink>
-  )
+  );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, isAnonymous, isAdmin, profile, actionLoading, error, clearError, resetJudgeDemo, signOut } =
-    useAuth()
+  const {
+    user,
+    isAnonymous,
+    isAdmin,
+    profile,
+    actionLoading,
+    error,
+    clearError,
+    resetJudgeDemo,
+    signOut,
+  } = useAuth();
   const {
     activeCourse,
     selectedCourses,
     selectActiveCourseById,
     error: courseError,
-  } = useCourses()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [menuMessage, setMenuMessage] = useState<string | null>(null)
-  const [avatarFailed, setAvatarFailed] = useState(false)
+  } = useCourses();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuMessage, setMenuMessage] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const creatorView = location.pathname === '/creator'
-  const shellLinks = getShellLinks(activeCourse?.code ?? 'MTH 101')
+  const creatorView = location.pathname === "/creator";
+  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101");
   const name =
     profile?.first_name ||
     profile?.display_name ||
     user?.email ||
-    (isAnonymous ? 'Demo' : 'Student')
+    (isAnonymous ? "Demo" : "Student");
   const avatarUrl =
     profile?.avatar_url ||
-    (typeof user?.user_metadata?.avatar_url === 'string'
+    (typeof user?.user_metadata?.avatar_url === "string"
       ? user.user_metadata.avatar_url
-      : typeof user?.user_metadata?.picture === 'string'
+      : typeof user?.user_metadata?.picture === "string"
         ? user.user_metadata.picture
-        : null)
-  const context = academicContext(profile?.institution?.name, profile?.level)
-  const roleLabel = isAnonymous
-    ? 'Judge Demo'
-    : isAdmin
-      ? 'Admin'
-      : 'Student'
+        : null);
+  const context = academicContext(profile?.institution?.name, profile?.level);
+  const roleLabel = isAnonymous ? "Judge Demo" : isAdmin ? "Admin" : "Student";
 
   async function handleRestartDemo() {
-    setMenuMessage(null)
+    setMenuMessage(null);
     try {
-      await resetJudgeDemo()
-      setMenuMessage('Judge Demo has been restarted.')
+      await resetJudgeDemo();
+      setMenuMessage("Judge Demo has been restarted.");
     } catch {
-      setMenuMessage(null)
+      setMenuMessage(null);
     }
   }
 
   async function handleSignOut() {
     try {
-      await signOut()
-      navigate('/login', { replace: true })
+      await signOut();
+      navigate("/login", { replace: true });
     } catch {
-      setMenuMessage('Sign out failed. Please try again.')
+      setMenuMessage("Sign out failed. Please try again.");
     }
   }
 
   function handleActiveCourseChange(courseId: string) {
     try {
-      selectActiveCourseById(courseId)
+      selectActiveCourseById(courseId);
       const selectedCourse = selectedCourses.find(
         (course) => course.id === courseId,
-      )
+      );
       const courseRoute = location.pathname.match(
         /^\/course\/[^/]+\/(blueprint|cbt|insights)$/,
-      )
+      );
       if (selectedCourse && courseRoute) {
         navigate(
           `/course/${encodeURIComponent(selectedCourse.code)}/${courseRoute[1]}${location.search}${location.hash}`,
-        )
+        );
       }
-      setMenuMessage(null)
+      setMenuMessage(null);
     } catch (courseSelectError) {
       setMenuMessage(
         courseSelectError instanceof Error
           ? courseSelectError.message
-          : 'Could not change the active course.',
-      )
+          : "Could not change the active course.",
+      );
     }
   }
 
@@ -219,7 +232,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               />
             </span>
             <span className="whitespace-nowrap text-[12px] font-extrabold text-brand-navy sm:text-title-md">
-              SabiOwl <span className="font-semibold text-brand-teal">Prep</span>
+              SabiOwl{" "}
+              <span className="font-semibold text-brand-teal">Prep</span>
             </span>
           </Link>
 
@@ -233,13 +247,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <span className="hidden max-w-[190px] truncate rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink lg:inline">
-              {context}
-            </span>
             <div className="relative">
               <button
                 type="button"
-                className="flex h-9 items-center gap-2 rounded-full border border-divider bg-paper px-1.5 pr-2 transition-colors duration-state-change hover:bg-row-hover"
+                className="flex h-9 items-center gap-2 rounded-full border border-divider bg-paper px-1.5 pr-2.5 transition-colors duration-state-change hover:bg-row-hover"
                 aria-expanded={menuOpen}
                 aria-controls="profile-menu"
                 aria-label={`Open ${roleLabel} account menu`}
@@ -260,8 +271,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )
                   )}
                 </span>
-                <span className="hidden max-w-24 truncate text-label-sm font-semibold text-ink-primary sm:inline">
-                  {isAnonymous ? 'Demo' : name}
+                <span className="hidden truncate text-label-sm font-semibold text-ink-primary sm:inline sm:max-w-44 md:max-w-56 lg:max-w-64">
+                  {isAnonymous ? "Demo" : name}
                 </span>
                 <MaterialIcon name="expand_more" className="text-[17px]" />
               </button>
@@ -275,7 +286,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <div className="border-b border-divider pb-3">
                     <p className="truncate text-title-md font-semibold text-ink-primary">
-                      {isAnonymous ? 'Anonymous Judge Demo' : name}
+                      {isAnonymous ? "Anonymous Judge Demo" : name}
                     </p>
                     {user?.email && (
                       <p className="mt-1 truncate text-body-sm text-ink-secondary">
@@ -297,7 +308,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </span>
                         <select
                           aria-label="Switch active course"
-                          value={activeCourse?.id ?? ''}
+                          value={activeCourse?.id ?? ""}
                           onChange={(event) =>
                             handleActiveCourseChange(event.target.value)
                           }
@@ -322,14 +333,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                       role="menuitem"
                       className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover"
                       onClick={() => {
-                        setMenuOpen(false)
-                        navigate(creatorView ? '/' : '/creator')
+                        setMenuOpen(false);
+                        navigate(creatorView ? "/" : "/creator");
                       }}
                     >
-                      <MaterialIcon name={creatorView ? 'school' : 'edit_note'} />
+                      <MaterialIcon
+                        name={creatorView ? "school" : "edit_note"}
+                      />
                       {creatorView
-                        ? 'Switch to Student view'
-                        : 'Switch to Creator view'}
+                        ? "Switch to Student view"
+                        : "Switch to Creator view"}
                     </button>
                     <Link
                       role="menuitem"
@@ -349,7 +362,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         onClick={() => void handleRestartDemo()}
                       >
                         <MaterialIcon name="restart_alt" />
-                        {actionLoading ? 'Restarting demo…' : 'Restart demo'}
+                        {actionLoading ? "Restarting demo…" : "Restart demo"}
                       </button>
                     )}
                     <button
@@ -360,7 +373,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       onClick={() => void handleSignOut()}
                     >
                       <MaterialIcon name="logout" />
-                      {actionLoading ? 'Working…' : 'Sign Out'}
+                      {actionLoading ? "Working…" : "Sign Out"}
                     </button>
                   </div>
 
@@ -403,5 +416,5 @@ export function AppShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
     </div>
-  )
+  );
 }
