@@ -106,15 +106,17 @@ function ShellLinkItem({
       aria-current={active ? 'page' : undefined}
       className={`flex items-center justify-center gap-1.5 rounded px-2 py-2 text-label-sm transition-colors duration-state-change md:justify-start md:px-2.5 md:text-label-lg ${
         active
-          ? 'border-b-[3px] border-brand-navy text-brand-navy'
+          ? compact
+            ? 'font-semibold text-brand-navy md:border-b-[3px] md:border-brand-navy'
+            : 'border-b-[3px] border-brand-navy text-brand-navy'
           : 'text-ink-secondary hover:bg-row-hover hover:text-ink-primary'
-      } ${compact ? 'flex-col gap-0.5 px-1 py-1.5 text-[10px] md:flex-row md:px-2.5 md:py-2 md:text-label-lg' : ''}`}
+      } ${compact ? 'min-w-0 flex-1 flex-col gap-0.5 px-0.5 py-1.5 text-[10px] md:flex-none md:flex-row md:px-2.5 md:py-2 md:text-label-lg' : ''}`}
     >
       <MaterialIcon
         name={item.icon}
         className={compact ? 'text-[19px] md:hidden' : 'text-[18px]'}
       />
-      <span className="whitespace-nowrap">
+      <span className={compact ? 'max-w-full truncate whitespace-nowrap' : 'whitespace-nowrap'}>
         {compact ? item.shortLabel : item.label}
       </span>
     </NavLink>
@@ -201,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink-primary">
+    <div className="min-h-screen overflow-x-hidden bg-canvas text-ink-primary">
       <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
         <div className="mx-auto flex h-full max-w-[1120px] items-center gap-3 px-3 sm:px-5">
           <Link
@@ -386,8 +388,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="min-h-screen pb-20 md:pb-0" id="main-content">
-        <div className="mx-auto w-full max-w-[720px] px-4 py-6 sm:px-6 sm:py-8">
+      <main className="min-h-screen min-w-0 pb-24 md:pb-0" id="main-content">
+        <div className="mx-auto w-full max-w-[720px] min-w-0 px-4 py-6 sm:px-6 sm:py-8">
           {children}
         </div>
       </main>
