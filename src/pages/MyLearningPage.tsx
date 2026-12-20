@@ -1,10 +1,14 @@
+import { useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { MaterialIcon } from '../components/MaterialIcon'
 import { useAuth } from '../context/useAuth'
 import { useCourses } from '../context/useCourses'
+import { supabase } from '../lib/supabase'
+
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024
 
 export function MyLearningPage() {
-  const { profile } = useAuth()
+  const { user, isAnonymous, profile, refreshProfile } = useAuth()
   const {
     selectedCourses,
     activeCourse,
@@ -13,6 +17,95 @@ export function MyLearningPage() {
     selectActiveCourseById,
     clearError,
   } = useCourses()
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [avatarMessage, setAvatarMessage] = useState<string | null>(null)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+
+  const avatarUrl =
+    profile?.avatar_url ||
+    (typeof user?.user_metadata?.avatar_url === 'string'
+      ? user.user_metadata.avatar_url
+      : typeof user?.user_metadata?.picture === 'string'
+        ? user.user_metadata.picture
+        : null)
+  const initials = (profile?.first_name ?? profile?.display_name ?? user?.email ?? 'S')
+    .trim()
+    .charAt(0)
+    .toUpperCase()
+
+  async function handleAvatarUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !user?.id || isAnonymous) return
+
+    setAvatarError(null)
+    setAvatarMessage(null)
+
+    if (!file.type.startsWith('image/')) {
+      setAvatarError('Choose a PNG, JPG, or WebP image file.')
+      return
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setAvatarError('Profile photo must be 2 MB or smaller.')
+      return
+    }
+
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'png'
+    const filePath = `${user.id}/avatar-${Date.now()}.${ext}`
+
+    setUploadingAvatar(true)
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file, { upsert: true, contentType: file.type })
+      if (uploadError) throw uploadError
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from('avatars').getPublicUrl(filePath)
+
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: publicUrl })
+        .eq('id', user.id)
+      if (profileError) throw profileError
+
+      await refreshProfile(user.id)
+      setAvatarMessage('Profile photo updated.')
+    } catch (uploadErr: unknown) {
+      setAvatarError(
+        uploadErr instanceof Error
+          ? uploadErr.message
+          : 'Could not upload profile photo.',
+      )
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (!user?.id || isAnonymous) return
+    setAvatarError(null)
+    setAvatarMessage(null)
+    setUploadingAvatar(true)
+    try {
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: null })
+        .eq('id', user.id)
+      if (profileError) throw profileError
+      await refreshProfile(user.id)
+      setAvatarMessage('Profile photo removed.')
+    } catch (removeErr: unknown) {
+      setAvatarError(
+        removeErr instanceof Error
+          ? removeErr.message
+          : 'Could not remove profile photo.',
+      )
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
 
   function handleCourseChange(courseId: string) {
     try {
@@ -36,6 +129,62 @@ export function MyLearningPage() {
           Your Step 2 profile and browser-local course selection.
         </p>
       </header>
+
+      <section className="border-b border-divider pb-5" aria-labelledby="profile-photo-heading">
+        <h2 id="profile-photo-heading" className="text-headline-md font-bold text-ink-primary">
+          Profile photo
+        </h2>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full border border-divider bg-brand-navy text-title-md font-bold text-on-brand-navy">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" />
+            ) : (
+              initials
+            )}
+          </span>
+
+          {isAnonymous ? (
+            <p className="text-body-sm text-ink-muted">
+              Sign in with Google or email to upload a custom profile photo.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover">
+                <MaterialIcon name="upload" className="text-[16px]" />
+                {uploadingAvatar ? 'Uploading…' : 'Upload photo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploadingAvatar}
+                  onChange={(event) => void handleAvatarUpload(event)}
+                  className="sr-only"
+                />
+              </label>
+
+              {profile?.avatar_url && (
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => void handleRemoveAvatar()}
+                  className="inline-flex min-h-9 items-center gap-1 rounded border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-ink-secondary hover:bg-row-hover disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {avatarMessage && (
+          <p className="mt-2 text-body-sm text-brand-teal" role="status">
+            {avatarMessage}
+          </p>
+        )}
+        {avatarError && (
+          <p className="mt-2 text-body-sm text-alert-crimson" role="alert">
+            {avatarError}
+          </p>
+        )}
+      </section>
 
       <section aria-labelledby="active-course-heading">
         <h2 id="active-course-heading" className="text-headline-md font-bold text-ink-primary">

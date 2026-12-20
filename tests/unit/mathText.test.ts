@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { tokenizeMathSegments } from "../../src/lib/mathTokenizer";
+
+describe("MathText tokenizer", () => {
+  it("keeps currency prose untouched while parsing inline math", () => {
+    const segments = tokenizeMathSegments(
+      "A notebook costs $50 and $100, while $x^2 + 1$ is a polynomial.",
+    );
+
+    expect(segments).toEqual([
+      {
+        kind: "text",
+        value: "A notebook costs $50 and $100, while ",
+      },
+      { kind: "inline", value: "x^2 + 1" },
+      { kind: "text", value: " is a polynomial." },
+    ]);
+  });
+
+  it("parses escaped dollar signs as literal text", () => {
+    const segments = tokenizeMathSegments("Price is \\$25 today.");
+    expect(segments).toEqual([{ kind: "text", value: "Price is $25 today." }]);
+  });
+
+  it("parses multi-line aligned and display $$ blocks", () => {
+    const segments = tokenizeMathSegments(
+      "Solve:\n\\begin{aligned}\nx + y &= 5 \\\\\nx - y &= 1\n\\end{aligned}\nDone.",
+    );
+
+    expect(segments).toEqual([
+      { kind: "text", value: "Solve:\n" },
+      {
+        kind: "display",
+        value: "\\begin{aligned}\nx + y &= 5 \\\\\nx - y &= 1\n\\end{aligned}",
+      },
+      { kind: "text", value: "\nDone." },
+    ]);
+  });
+
+  it("parses $$...$$ display blocks with macros", () => {
+    const segments = tokenizeMathSegments("Let $$x \\in \\R$$ be given.");
+    expect(segments).toEqual([
+      { kind: "text", value: "Let " },
+      { kind: "display", value: "x \\in \\R" },
+      { kind: "text", value: " be given." },
+    ]);
+  });
+});

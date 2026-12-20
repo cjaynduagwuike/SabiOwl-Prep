@@ -1,4 +1,5 @@
 import katex from "katex";
+import { tokenizeMathSegments } from "../lib/mathTokenizer";
 
 interface MathTextProps {
   text: string;
@@ -6,15 +7,31 @@ interface MathTextProps {
   className?: string;
 }
 
+const KATEX_MACROS: Record<string, string> = {
+  "\\R": "\\mathbb{R}",
+  "\\N": "\\mathbb{N}",
+  "\\Z": "\\mathbb{Z}",
+  "\\Q": "\\mathbb{Q}",
+  "\\C": "\\mathbb{C}",
+  "\\dd": "\\,\\mathrm{d}",
+};
+
 const LATEX_DETECTION_RE =
-  /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\(?:frac|sqrt|sum|int|lim|cdot|times|div|pm|leq|geq|neq|approx|infty|alpha|beta|theta|pi|lambda|Delta|to|rightarrow|left|right)\b|[A-Za-z0-9]_[A-Za-z0-9{]|[A-Za-z0-9]\^[A-Za-z0-9{])/;
+  /(\$\$[\s\S]+?\$\$|\\begin\{(?:aligned|align\*?|cases|matrix|pmatrix|bmatrix)\}|\\(?:frac|sqrt|sum|int|lim|cdot|times|div|pm|leq|geq|neq|approx|infty|alpha|beta|theta|pi|lambda|Delta|to|rightarrow|left|right|R|N|Z|Q|C|dd)\b|[A-Za-z0-9]_[A-Za-z0-9{]|[A-Za-z0-9]\^[A-Za-z0-9{])/;
+
+function normalizeLatex(latex: string): string {
+  return latex
+    .replace(/\\begin\{align\*?\}/g, "\\begin{aligned}")
+    .replace(/\\end\{align\*?\}/g, "\\end{aligned}");
+}
 
 function renderKatexHtml(latex: string, displayMode: boolean): string | null {
   try {
-    return katex.renderToString(latex, {
+    return katex.renderToString(normalizeLatex(latex), {
       displayMode,
       throwOnError: false,
       strict: false,
+      macros: KATEX_MACROS,
     });
   } catch {
     return null;
@@ -35,10 +52,9 @@ function renderBoldText(text: string, keyPrefix: string) {
 
 /**
  * Lightweight inline + block math and bold-text renderer using KaTeX.
- *
- * TODO(math-edge-cases): Investigate multi-line aligned environments (\begin{aligned}),
- * nested currency `$` signs in prose (e.g. "$50 and $100"), and custom macro
- * shortcuts if curriculum content expands beyond standard algebra/calculus.
+ * Supports $$...$$, $...$, \begin{aligned|align*|cases|matrix}...\end{...},
+ * raw un-delimited LaTeX expressions, common set/calculus macros (\R, \N, \Z, \Q, \C, \dd),
+ * and currency $ amounts in prose.
  */
 export function MathText({ text, block = false, className = "" }: MathTextProps) {
   if (!text) return null;
@@ -57,10 +73,12 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
     return <span className={className}>{text}</span>;
   }
 
-  // Split by $$...$$ (display) or $...$ (inline)
-  const segments = text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g);
-  if (segments.length === 1 && LATEX_DETECTION_RE.test(text)) {
-    // Raw un-delimited LaTeX expression (e.g., "T_n = a + (n - 1)d")
+  const segments = tokenizeMathSegments(text);
+  if (
+    segments.length === 1 &&
+    segments[0]?.kind === "text" &&
+    LATEX_DETECTION_RE.test(text)
+  ) {
     const hasPlainSentence = /\s[a-z]{4,}\s/.test(text) && !text.includes("\\");
     if (!hasPlainSentence) {
       const html = renderKatexHtml(text, block);
@@ -78,9 +96,8 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
   return (
     <span className={className}>
       {segments.map((segment, idx) => {
-        if (segment.startsWith("$$") && segment.endsWith("$$")) {
-          const inner = segment.slice(2, -2).trim();
-          const html = renderKatexHtml(inner, true);
+        if (segment.kind === "display") {
+          const html = renderKatexHtml(segment.value, true);
           if (html) {
             return (
               <span
@@ -91,9 +108,8 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
             );
           }
         }
-        if (segment.startsWith("$") && segment.endsWith("$") && segment.length > 2) {
-          const inner = segment.slice(1, -1).trim();
-          const html = renderKatexHtml(inner, false);
+        if (segment.kind === "inline") {
+          const html = renderKatexHtml(segment.value, false);
           if (html) {
             return (
               <span
@@ -104,7 +120,9 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
           }
         }
         return (
-          <span key={`txt-${idx}`}>{renderBoldText(segment, `seg-${idx}`)}</span>
+          <span key={`txt-${idx}`}>
+            {renderBoldText(segment.value, `seg-${idx}`)}
+          </span>
         );
       })}
     </span>
