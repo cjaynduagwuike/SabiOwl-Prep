@@ -35,6 +35,14 @@ export function OnboardingPage() {
   const [courses, setCourses] = useState<Course[]>([])
   const [departmentDataFor, setDepartmentDataFor] = useState<string | null>(null)
   const [courseDataFor, setCourseDataFor] = useState<string | null>(null)
+  const [firstName, setFirstName] = useState(
+    profile?.first_name ??
+      (typeof user?.user_metadata?.given_name === 'string'
+        ? user.user_metadata.given_name
+        : typeof user?.user_metadata?.first_name === 'string'
+          ? user.user_metadata.first_name
+          : profile?.display_name?.split(/\s+/)[0] ?? ''),
+  )
   const [institutionId, setInstitutionId] = useState(profile?.institution_id ?? '')
   const [departmentId, setDepartmentId] = useState(profile?.department_id ?? '')
   const [level, setLevel] = useState(
@@ -183,6 +191,11 @@ export function OnboardingPage() {
       setError('Sign in before saving study preferences.')
       return
     }
+    const trimmedFirstName = firstName.trim()
+    if (!trimmedFirstName) {
+      setError('Enter your first name so we can personalize your workspace.')
+      return
+    }
     if (!institutionId || !departmentId || !level) {
       setError('Choose an institution, department, and academic level.')
       return
@@ -214,6 +227,8 @@ export function OnboardingPage() {
       const { error: updateError } = await supabase
         .from('profiles')
         .update({
+          first_name: trimmedFirstName,
+          display_name: profile?.display_name ?? trimmedFirstName,
           institution_id: institutionId,
           department_id: departmentId,
           level: academicLevel,
@@ -296,6 +311,21 @@ export function OnboardingPage() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+          <div>
+            <label htmlFor="first-name" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
+              First name
+            </label>
+            <input
+              id="first-name"
+              type="text"
+              autoComplete="given-name"
+              required
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+              placeholder="e.g. Chidi"
+              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary focus:border-brand-navy focus:outline-none"
+            />
+          </div>
           <div>
             <label htmlFor="institution" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
               Institution

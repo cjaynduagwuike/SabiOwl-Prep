@@ -18,6 +18,11 @@ The frontend accepts only the Supabase anon/publishable key. Never put a `servic
 - `/my-learning`
 - `/creator`
 - `/course/:code/blueprint`
+- `/course/:code/insights`
 - `/course/:code/cbt`
+
+## Database test-data cleanup
+
+To reset test user attempts, diagnostic runs, chalk checks, stumble pins, and difficulty ratings while preserving all schema tables and curriculum seed data (`institutions`, `departments`, `courses`, `blueprint_weeks`, `questions`, `question_answers`, and `stumble_bounties`), run [supabase/cleanup_test_data.sql](supabase/cleanup_test_data.sql) in the Supabase SQL Editor or via `psql` before onboarding real users.
 
 Course selection is stored in the current browser for Step 2; server-side enrollment is deferred to V1.1. Readiness, analytics, CBT, guided learning, and creator workflows remain placeholders.

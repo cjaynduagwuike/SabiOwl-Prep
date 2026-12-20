@@ -205,18 +205,28 @@ export function CommandCentrePage() {
     }
   }
 
+  const firstName =
+    profile?.first_name?.trim() ||
+    profile?.display_name?.trim().split(/\s+/)[0] ||
+    (typeof user?.user_metadata?.given_name === "string"
+      ? user.user_metadata.given_name.trim()
+      : "") ||
+    null;
+
   return (
     <div className="space-y-5">
       {/* Beat 1 — Above the fold on 360px mobile */}
       <header className="border-b border-divider pb-4">
         <p className="mb-1.5 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="space_dashboard" className="text-[17px]" />
-          {activeCourse
-            ? `${activeCourse.code} · Command Centre`
-            : "Command Centre"}
+          Command Centre
         </p>
         <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-          {isAnonymous ? "Your 8-Minute Fix" : "Command Centre"}
+          {isAnonymous
+            ? "Your 8-Minute Fix"
+            : firstName
+              ? `Hi, ${firstName}`
+              : "Command Centre"}
         </h1>
       </header>
 

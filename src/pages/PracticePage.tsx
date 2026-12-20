@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { AttemptReviewList } from "../components/practice/AttemptReviewList";
 import {
@@ -76,6 +76,7 @@ function formatRpcError(err: unknown, fallback: string): string {
 
 export function PracticePage() {
   const { code = "MTH 101" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile } = useAuth();
   const { availableCourses, activeCourse } = useCourses();
 
@@ -99,6 +100,7 @@ export function PracticePage() {
   const [error, setError] = useState<string | null>(null);
   const [readinessSnapshot, setReadinessSnapshot] =
     useState<PostAttemptReadinessSnapshot | null>(null);
+  const handledQueryRef = useRef<string | null>(null);
 
   const loadCoursePracticeMeta = useCallback(
     async (courseId: string, lastExamWeek: number, userId: string) => {
@@ -290,6 +292,63 @@ export function PracticePage() {
       setError(formatRpcError(err, "Unable to load attempt review."));
     }
   };
+
+  useEffect(() => {
+    const courseId = course?.id;
+    if (!courseId) return;
+
+    const queryKey = searchParams.toString();
+    if (!queryKey || handledQueryRef.current === queryKey) return;
+
+    const reviewId = searchParams.get("review");
+    const modeParam = searchParams.get("mode");
+
+    if (reviewId) {
+      handledQueryRef.current = queryKey;
+      const reviewMode: AttemptMode | "sample_history" =
+        modeParam === "free_sample" ||
+        modeParam === "full_mock" ||
+        modeParam === "weak_spot" ||
+        modeParam === "trap_ambush" ||
+        modeParam === "sample_history"
+          ? modeParam
+          : "free_sample";
+
+      void rpcGetAttemptReview(reviewId)
+        .then(async (reviewRows) => {
+          setPhase({
+            kind: "review",
+            mode: reviewMode,
+            statusLabel: "Completed",
+            rows: reviewRows,
+          });
+          await recalculateReadiness(reviewRows);
+          setSearchParams({}, { replace: true });
+        })
+        .catch((err: unknown) => {
+          setError(formatRpcError(err, "Unable to load attempt review."));
+        });
+      return;
+    }
+
+    if (
+      modeParam === "weak_spot" ||
+      modeParam === "trap_ambush" ||
+      modeParam === "free_sample"
+    ) {
+      handledQueryRef.current = queryKey;
+      void rpcStartAttempt(courseId, modeParam)
+        .then((attempt) => {
+          setReadinessSnapshot(null);
+          setPhase({ kind: "running", mode: modeParam, attempt });
+          setSearchParams({}, { replace: true });
+        })
+        .catch((err: unknown) => {
+          setError(formatRpcError(err, "Unable to start CBT session."));
+          setSearchParams({}, { replace: true });
+        });
+    }
+  }, [course?.id, recalculateReadiness, searchParams, setSearchParams]);
 
   const handleDrillWeakSpots = async () => {
     if (!course?.id) return;

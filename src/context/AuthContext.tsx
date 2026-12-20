@@ -24,7 +24,7 @@ async function loadProfile(userId: string): Promise<ProfileWithCatalog> {
   const { data: row, error } = await supabase
     .from('profiles')
     .select(
-      'id, display_name, institution_id, department_id, level, study_pace, weekly_budget_hours, baseline_readiness, baseline_date, is_admin, created_at',
+      'id, display_name, first_name, avatar_url, institution_id, department_id, level, study_pace, weekly_budget_hours, baseline_readiness, baseline_date, is_admin, created_at',
     )
     .eq('id', userId)
     .maybeSingle()

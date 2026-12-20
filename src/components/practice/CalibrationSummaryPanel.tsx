@@ -69,9 +69,7 @@ export function CalibrationSummaryPanel({
               Attempt Diagnostic Summary
             </h2>
             <p className="mt-1 text-body-sm text-ink-secondary">
-              Derived strictly from {total} server-graded{" "}
-              <code className="font-mono text-mono-sm">get_attempt_review</code>{" "}
-              row{total === 1 ? "" : "s"}.
+              Summary across {total} graded question{total === 1 ? "" : "s"}.
             </p>
           </div>
 
@@ -90,7 +88,7 @@ export function CalibrationSummaryPanel({
 
             <div className="border-l border-divider pl-5 text-right">
               <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
-                Calibration (κ)
+                Confidence Match
               </p>
               <p
                 className={`font-mono text-mono-metric font-bold tabular-nums ${kappaTone}`}
@@ -100,7 +98,7 @@ export function CalibrationSummaryPanel({
                   : calibration.kappa}
               </p>
               <p className="font-mono text-mono-sm text-ink-muted">
-                Range −100 to +100
+                How well certainty matched answers
               </p>
             </div>
           </div>
@@ -111,22 +109,20 @@ export function CalibrationSummaryPanel({
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3 text-body-sm">
             <div className="flex flex-wrap items-center gap-4">
               <div>
-                <span className="text-ink-muted">Course Readiness R: </span>
+                <span className="text-ink-muted">Course Readiness: </span>
                 <span className="font-mono font-bold tabular-nums text-brand-teal">
                   {readinessSnapshot.courseReadiness.toFixed(1)}%
                 </span>
                 {!readinessSnapshot.hasFullMock && (
                   <span className="ml-1.5 rounded-[4px] border border-divider bg-canvas px-1.5 py-0.5 text-label-sm font-semibold text-ink-muted">
-                    85% cold-start cap (no Full Mock)
+                    Capped at 85% until you complete a Full Mock
                   </span>
                 )}
               </div>
 
               {readinessSnapshot.recencyAccuracyPct !== null && (
                 <div>
-                  <span className="text-ink-muted">
-                    Recency Accuracy Aₜ (λ=0.85):{" "}
-                  </span>
+                  <span className="text-ink-muted">Recent Accuracy: </span>
                   <span className="font-mono font-bold tabular-nums text-ink-primary">
                     {readinessSnapshot.recencyAccuracyPct}%
                   </span>

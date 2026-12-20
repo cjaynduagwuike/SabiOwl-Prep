@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MaterialIcon } from "../MaterialIcon";
+import { MathText } from "../MathText";
 import {
   rpcSaveAnswer,
   type AttemptMode,
@@ -285,8 +286,8 @@ export function CbtRunner({
           </button>
         </div>
 
-        <div className="rounded-[4px] border border-divider bg-canvas p-3.5 font-mono text-body-md text-ink-primary">
-          {currentQuestion.stem}
+        <div className="rounded-[4px] border border-divider bg-canvas p-3.5 text-body-md text-ink-primary">
+          <MathText text={currentQuestion.stem} />
         </div>
 
         {/* Options A-D */}
@@ -311,7 +312,7 @@ export function CbtRunner({
                 <span className="font-mono text-mono-code font-bold">
                   {key}.
                 </span>
-                <span>{optText}</span>
+                <MathText text={optText} />
               </button>
             );
           })}

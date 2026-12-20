@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../MaterialIcon";
+import { MathText } from "../MathText";
 import type { AttemptReviewRow } from "../../lib/rpc";
 
 type BucketKey =
@@ -154,9 +155,9 @@ export function AttemptReviewList({
                   </span>
                 </div>
 
-                <p className="rounded-[4px] border border-divider bg-canvas p-3 font-mono text-body-sm text-ink-primary">
-                  {row.stem}
-                </p>
+                <div className="rounded-[4px] border border-divider bg-canvas p-3 text-body-sm text-ink-primary">
+                  <MathText text={row.stem} />
+                </div>
 
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {row.options.map((optText, idx) => {
@@ -180,7 +181,7 @@ export function AttemptReviewList({
                         className={`rounded-[4px] border px-3 py-2 text-body-sm ${optClass}`}
                       >
                         <span className="font-mono font-bold">{key}.</span>{" "}
-                        {optText}
+                        <MathText text={optText} />
                       </div>
                     );
                   })}
@@ -191,7 +192,7 @@ export function AttemptReviewList({
                     <span className="font-semibold text-ink-primary">
                       Rationale:{" "}
                     </span>
-                    {row.rationale_md}
+                    <MathText text={row.rationale_md} />
                   </div>
                 )}
 

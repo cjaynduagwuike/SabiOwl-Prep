@@ -22,6 +22,7 @@ interface ShellLink {
 function getShellLinks(courseCode: string): ShellLink[] {
   const encodedCode = encodeURIComponent(courseCode)
   const blueprint = `/course/${encodedCode}/blueprint`
+  const insights = `/course/${encodedCode}/insights`
   const cbt = `/course/${encodedCode}/cbt`
 
   return [
@@ -37,10 +38,8 @@ function getShellLinks(courseCode: string): ShellLink[] {
       shortLabel: 'Courses',
       icon: 'menu_book',
       to: blueprint,
-      isActive: (pathname, search) =>
-        pathname.startsWith('/course/') &&
-        pathname.endsWith('/blueprint') &&
-        !search.includes('panel=intelligence'),
+      isActive: (pathname) =>
+        pathname.startsWith('/course/') && pathname.endsWith('/blueprint'),
     },
     {
       label: 'Practice',
@@ -54,8 +53,9 @@ function getShellLinks(courseCode: string): ShellLink[] {
       label: 'Insights',
       shortLabel: 'Insights',
       icon: 'insights',
-      to: `${blueprint}?panel=intelligence`,
-      isActive: (_pathname, search) => search.includes('panel=intelligence'),
+      to: insights,
+      isActive: (pathname) =>
+        pathname.startsWith('/course/') && pathname.endsWith('/insights'),
     },
     {
       label: 'My Learning',
@@ -129,10 +129,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuMessage, setMenuMessage] = useState<string | null>(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
 
   const creatorView = location.pathname === '/creator'
   const shellLinks = getShellLinks(activeCourse?.code ?? 'MTH 101')
-  const name = profile?.display_name || user?.email || (isAnonymous ? 'Judge Demo' : 'Student')
+  const name =
+    profile?.first_name ||
+    profile?.display_name ||
+    user?.email ||
+    (isAnonymous ? 'Demo' : 'Student')
+  const avatarUrl =
+    profile?.avatar_url ||
+    (typeof user?.user_metadata?.avatar_url === 'string'
+      ? user.user_metadata.avatar_url
+      : typeof user?.user_metadata?.picture === 'string'
+        ? user.user_metadata.picture
+        : null)
   const context = academicContext(profile?.institution?.name, profile?.level)
   const roleLabel = isAnonymous
     ? 'Judge Demo'
@@ -202,8 +214,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-label={`Open ${roleLabel} account menu`}
                 onClick={() => setMenuOpen((open) => !open)}
               >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-navy text-label-sm font-bold text-on-brand-navy">
-                  {getInitials(profile?.display_name ?? null, user?.email)}
+                <span className="grid h-7 w-7 place-items-center overflow-hidden rounded-full bg-brand-navy text-label-sm font-bold text-on-brand-navy">
+                  {avatarUrl && !avatarFailed ? (
+                    <img
+                      src={avatarUrl}
+                      alt={name}
+                      className="h-full w-full object-cover"
+                      onError={() => setAvatarFailed(true)}
+                    />
+                  ) : (
+                    getInitials(
+                      profile?.first_name ?? profile?.display_name ?? null,
+                      user?.email,
+                    )
+                  )}
                 </span>
                 <span className="hidden max-w-24 truncate text-label-sm font-semibold text-ink-primary sm:inline">
                   {isAnonymous ? 'Demo' : name}

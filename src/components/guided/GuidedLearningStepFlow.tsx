@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { WorkedExampleStep } from "../../types/database";
 import { rpcLogStumblePin, rpcRecordChalkCheck } from "../../lib/rpc";
+import { MathText } from "../MathText";
 
 interface GuidedLearningStepFlowProps {
   courseCode: string;
@@ -15,17 +16,7 @@ interface GuidedLearningStepFlowProps {
   onOpenVerifyModal: (checkId: string) => void;
 }
 
-function renderInlineBold(text: string) {
-  return text.split(/(\*\*.*?\*\*)/g).map((part, idx) =>
-    part.startsWith("**") && part.endsWith("**") ? (
-      <strong key={idx} className="font-semibold text-[#0F172A]">
-        {part.slice(2, -2)}
-      </strong>
-    ) : (
-      part
-    ),
-  );
-}
+
 
 export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
   courseId,
@@ -112,18 +103,18 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
         </p>
       )}
 
-      <div className="bg-[#F3F8F9] p-3 rounded-[6px] font-mono text-center text-sm text-[#0F172A] border border-[#E2ECEF] overflow-x-auto">
-        {step.expression_latex}
+      <div className="bg-[#F3F8F9] p-3 rounded-[6px] text-center text-sm text-[#0F172A] border border-[#E2ECEF] overflow-x-auto">
+        <MathText text={step.expression_latex} block />
       </div>
 
       <p className="text-xs text-[#475569] leading-relaxed">
-        {step.explanation_text}
+        <MathText text={step.explanation_text} />
       </p>
 
       {step.trap_note && (
         <div className="border-l-2 border-[#B91C1C] bg-red-50/70 px-3 py-2 text-[12px] text-red-900">
           <span className="font-semibold">Trap: </span>
-          {step.trap_note}
+          <MathText text={step.trap_note} />
         </div>
       )}
 
@@ -135,7 +126,7 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
               : "Curated Note"}
           </div>
           <p className="leading-relaxed">
-            {renderInlineBold(approvedNote.text)}
+            <MathText text={approvedNote.text} />
           </p>
         </div>
       )}
@@ -146,7 +137,7 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
             Demo Preview · Local Only
           </div>
           <p className="leading-relaxed">
-            {renderInlineBold(localSessionPreviewNote)}
+            <MathText text={localSessionPreviewNote} />
           </p>
         </div>
       )}

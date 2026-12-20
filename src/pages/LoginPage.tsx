@@ -10,6 +10,7 @@ export function LoginPage() {
   const { startJudgeDemo, actionLoading, error, clearError } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<AuthMode>('sign_in')
+  const [firstName, setFirstName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [working, setWorking] = useState(false)
@@ -75,11 +76,21 @@ export function LoginPage() {
         return
       }
 
+      const trimmedFirstName = firstName.trim()
+      if (!trimmedFirstName) {
+        setFormError('Please enter your first name.')
+        return
+      }
+
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/`,
+          data: {
+            first_name: trimmedFirstName,
+            full_name: trimmedFirstName,
+          },
         },
       })
       if (signUpError) {
@@ -91,6 +102,13 @@ export function LoginPage() {
         )
         return
       }
+      await supabase
+        .from('profiles')
+        .update({
+          first_name: trimmedFirstName,
+          display_name: trimmedFirstName,
+        })
+        .eq('id', data.session.user.id)
       navigate('/onboarding', { replace: true })
     } catch (authError: unknown) {
       setFormError(
@@ -116,7 +134,7 @@ export function LoginPage() {
             className="mx-auto h-36 w-36 object-contain"
           />
           <p className="mt-1 text-body-md text-ink-secondary">
-            A clearer path through your course work.
+            Know what to read, how to read and where to read.
           </p>
         </div>
 
@@ -128,7 +146,7 @@ export function LoginPage() {
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded bg-brand-navy px-4 py-3 text-label-lg font-semibold text-on-brand-navy transition-colors duration-state-change hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             <MaterialIcon name="school" />
-            {actionLoading ? 'Starting Judge Demo…' : '1-Click Judge Demo'}
+            {actionLoading ? 'Starting demo…' : 'Demo this app'}
           </button>
           <p className="text-center text-body-sm text-ink-secondary">
             Explore with an isolated anonymous session. No signup required.
@@ -186,6 +204,27 @@ export function LoginPage() {
           </div>
 
           <form onSubmit={handleEmailSubmit} className="space-y-3">
+            {mode === 'sign_up' && (
+              <div>
+                <label
+                  htmlFor="first-name"
+                  className="mb-1.5 block text-label-sm font-semibold text-ink-secondary"
+                >
+                  First name
+                </label>
+                <input
+                  id="first-name"
+                  name="firstName"
+                  type="text"
+                  autoComplete="given-name"
+                  required
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  placeholder="e.g. Chidi"
+                  className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary focus:border-brand-navy focus:outline-none"
+                />
+              </div>
+            )}
             <div>
               <label
                 htmlFor="email"

@@ -77,6 +77,8 @@ export type DepartmentCourseRow = {
 export type ProfileRow = {
   id: string;
   display_name: string | null;
+  first_name: string | null;
+  avatar_url: string | null;
   institution_id: string | null;
   department_id: string | null;
   level: AcademicLevel | null;
