@@ -1,46 +1,397 @@
-import { Link, useParams } from 'react-router-dom'
-import { MaterialIcon } from '../components/MaterialIcon'
-import { useCourses } from '../context/useCourses'
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { MaterialIcon } from "../components/MaterialIcon";
+import { AttemptReviewList } from "../components/practice/AttemptReviewList";
+import {
+  CalibrationSummaryPanel,
+  type PostAttemptReadinessSnapshot,
+} from "../components/practice/CalibrationSummaryPanel";
+import { CbtRunner } from "../components/practice/CbtRunner";
+import {
+  ModeSelector,
+  type RecentAttemptSummary,
+} from "../components/practice/ModeSelector";
+import { useAuth } from "../context/useAuth";
+import { useCourses } from "../context/useCourses";
+import { syncDailyReadinessBaseline } from "../lib/dailyDeltaSync";
+import {
+  computeCourseReadiness,
+  computeGuidedLearningScore,
+  computeRecencyAccuracy,
+  computeTopicMastery,
+} from "../lib/metrics";
+import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
+import {
+  rpcGetAttemptReview,
+  rpcGetCourseIntelligence,
+  rpcGetCourseProgress,
+  rpcStartAttempt,
+  rpcSubmitAttempt,
+  type AttemptMode,
+  type AttemptReviewRow,
+  type StartAttemptResult,
+} from "../lib/rpc";
+import { supabase } from "../lib/supabase";
+
+type PracticePhase =
+  | { kind: "select" }
+  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult }
+  | {
+      kind: "review";
+      mode: AttemptMode | "sample_history";
+      statusLabel: string;
+      rows: AttemptReviewRow[];
+    };
+
+function formatRpcError(err: unknown, fallback: string): string {
+  const message = err instanceof Error ? err.message : "";
+  const code =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: unknown }).code)
+      : "";
+
+  if (
+    code === "full_mock_bank_incomplete" ||
+    message.includes("full_mock_bank_incomplete")
+  ) {
+    return "Full Timed Mock is gated until at least 60 published questions exist for this course.";
+  }
+  if (code === "no_weak_spots" || message.includes("no_weak_spots")) {
+    return "No weak spots found yet — you have no missed or blank items in completed attempts for this course.";
+  }
+  if (
+    code === "no_questions_available" ||
+    message.includes("no_questions_available")
+  ) {
+    return "No published questions are currently available for this mode.";
+  }
+  if (
+    code === "attempt_not_submitted" ||
+    message.includes("attempt_not_submitted")
+  ) {
+    return "This attempt is still in progress and cannot be reviewed yet.";
+  }
+  return message || fallback;
+}
 
 export function PracticePage() {
-  const { code = 'MTH 101' } = useParams()
-  const { availableCourses, activeCourse } = useCourses()
-  const normalizedCode = decodeURIComponent(code).toUpperCase()
+  const { code = "MTH 101" } = useParams();
+  const { user, profile } = useAuth();
+  const { availableCourses, activeCourse } = useCourses();
+
+  const normalizedCode = decodeURIComponent(code).toUpperCase();
   const course =
-    availableCourses.find((item) => item.code.toUpperCase() === normalizedCode) ??
-    activeCourse
+    availableCourses.find(
+      (item) => item.code.toUpperCase() === normalizedCode,
+    ) ??
+    (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
+
+  const [phase, setPhase] = useState<PracticePhase>({ kind: "select" });
+  const [publishedQuestionCount, setPublishedQuestionCount] = useState<
+    number | null
+  >(null);
+  const [recentAttempts, setRecentAttempts] = useState<RecentAttemptSummary[]>(
+    [],
+  );
+  const [startingMode, setStartingMode] = useState<AttemptMode | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [drillingWeakSpots, setDrillingWeakSpots] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [readinessSnapshot, setReadinessSnapshot] =
+    useState<PostAttemptReadinessSnapshot | null>(null);
+
+  const loadCoursePracticeMeta = useCallback(
+    async (courseId: string, lastExamWeek: number, userId: string) => {
+      const [countRes, attemptsRes] = await Promise.all([
+        supabase
+          .from("questions")
+          .select("id", { count: "exact", head: true })
+          .eq("course_id", courseId)
+          .eq("is_published", true)
+          .eq("is_verify_only", false)
+          .lte("week_number", lastExamWeek),
+        supabase
+          .from("attempts")
+          .select("id, mode, status, score, total, submitted_at")
+          .eq("user_id", userId)
+          .eq("course_id", courseId)
+          .in("status", ["submitted", "expired"])
+          .neq("mode", "verify_step")
+          .order("submitted_at", { ascending: false })
+          .limit(5),
+      ]);
+
+      return {
+        count: countRes.count ?? 0,
+        attempts: (attemptsRes.data ?? []) as RecentAttemptSummary[],
+      };
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const courseId = course?.id;
+    const userId = user?.id;
+    const lastExamWeek = course?.last_exam_week ?? 10;
+    if (!courseId || !userId) return;
+
+    let cancelled = false;
+    void loadCoursePracticeMeta(courseId, lastExamWeek, userId)
+      .then(({ count, attempts }) => {
+        if (cancelled) return;
+        setPublishedQuestionCount(count);
+        setRecentAttempts(attempts);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load practice metadata:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [course?.id, course?.last_exam_week, loadCoursePracticeMeta, user?.id]);
+
+  const recalculateReadiness = useCallback(
+    async (reviewRows: AttemptReviewRow[]) => {
+      const courseId = course?.id;
+      const userId = user?.id;
+      if (!courseId || !userId) return;
+
+      const [progress, intel] = await Promise.all([
+        rpcGetCourseProgress(courseId),
+        rpcGetCourseIntelligence(courseId),
+      ]);
+
+      const viewedWeeks = new Set(getViewedStepWeeks(userId, courseId));
+      const passedWeeks = new Set(progress.passed_chalk_weeks ?? []);
+
+      const topicMasteries = intel.weeks.map((week) => {
+        const hasVerified = passedWeeks.has(week.week_number);
+        const hasViewed = viewedWeeks.has(week.week_number);
+        const guidedScore = computeGuidedLearningScore(hasVerified, hasViewed);
+
+        const failurePct =
+          week.personal_cbt_attempts_count > 0 &&
+          week.personal_cbt_failure_rate_pct !== null
+            ? week.personal_cbt_failure_rate_pct
+            : week.cbt_failure_rate_pct;
+        const accuracy =
+          failurePct !== null ? Math.max(0, 1 - failurePct / 100) : null;
+        const mastery = computeTopicMastery(
+          accuracy,
+          guidedScore,
+          week.personal_cbt_attempts_count ?? 0,
+        );
+
+        return {
+          weightPct: week.weight_pct ?? 0,
+          mastery,
+        };
+      });
+
+      const courseReadiness = computeCourseReadiness(
+        topicMasteries,
+        progress.latest_score_pct,
+      );
+
+      await syncDailyReadinessBaseline(
+        userId,
+        courseReadiness,
+        profile?.baseline_readiness ?? null,
+        profile?.baseline_date ?? null,
+      );
+
+      const recencyInput = reviewRows.map((row, index) => ({
+        isCorrect: row.is_correct === true,
+        answeredAt: new Date(Date.now() - index * 1000).toISOString(),
+      }));
+      const recencyAccuracy = computeRecencyAccuracy(recencyInput, 0.85);
+
+      setReadinessSnapshot({
+        courseReadiness,
+        hasFullMock: progress.latest_score_pct !== null,
+        recencyAccuracyPct:
+          recencyAccuracy !== null ? Math.round(recencyAccuracy * 100) : null,
+      });
+    },
+    [course, profile, user],
+  );
+
+  const handleStartMode = async (mode: AttemptMode) => {
+    if (!course?.id) return;
+    setError(null);
+    setStartingMode(mode);
+    setReadinessSnapshot(null);
+
+    try {
+      const attempt = await rpcStartAttempt(course.id, mode);
+      setPhase({ kind: "running", mode, attempt });
+    } catch (err: unknown) {
+      setError(formatRpcError(err, "Unable to start CBT session."));
+    } finally {
+      setStartingMode(null);
+    }
+  };
+
+  const handleSubmitAttempt = useCallback(
+    async (attemptId: string) => {
+      if (phase.kind !== "running") return;
+      const activeMode = phase.mode;
+      setSubmitting(true);
+      setError(null);
+
+      try {
+        const submitResult = await rpcSubmitAttempt(attemptId);
+        const reviewRows = await rpcGetAttemptReview(attemptId);
+
+        setPhase({
+          kind: "review",
+          mode: activeMode,
+          statusLabel:
+            submitResult.status === "expired" ? "Auto-submitted" : "Submitted",
+          rows: reviewRows,
+        });
+
+        await recalculateReadiness(reviewRows);
+
+        if (course?.id && user?.id) {
+          const meta = await loadCoursePracticeMeta(
+            course.id,
+            course.last_exam_week,
+            user.id,
+          );
+          setPublishedQuestionCount(meta.count);
+          setRecentAttempts(meta.attempts);
+        }
+      } catch (err: unknown) {
+        setError(formatRpcError(err, "Failed to grade and load attempt review."));
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [course, loadCoursePracticeMeta, phase, recalculateReadiness, user],
+  );
+
+  const handleOpenReview = async (
+    attemptId: string,
+    mode: AttemptMode | "sample_history",
+  ) => {
+    setError(null);
+    try {
+      const reviewRows = await rpcGetAttemptReview(attemptId);
+      setPhase({
+        kind: "review",
+        mode,
+        statusLabel: "Completed",
+        rows: reviewRows,
+      });
+      await recalculateReadiness(reviewRows);
+    } catch (err: unknown) {
+      setError(formatRpcError(err, "Unable to load attempt review."));
+    }
+  };
+
+  const handleDrillWeakSpots = async () => {
+    if (!course?.id) return;
+    setError(null);
+    setDrillingWeakSpots(true);
+    try {
+      const attempt = await rpcStartAttempt(course.id, "weak_spot");
+      setReadinessSnapshot(null);
+      setPhase({ kind: "running", mode: "weak_spot", attempt });
+    } catch (err: unknown) {
+      setError(formatRpcError(err, "Unable to start Weak-Spot Drill."));
+    } finally {
+      setDrillingWeakSpots(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <header className="border-b border-divider pb-5">
         <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
-          Exam practice
+          CBT Arena
         </p>
-        <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-          Practice
-        </h1>
-        <p className="mt-2 text-body-md text-ink-secondary">
-          {course ? `${course.code} · ${course.title}` : normalizedCode}
-        </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
+              Practice
+            </h1>
+            <p className="mt-1 text-body-md text-ink-secondary">
+              {course ? `${course.code} · ${course.title}` : normalizedCode}
+            </p>
+          </div>
+
+          <Link
+            to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy transition-colors duration-state-change hover:bg-row-hover"
+          >
+            Open Blueprint Reader
+            <MaterialIcon name="arrow_forward" className="text-[16px]" />
+          </Link>
+        </div>
       </header>
 
-      <section className="border-l-[3px] border-l-brand-navy bg-paper p-4">
-        <p className="text-label-lg font-semibold text-ink-primary">
-          CBT Arena placeholder
+      {error && (
+        <p
+          className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
+          role="alert"
+        >
+          {error}
         </p>
-        <p className="mt-2 text-body-sm text-ink-secondary">
-          The timed runner, question bank, scoring, and practice workflows are deferred to Step 3.
-        </p>
-      </section>
+      )}
 
-      <Link
-        to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}
-        className="inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy transition-colors duration-state-change hover:bg-row-hover"
-      >
-        Open Blueprint Reader
-        <MaterialIcon name="arrow_forward" className="text-[17px]" />
-      </Link>
+      {phase.kind === "select" && (
+        <ModeSelector
+          courseCode={course?.code ?? normalizedCode}
+          publishedQuestionCount={publishedQuestionCount}
+          mockMinutes={course?.mock_minutes ?? 90}
+          startingMode={startingMode}
+          recentAttempts={recentAttempts}
+          onStartMode={(mode) => void handleStartMode(mode)}
+          onOpenReview={(attemptId, mode) =>
+            void handleOpenReview(attemptId, mode)
+          }
+        />
+      )}
+
+      {phase.kind === "running" && (
+        <CbtRunner
+          attempt={phase.attempt}
+          mode={phase.mode}
+          submitting={submitting}
+          submitError={error}
+          onSubmit={(attemptId) => void handleSubmitAttempt(attemptId)}
+          onExit={() => {
+            setError(null);
+            setPhase({ kind: "select" });
+          }}
+        />
+      )}
+
+      {phase.kind === "review" && (
+        <div className="space-y-6">
+          <CalibrationSummaryPanel
+            courseCode={course?.code ?? normalizedCode}
+            mode={phase.mode}
+            statusLabel={phase.statusLabel}
+            reviewRows={phase.rows}
+            readinessSnapshot={readinessSnapshot}
+            drillingWeakSpots={drillingWeakSpots}
+            onDrillWeakSpots={() => void handleDrillWeakSpots()}
+            onBackToModes={() => {
+              setError(null);
+              setPhase({ kind: "select" });
+            }}
+          />
+          <AttemptReviewList
+            courseCode={course?.code ?? normalizedCode}
+            reviewRows={phase.rows}
+            onDrillWeakSpots={() => void handleDrillWeakSpots()}
+          />
+        </div>
+      )}
     </div>
-  )
+  );
 }

@@ -1,0 +1,494 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MaterialIcon } from "../MaterialIcon";
+import {
+  rpcSaveAnswer,
+  type AttemptMode,
+  type StartAttemptResult,
+} from "../../lib/rpc";
+
+interface CbtRunnerProps {
+  attempt: StartAttemptResult;
+  mode: AttemptMode;
+  submitting: boolean;
+  submitError: string | null;
+  onSubmit: (attemptId: string) => void;
+  onExit: () => void;
+}
+
+type OptionKey = "A" | "B" | "C" | "D";
+type ConfidenceLevel = "sure" | "guessing";
+
+const OPTION_KEYS: readonly OptionKey[] = ["A", "B", "C", "D"];
+
+const MODE_TITLES: Record<AttemptMode, string> = {
+  free_sample: "Free Sample Diagnostic",
+  full_mock: "Full Timed Mock",
+  weak_spot: "Weak-Spot Drill",
+  trap_ambush: "Trap Ambush Drill",
+};
+
+function formatCountdown(totalSeconds: number): string {
+  const clamped = Math.max(0, totalSeconds);
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function CbtRunner({
+  attempt,
+  mode,
+  submitting,
+  submitError,
+  onSubmit,
+  onExit,
+}: CbtRunnerProps) {
+  const questions = attempt.questions;
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, OptionKey>>({});
+  const [confidences, setConfidences] = useState<
+    Record<string, ConfidenceLevel>
+  >({});
+  const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [validationMessage, setValidationMessage] = useState<string | null>(
+    null,
+  );
+  const [confirmIncompleteSubmit, setConfirmIncompleteSubmit] = useState(false);
+
+  const isTimedMode = mode === "free_sample" || mode === "full_mock";
+
+  const deadlineMs = useMemo(
+    () => new Date(attempt.deadline_at).getTime(),
+    [attempt.deadline_at],
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const autoSubmittedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isTimedMode) return;
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isTimedMode]);
+
+  const remainingSeconds = Math.max(
+    0,
+    Math.floor((deadlineMs - nowMs) / 1000),
+  );
+
+  useEffect(() => {
+    if (
+      isTimedMode &&
+      remainingSeconds <= 0 &&
+      !autoSubmittedRef.current &&
+      !submitting
+    ) {
+      autoSubmittedRef.current = true;
+      onSubmit(attempt.attempt_id);
+    }
+  }, [attempt.attempt_id, isTimedMode, onSubmit, remainingSeconds, submitting]);
+
+  const currentQuestion = questions[currentIndex] ?? null;
+
+  const persistSelection = (
+    questionId: string,
+    selectedKey: OptionKey | null,
+    flagged: boolean,
+    confidence: ConfidenceLevel | undefined,
+  ) => {
+    setSaveError(null);
+    const isGuessing =
+      confidence === undefined ? null : confidence === "guessing";
+    void rpcSaveAnswer(
+      attempt.attempt_id,
+      questionId,
+      selectedKey,
+      flagged,
+      isGuessing,
+    ).catch((err: unknown) => {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : "Could not save response to server.",
+      );
+    });
+  };
+
+  const handleSelectOption = (key: OptionKey) => {
+    if (!currentQuestion || submitting) return;
+    setValidationMessage(null);
+    setConfirmIncompleteSubmit(false);
+    setAnswers((prev) => ({ ...prev, [currentQuestion.id]: key }));
+    persistSelection(
+      currentQuestion.id,
+      key,
+      Boolean(flaggedIds[currentQuestion.id]),
+      confidences[currentQuestion.id],
+    );
+  };
+
+  const handleSelectConfidence = (level: ConfidenceLevel) => {
+    if (!currentQuestion || submitting) return;
+    setValidationMessage(null);
+    setConfirmIncompleteSubmit(false);
+    setConfidences((prev) => ({ ...prev, [currentQuestion.id]: level }));
+    persistSelection(
+      currentQuestion.id,
+      answers[currentQuestion.id] ?? null,
+      Boolean(flaggedIds[currentQuestion.id]),
+      level,
+    );
+  };
+
+  const handleToggleFlag = () => {
+    if (!currentQuestion || submitting) return;
+    const nextFlagged = !flaggedIds[currentQuestion.id];
+    setFlaggedIds((prev) => ({ ...prev, [currentQuestion.id]: nextFlagged }));
+    persistSelection(
+      currentQuestion.id,
+      answers[currentQuestion.id] ?? null,
+      nextFlagged,
+      confidences[currentQuestion.id],
+    );
+  };
+
+  const completedCount = questions.filter(
+    (q) => Boolean(answers[q.id]) && Boolean(confidences[q.id]),
+  ).length;
+
+  const handleManualSubmit = () => {
+    if (submitting) return;
+
+    const missingConfidence = questions.filter(
+      (q) => Boolean(answers[q.id]) && !confidences[q.id],
+    );
+    const firstMissingConfidence = missingConfidence[0];
+    if (firstMissingConfidence) {
+      const idx = questions.findIndex(
+        (q) => q.id === firstMissingConfidence.id,
+      );
+      if (idx >= 0) setCurrentIndex(idx);
+      setValidationMessage(
+        `Select Sure or Guessing for Q${firstMissingConfidence.position} (${missingConfidence.length} answered item${missingConfidence.length === 1 ? "" : "s"} missing confidence).`,
+      );
+      setConfirmIncompleteSubmit(false);
+      return;
+    }
+
+    const missingAnswer = questions.filter(
+      (q) => !answers[q.id] && Boolean(confidences[q.id]),
+    );
+    const firstMissingAnswer = missingAnswer[0];
+    if (firstMissingAnswer) {
+      const idx = questions.findIndex((q) => q.id === firstMissingAnswer.id);
+      if (idx >= 0) setCurrentIndex(idx);
+      setValidationMessage(
+        `Select an option A–D for Q${firstMissingAnswer.position} before submitting.`,
+      );
+      setConfirmIncompleteSubmit(false);
+      return;
+    }
+
+    if (completedCount < questions.length && !confirmIncompleteSubmit) {
+      setConfirmIncompleteSubmit(true);
+      return;
+    }
+
+    setValidationMessage(null);
+    onSubmit(attempt.attempt_id);
+  };
+
+  if (!currentQuestion) {
+    return (
+      <section className="rounded-[6px] border border-divider bg-paper p-4">
+        <p className="text-body-sm text-ink-secondary">
+          No questions were returned for this session.
+        </p>
+        <button
+          type="button"
+          onClick={onExit}
+          className="mt-3 rounded-[6px] border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy"
+        >
+          Back to modes
+        </button>
+      </section>
+    );
+  }
+
+  const selectedOption = answers[currentQuestion.id] ?? null;
+  const selectedConfidence = confidences[currentQuestion.id] ?? null;
+  const isFlagged = Boolean(flaggedIds[currentQuestion.id]);
+  const isTimeLow = isTimedMode && remainingSeconds <= 120;
+
+  return (
+    <div className="space-y-4">
+      {/* Top Runner Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-divider bg-paper px-4 py-2.5">
+        <div>
+          <p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
+            {MODE_TITLES[mode]}
+          </p>
+          <p className="font-mono text-mono-sm text-ink-secondary">
+            Question {currentIndex + 1} of {questions.length} ·{" "}
+            {completedCount}/{questions.length} calibrated
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {isTimedMode ? (
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-mono text-mono-code tabular-nums ${
+                isTimeLow
+                  ? "border-alert-crimson-border bg-alert-crimson-bg text-alert-crimson"
+                  : "border-divider bg-canvas text-ink-primary"
+              }`}
+              aria-label="Time remaining"
+            >
+              <MaterialIcon name="schedule" className="text-[15px]" />
+              {formatCountdown(remainingSeconds)}
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-canvas px-2.5 py-1 text-label-sm font-semibold text-ink-secondary">
+              <MaterialIcon name="all_inclusive" className="text-[14px]" />
+              Untimed Drill
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onExit}
+            disabled={submitting}
+            className="text-label-sm font-semibold text-ink-muted hover:text-ink-primary disabled:opacity-50"
+          >
+            Exit
+          </button>
+        </div>
+      </div>
+
+      {/* Main Question Card */}
+      <section className="space-y-4 rounded-[6px] border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4">
+        <div className="flex items-center justify-between gap-2 border-b border-divider pb-3">
+          <span className="inline-flex items-center rounded-[4px] border border-badge-border bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">
+            Week {currentQuestion.week_number}
+          </span>
+          <button
+            type="button"
+            onClick={handleToggleFlag}
+            className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-label-sm font-semibold transition-colors duration-state-change ${
+              isFlagged
+                ? "border-accent-amber-border bg-accent-amber-bg text-accent-amber"
+                : "border-divider bg-canvas text-ink-secondary hover:bg-row-hover"
+            }`}
+          >
+            <MaterialIcon name="flag" className="text-[14px]" />
+            {isFlagged ? "Flagged for Review" : "Flag for Review"}
+          </button>
+        </div>
+
+        <div className="rounded-[4px] border border-divider bg-canvas p-3.5 font-mono text-body-md text-ink-primary">
+          {currentQuestion.stem}
+        </div>
+
+        {/* Options A-D */}
+        <div className="space-y-2" role="radiogroup" aria-label="Answer options">
+          {currentQuestion.options.map((optText, idx) => {
+            const key = OPTION_KEYS[idx] ?? "A";
+            const isSelected = selectedOption === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                disabled={submitting}
+                onClick={() => handleSelectOption(key)}
+                className={`flex min-h-11 w-full items-start gap-3 rounded-[4px] border px-3.5 py-2.5 text-left text-body-md transition-colors duration-state-change ${
+                  isSelected
+                    ? "border-brand-navy bg-row-hover font-semibold text-brand-navy"
+                    : "border-divider bg-paper text-ink-primary hover:bg-row-hover"
+                }`}
+              >
+                <span className="font-mono text-mono-code font-bold">
+                  {key}.
+                </span>
+                <span>{optText}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Required Confidence Calibration Selector */}
+        <div className="border-t border-divider pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-label-lg font-semibold text-ink-primary">
+              Confidence Calibration{" "}
+              <span className="text-label-sm font-normal text-ink-muted">
+                (Required for every item)
+              </span>
+            </p>
+            {!selectedConfidence && (
+              <span className="text-label-sm font-semibold text-accent-amber">
+                Select Sure or Guessing
+              </span>
+            )}
+          </div>
+
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleSelectConfidence("sure")}
+              className={`flex min-h-9 items-center justify-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-label-sm font-semibold transition-colors duration-state-change ${
+                selectedConfidence === "sure"
+                  ? "border-brand-teal bg-badge-fill text-badge-ink"
+                  : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"
+              }`}
+            >
+              <MaterialIcon name="verified" className="text-[15px]" />
+              Sure
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleSelectConfidence("guessing")}
+              className={`flex min-h-9 items-center justify-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-label-sm font-semibold transition-colors duration-state-change ${
+                selectedConfidence === "guessing"
+                  ? "border-accent-amber-border bg-accent-amber-bg text-accent-amber"
+                  : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"
+              }`}
+            >
+              <MaterialIcon name="help" className="text-[15px]" />
+              Guessing
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Validation / Error Banners */}
+      {validationMessage && (
+        <p
+          className="border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber"
+          role="alert"
+        >
+          {validationMessage}
+        </p>
+      )}
+      {confirmIncompleteSubmit && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
+          <span>
+            {completedCount} of {questions.length} items have both answer and
+            confidence. Unanswered items will be graded as wrong.
+          </span>
+          <button
+            type="button"
+            onClick={() => onSubmit(attempt.attempt_id)}
+            className="rounded-[4px] bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-on-brand-navy hover:bg-brand-navy-hover"
+          >
+            Confirm Submit
+          </button>
+        </div>
+      )}
+      {(saveError || submitError) && (
+        <p
+          className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
+          role="alert"
+        >
+          {submitError ?? saveError}
+        </p>
+      )}
+
+      {/* Navigation & Submit Controls */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          disabled={currentIndex === 0 || submitting}
+          onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+          className="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-ink-primary transition-colors hover:bg-row-hover disabled:opacity-40"
+        >
+          <MaterialIcon name="arrow_back" className="text-[15px]" />
+          Previous
+        </button>
+
+        {currentIndex < questions.length - 1 ? (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() =>
+              setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))
+            }
+            className="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover"
+          >
+            Next
+            <MaterialIcon name="arrow_forward" className="text-[15px]" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleManualSubmit}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] bg-brand-navy px-3.5 py-1.5 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-60"
+          >
+            <MaterialIcon name="check_circle" className="text-[15px]" />
+            {submitting ? "Grading…" : "Submit Attempt"}
+          </button>
+        )}
+      </div>
+
+      {/* Clickable Numbered Jump Grid */}
+      <section className="rounded-[6px] border border-divider bg-paper p-3.5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
+            Question Navigator
+          </p>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleManualSubmit}
+            className="text-label-sm font-semibold text-brand-navy hover:underline disabled:opacity-50"
+          >
+            {submitting ? "Grading…" : "Finish & Grade"}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {questions.map((q, idx) => {
+            const isCurrent = idx === currentIndex;
+            const hasAns = Boolean(answers[q.id]);
+            const hasConf = Boolean(confidences[q.id]);
+            const isComplete = hasAns && hasConf;
+            const needsConf = hasAns && !hasConf;
+            const qFlagged = Boolean(flaggedIds[q.id]);
+
+            let cellClass =
+              "border-divider bg-canvas text-ink-secondary hover:bg-row-hover";
+            if (isCurrent) {
+              cellClass =
+                "border-brand-navy bg-brand-navy text-on-brand-navy font-bold";
+            } else if (qFlagged) {
+              cellClass =
+                "border-accent-amber-border bg-accent-amber-bg text-accent-amber font-semibold";
+            } else if (needsConf) {
+              cellClass =
+                "border-alert-crimson-border bg-alert-crimson-bg text-alert-crimson font-semibold";
+            } else if (isComplete) {
+              cellClass =
+                "border-badge-border bg-badge-fill text-badge-ink font-semibold";
+            }
+
+            return (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => setCurrentIndex(idx)}
+                className={`relative flex h-8 w-8 items-center justify-center rounded-[4px] border font-mono text-mono-sm transition-colors ${cellClass}`}
+                aria-label={`Question ${q.position}`}
+              >
+                {q.position}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

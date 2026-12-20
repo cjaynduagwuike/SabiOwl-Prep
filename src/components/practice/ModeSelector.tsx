@@ -1,0 +1,222 @@
+import { MaterialIcon } from "../MaterialIcon";
+import type { AttemptMode } from "../../lib/rpc";
+import type { AttemptStatus } from "../../types/database";
+
+export interface RecentAttemptSummary {
+  id: string;
+  mode: AttemptMode | "sample_history";
+  status: AttemptStatus;
+  score: number | null;
+  total: number | null;
+  submitted_at: string | null;
+}
+
+interface ModeSelectorProps {
+  courseCode: string;
+  publishedQuestionCount: number | null;
+  mockMinutes: number;
+  startingMode: AttemptMode | null;
+  recentAttempts: RecentAttemptSummary[];
+  onStartMode: (mode: AttemptMode) => void;
+  onOpenReview: (attemptId: string, mode: AttemptMode | "sample_history") => void;
+}
+
+const FULL_MOCK_MIN_QUESTIONS = 60;
+
+const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
+  free_sample: "Free Sample Diagnostic",
+  full_mock: "Full Timed Mock",
+  weak_spot: "Weak-Spot Drill",
+  trap_ambush: "Trap Ambush Drill",
+  sample_history: "Sample History",
+};
+
+export function ModeSelector({
+  courseCode,
+  publishedQuestionCount,
+  mockMinutes,
+  startingMode,
+  recentAttempts,
+  onStartMode,
+  onOpenReview,
+}: ModeSelectorProps) {
+  const isFullMockUnlocked =
+    publishedQuestionCount !== null &&
+    publishedQuestionCount >= FULL_MOCK_MIN_QUESTIONS;
+
+  const modes: {
+    mode: AttemptMode;
+    title: string;
+    badge: string;
+    meta: string;
+    description: string;
+    icon: string;
+    disabled: boolean;
+    disabledReason?: string;
+    accentClass: string;
+  }[] = [
+    {
+      mode: "free_sample",
+      title: "Free Sample Diagnostic",
+      badge: "10 Qs · 15 min",
+      meta: "Randomized starter diagnostic",
+      description:
+        "Quick baseline check across free-sample items with per-question confidence calibration.",
+      icon: "quiz",
+      disabled: startingMode !== null,
+      accentClass: "border-l-brand-teal",
+    },
+    {
+      mode: "full_mock",
+      title: "Full Timed Mock",
+      badge: `60 Qs · ${mockMinutes} min`,
+      meta: isFullMockUnlocked
+        ? "Exam-parity simulation · Unlocks 100% readiness"
+        : `Locked (${publishedQuestionCount ?? "…"}/${FULL_MOCK_MIN_QUESTIONS} published questions)`,
+      description:
+        "Full exam-parity simulation across all exam-weighted weeks. Required to lift the 85% cold-start readiness cap.",
+      icon: "timer",
+      disabled: startingMode !== null || !isFullMockUnlocked,
+      disabledReason: isFullMockUnlocked
+        ? undefined
+        : `Requires at least ${FULL_MOCK_MIN_QUESTIONS} published non-verify questions for ${courseCode}.`,
+      accentClass: isFullMockUnlocked
+        ? "border-l-brand-navy"
+        : "border-l-border-strong",
+    },
+    {
+      mode: "weak_spot",
+      title: "Weak-Spot Drill",
+      badge: "Up to 60 Qs",
+      meta: "Targets missed & blank items",
+      description:
+        "Draws only questions you previously missed or left blank across submitted and expired attempts.",
+      icon: "target",
+      disabled: startingMode !== null,
+      accentClass: "border-l-alert-crimson",
+    },
+    {
+      mode: "trap_ambush",
+      title: "Trap Ambush Drill",
+      badge: "5 Qs · High Risk",
+      meta: "Skipped weeks & high miss-rate traps",
+      description:
+        "Micro-drill weighted toward your uncovered weeks and highest cohort failure-rate traps.",
+      icon: "warning",
+      disabled: startingMode !== null,
+      accentClass: "border-l-accent-amber",
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <section aria-label="Practice modes" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-headline-md font-bold text-ink-primary">
+            Select Practice Mode
+          </h2>
+          {publishedQuestionCount !== null && (
+            <span className="font-mono text-mono-sm text-ink-muted">
+              Bank: {publishedQuestionCount} published
+            </span>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {modes.map((item) => {
+            const isStarting = startingMode === item.mode;
+            return (
+              <div
+                key={item.mode}
+                className={`flex flex-col justify-between rounded-[6px] border border-divider border-l-[3px] ${item.accentClass} bg-paper p-4`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
+                      <MaterialIcon name={item.icon} className="text-[16px]" />
+                      {item.badge}
+                    </span>
+                    {item.mode === "full_mock" && !isFullMockUnlocked && (
+                      <span className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-canvas px-2 py-0.5 text-label-sm font-semibold text-ink-muted">
+                        <MaterialIcon name="lock" className="text-[13px]" />
+                        Gated
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="mt-2 text-title-md font-semibold text-ink-primary">
+                    {item.title}
+                  </h3>
+                  <p className="mt-0.5 font-mono text-mono-sm text-ink-muted">
+                    {item.meta}
+                  </p>
+                  <p className="mt-2 text-body-sm text-ink-secondary">
+                    {item.description}
+                  </p>
+                  {item.disabledReason && (
+                    <p className="mt-2 rounded-[4px] border border-divider bg-canvas px-2.5 py-1.5 text-body-sm text-ink-muted">
+                      {item.disabledReason}
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={item.disabled}
+                  onClick={() => onStartMode(item.mode)}
+                  className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[6px] bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy transition-colors duration-state-change hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:bg-border-strong disabled:text-ink-muted"
+                >
+                  {isStarting ? (
+                    "Starting session…"
+                  ) : (
+                    <>
+                      <span>Start {item.title}</span>
+                      <MaterialIcon name="arrow_forward" className="text-[16px]" />
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {recentAttempts.length > 0 && (
+        <section className="space-y-3 border-t border-divider pt-5">
+          <h2 className="text-headline-md font-bold text-ink-primary">
+            Recent Completed Attempts
+          </h2>
+          <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper">
+            {recentAttempts.map((attempt) => {
+              const scoreText =
+                attempt.score !== null && attempt.total !== null && attempt.total > 0
+                  ? `${attempt.score}/${attempt.total} (${Math.round((attempt.score / attempt.total) * 100)}%)`
+                  : "Graded";
+              return (
+                <button
+                  key={attempt.id}
+                  type="button"
+                  onClick={() => onOpenReview(attempt.id, attempt.mode)}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-state-change hover:bg-row-hover"
+                >
+                  <div>
+                    <p className="text-label-lg font-semibold text-ink-primary">
+                      {MODE_LABELS[attempt.mode] ?? attempt.mode}
+                    </p>
+                    <p className="font-mono text-mono-sm text-ink-muted">
+                      {scoreText} · {attempt.status}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-label-sm font-semibold text-brand-navy">
+                    Review
+                    <MaterialIcon name="arrow_forward" className="text-[16px]" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
