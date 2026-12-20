@@ -14,6 +14,7 @@ export interface RecentAttemptSummary {
 interface ModeSelectorProps {
   courseCode: string;
   publishedQuestionCount: number | null;
+  weakSpotCount?: number | null;
   mockMinutes: number;
   startingMode: AttemptMode | null;
   recentAttempts: RecentAttemptSummary[];
@@ -34,6 +35,7 @@ const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
 export function ModeSelector({
   courseCode,
   publishedQuestionCount,
+  weakSpotCount = null,
   mockMinutes,
   startingMode,
   recentAttempts,
@@ -43,6 +45,19 @@ export function ModeSelector({
   const isFullMockUnlocked =
     publishedQuestionCount !== null &&
     publishedQuestionCount >= FULL_MOCK_MIN_QUESTIONS;
+  const fullMockCurrentCount = Math.min(
+    FULL_MOCK_MIN_QUESTIONS,
+    publishedQuestionCount ?? 0,
+  );
+  const fullMockQuestionsRemaining = Math.max(
+    0,
+    FULL_MOCK_MIN_QUESTIONS - (publishedQuestionCount ?? 0),
+  );
+  const fullMockProgressPct = Math.round(
+    (fullMockCurrentCount / FULL_MOCK_MIN_QUESTIONS) * 100,
+  );
+  const hasNoPublishedQuestions = publishedQuestionCount === 0;
+  const hasNoWeakSpots = weakSpotCount === 0;
 
   const modes: {
     mode: AttemptMode;
@@ -63,7 +78,10 @@ export function ModeSelector({
       description:
         "Quick baseline check across free-sample items with per-question confidence calibration.",
       icon: "quiz",
-      disabled: startingMode !== null,
+      disabled: startingMode !== null || hasNoPublishedQuestions,
+      disabledReason: hasNoPublishedQuestions
+        ? `No published questions available for ${courseCode} yet.`
+        : undefined,
       accentClass: "border-l-brand-teal",
     },
     {
@@ -72,7 +90,9 @@ export function ModeSelector({
       badge: `60 Qs · ${mockMinutes} min`,
       meta: isFullMockUnlocked
         ? "Exam-parity simulation · Unlocks 100% readiness"
-        : `Locked (${publishedQuestionCount ?? "…"}/${FULL_MOCK_MIN_QUESTIONS} published questions)`,
+        : publishedQuestionCount === null
+          ? "Checking published question bank…"
+          : `${fullMockCurrentCount}/${FULL_MOCK_MIN_QUESTIONS} published · ${fullMockQuestionsRemaining} more to unlock`,
       description:
         "Full exam-parity simulation across all exam-weighted weeks. Required to lift the 85% cold-start readiness cap.",
       icon: "timer",
@@ -88,12 +108,21 @@ export function ModeSelector({
       mode: "weak_spot",
       title: "Weak-Spot Drill",
       badge: "Up to 60 Qs",
-      meta: "Targets missed & blank items",
+      meta: hasNoWeakSpots
+        ? "No missed or blank items yet"
+        : weakSpotCount !== null
+          ? `${weakSpotCount} missed/blank item${weakSpotCount === 1 ? "" : "s"} queued`
+          : "Targets missed & blank items",
       description:
         "Draws only questions you previously missed or left blank across submitted and expired attempts.",
       icon: "target",
-      disabled: startingMode !== null,
-      accentClass: "border-l-alert-crimson",
+      disabled: startingMode !== null || hasNoWeakSpots,
+      disabledReason: hasNoWeakSpots
+        ? "Complete a Free Sample Diagnostic or Trap Ambush Drill with missed or blank items to unlock Weak-Spot Drill."
+        : undefined,
+      accentClass: hasNoWeakSpots
+        ? "border-l-border-strong"
+        : "border-l-alert-crimson",
     },
     {
       mode: "trap_ambush",
@@ -103,7 +132,10 @@ export function ModeSelector({
       description:
         "Micro-drill weighted toward your uncovered weeks and highest cohort failure-rate traps.",
       icon: "warning",
-      disabled: startingMode !== null,
+      disabled: startingMode !== null || hasNoPublishedQuestions,
+      disabledReason: hasNoPublishedQuestions
+        ? `No published questions available for ${courseCode} yet.`
+        : undefined,
       accentClass: "border-l-accent-amber",
     },
   ];
@@ -153,6 +185,35 @@ export function ModeSelector({
                   <p className="mt-2 text-body-sm text-ink-secondary">
                     {item.description}
                   </p>
+                  {item.mode === "full_mock" && !isFullMockUnlocked && (
+                    <div className="mt-3 space-y-1.5 rounded-[4px] border border-divider bg-canvas p-2.5">
+                      <div className="flex items-center justify-between text-label-sm">
+                        <span className="font-semibold text-ink-secondary">
+                          {publishedQuestionCount === null
+                            ? "Checking question bank…"
+                            : `${fullMockQuestionsRemaining} more question${fullMockQuestionsRemaining === 1 ? "" : "s"} to unlock`}
+                        </span>
+                        <span className="font-mono text-mono-sm tabular-nums text-ink-muted">
+                          {publishedQuestionCount === null
+                            ? `…/${FULL_MOCK_MIN_QUESTIONS}`
+                            : `${fullMockCurrentCount}/${FULL_MOCK_MIN_QUESTIONS}`}
+                        </span>
+                      </div>
+                      <div
+                        className="h-2 w-full overflow-hidden rounded-full border border-divider bg-paper"
+                        role="progressbar"
+                        aria-label="Full Timed Mock unlock progress"
+                        aria-valuenow={fullMockCurrentCount}
+                        aria-valuemin={0}
+                        aria-valuemax={FULL_MOCK_MIN_QUESTIONS}
+                      >
+                        <div
+                          className="h-full bg-brand-navy transition-all duration-300"
+                          style={{ width: `${fullMockProgressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   {item.disabledReason && (
                     <p className="mt-2 rounded-[4px] border border-divider bg-canvas px-2.5 py-1.5 text-body-sm text-ink-muted">
                       {item.disabledReason}

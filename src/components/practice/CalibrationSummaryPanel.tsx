@@ -15,8 +15,10 @@ interface CalibrationSummaryPanelProps {
   statusLabel: string;
   reviewRows: AttemptReviewRow[];
   readinessSnapshot: PostAttemptReadinessSnapshot | null;
+  hasWeakSpots?: boolean;
   drillingWeakSpots: boolean;
   onDrillWeakSpots: () => void;
+  onStartTrapAmbush?: () => void;
   onBackToModes: () => void;
 }
 
@@ -34,8 +36,10 @@ export function CalibrationSummaryPanel({
   statusLabel,
   reviewRows,
   readinessSnapshot,
+  hasWeakSpots = true,
   drillingWeakSpots,
   onDrillWeakSpots,
+  onStartTrapAmbush,
   onBackToModes,
 }: CalibrationSummaryPanelProps) {
   const total = reviewRows.length;
@@ -207,15 +211,27 @@ export function CalibrationSummaryPanel({
           </p>
           {calibration.luckyGuesses > 0 && (
             <div className="mt-2.5">
-              <button
-                type="button"
-                disabled={drillingWeakSpots}
-                onClick={onDrillWeakSpots}
-                className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
-              >
-                Route to Weak-Spot Practice
-                <MaterialIcon name="arrow_forward" className="text-[14px]" />
-              </button>
+              {hasWeakSpots ? (
+                <button
+                  type="button"
+                  disabled={drillingWeakSpots}
+                  onClick={onDrillWeakSpots}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
+                >
+                  Route to Weak-Spot Practice
+                  <MaterialIcon name="arrow_forward" className="text-[14px]" />
+                </button>
+              ) : onStartTrapAmbush ? (
+                <button
+                  type="button"
+                  disabled={drillingWeakSpots}
+                  onClick={onStartTrapAmbush}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
+                >
+                  Reinforce with Trap Ambush
+                  <MaterialIcon name="arrow_forward" className="text-[14px]" />
+                </button>
+              ) : null}
             </div>
           )}
         </div>
@@ -262,15 +278,29 @@ export function CalibrationSummaryPanel({
           Back to Practice Modes
         </button>
 
-        <button
-          type="button"
-          disabled={drillingWeakSpots}
-          onClick={onDrillWeakSpots}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] bg-brand-navy px-4 py-2 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-60"
-        >
-          <MaterialIcon name="target" className="text-[16px]" />
-          {drillingWeakSpots ? "Starting Weak-Spot Drill…" : "Drill Weak Spots"}
-        </button>
+        {hasWeakSpots ? (
+          <button
+            type="button"
+            disabled={drillingWeakSpots}
+            onClick={onDrillWeakSpots}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] bg-brand-navy px-4 py-2 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-60"
+          >
+            <MaterialIcon name="target" className="text-[16px]" />
+            {drillingWeakSpots ? "Starting Weak-Spot Drill…" : "Drill Weak Spots"}
+          </button>
+        ) : onStartTrapAmbush ? (
+          <button
+            type="button"
+            disabled={drillingWeakSpots}
+            onClick={onStartTrapAmbush}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] bg-brand-navy px-4 py-2 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-60"
+          >
+            <MaterialIcon name="warning" className="text-[16px]" />
+            {drillingWeakSpots
+              ? "Starting Trap Ambush…"
+              : "0 Weak Spots · Try Trap Ambush"}
+          </button>
+        ) : null}
       </div>
     </div>
   );

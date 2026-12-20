@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import type { WorkedExampleStep } from "../../types/database";
 import { rpcLogStumblePin, rpcRecordChalkCheck } from "../../lib/rpc";
 import { MathText } from "../MathText";
@@ -19,6 +20,7 @@ interface GuidedLearningStepFlowProps {
 
 
 export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
+  courseCode,
   courseId,
   weekNumber,
   exampleIndex = 0,
@@ -195,7 +197,13 @@ export const GuidedLearningStepFlow: React.FC<GuidedLearningStepFlowProps> = ({
                 I missed an idea
               </button>
             </div>
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link
+                to={`/course/${encodeURIComponent(courseCode)}/cbt?mode=trap_ambush`}
+                className="text-xs font-semibold text-[#1E3A8A] hover:underline"
+              >
+                Practice Trap Ambush →
+              </Link>
               <button
                 type="button"
                 onClick={() => onOpenVerifyModal(recordedCheckId)}

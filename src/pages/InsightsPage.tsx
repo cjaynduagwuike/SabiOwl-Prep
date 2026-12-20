@@ -240,13 +240,25 @@ export function InsightsPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Link
-              to={`/course/${encodedCode}/cbt?mode=weak_spot`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover"
-            >
-              <MaterialIcon name="target" className="text-[15px]" />
-              Weak-Spot Drill
-            </Link>
+            {snapshot && totalMissed === 0 ? (
+              <button
+                type="button"
+                disabled
+                title="No missed or blank items yet — try Trap Ambush or Free Sample first"
+                className="inline-flex min-h-9 cursor-not-allowed items-center gap-1.5 rounded-[6px] border border-divider bg-canvas px-3 py-1.5 text-label-sm font-semibold text-ink-muted"
+              >
+                <MaterialIcon name="target" className="text-[15px]" />
+                Weak-Spot Drill (0 missed)
+              </button>
+            ) : (
+              <Link
+                to={`/course/${encodedCode}/cbt?mode=weak_spot`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover"
+              >
+                <MaterialIcon name="target" className="text-[15px]" />
+                Weak-Spot Drill
+              </Link>
+            )}
             <Link
               to={`/course/${encodedCode}/cbt?mode=trap_ambush`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover"

@@ -91,6 +91,7 @@ export function PracticePage() {
   const [publishedQuestionCount, setPublishedQuestionCount] = useState<
     number | null
   >(null);
+  const [weakSpotCount, setWeakSpotCount] = useState<number | null>(null);
   const [recentAttempts, setRecentAttempts] = useState<RecentAttemptSummary[]>(
     [],
   );
@@ -104,7 +105,7 @@ export function PracticePage() {
 
   const loadCoursePracticeMeta = useCallback(
     async (courseId: string, lastExamWeek: number, userId: string) => {
-      const [countRes, attemptsRes] = await Promise.all([
+      const [countRes, attemptsRes, progressRes] = await Promise.all([
         supabase
           .from("questions")
           .select("id", { count: "exact", head: true })
@@ -121,11 +122,20 @@ export function PracticePage() {
           .neq("mode", "verify_step")
           .order("submitted_at", { ascending: false })
           .limit(5),
+        rpcGetCourseProgress(courseId).catch(() => null),
       ]);
+
+      const missedTotal = progressRes
+        ? (progressRes.missed_by_week ?? []).reduce(
+            (sum, item) => sum + (item.missed_count ?? 0),
+            0,
+          )
+        : null;
 
       return {
         count: countRes.count ?? 0,
         attempts: (attemptsRes.data ?? []) as RecentAttemptSummary[],
+        weakSpotCount: missedTotal,
       };
     },
     [],
@@ -139,10 +149,11 @@ export function PracticePage() {
 
     let cancelled = false;
     void loadCoursePracticeMeta(courseId, lastExamWeek, userId)
-      .then(({ count, attempts }) => {
+      .then(({ count, attempts, weakSpotCount: missedTotal }) => {
         if (cancelled) return;
         setPublishedQuestionCount(count);
         setRecentAttempts(attempts);
+        setWeakSpotCount(missedTotal);
       })
       .catch((err: unknown) => {
         console.error("Failed to load practice metadata:", err);
@@ -264,6 +275,7 @@ export function PracticePage() {
           );
           setPublishedQuestionCount(meta.count);
           setRecentAttempts(meta.attempts);
+          setWeakSpotCount(meta.weakSpotCount);
         }
       } catch (err: unknown) {
         setError(formatRpcError(err, "Failed to grade and load attempt review."));
@@ -298,7 +310,11 @@ export function PracticePage() {
     if (!courseId) return;
 
     const queryKey = searchParams.toString();
-    if (!queryKey || handledQueryRef.current === queryKey) return;
+    if (!queryKey) {
+      handledQueryRef.current = null;
+      return;
+    }
+    if (handledQueryRef.current === queryKey) return;
 
     const reviewId = searchParams.get("review");
     const modeParam = searchParams.get("mode");
@@ -337,6 +353,8 @@ export function PracticePage() {
       modeParam === "free_sample"
     ) {
       handledQueryRef.current = queryKey;
+      setError(null);
+      setStartingMode(modeParam);
       void rpcStartAttempt(courseId, modeParam)
         .then((attempt) => {
           setReadinessSnapshot(null);
@@ -346,6 +364,9 @@ export function PracticePage() {
         .catch((err: unknown) => {
           setError(formatRpcError(err, "Unable to start CBT session."));
           setSearchParams({}, { replace: true });
+        })
+        .finally(() => {
+          setStartingMode(null);
         });
     }
   }, [course?.id, recalculateReadiness, searchParams, setSearchParams]);
@@ -405,6 +426,7 @@ export function PracticePage() {
         <ModeSelector
           courseCode={course?.code ?? normalizedCode}
           publishedQuestionCount={publishedQuestionCount}
+          weakSpotCount={weakSpotCount}
           mockMinutes={course?.mock_minutes ?? 90}
           startingMode={startingMode}
           recentAttempts={recentAttempts}
@@ -429,28 +451,39 @@ export function PracticePage() {
         />
       )}
 
-      {phase.kind === "review" && (
-        <div className="space-y-6">
-          <CalibrationSummaryPanel
-            courseCode={course?.code ?? normalizedCode}
-            mode={phase.mode}
-            statusLabel={phase.statusLabel}
-            reviewRows={phase.rows}
-            readinessSnapshot={readinessSnapshot}
-            drillingWeakSpots={drillingWeakSpots}
-            onDrillWeakSpots={() => void handleDrillWeakSpots()}
-            onBackToModes={() => {
-              setError(null);
-              setPhase({ kind: "select" });
-            }}
-          />
-          <AttemptReviewList
-            courseCode={course?.code ?? normalizedCode}
-            reviewRows={phase.rows}
-            onDrillWeakSpots={() => void handleDrillWeakSpots()}
-          />
-        </div>
-      )}
+      {phase.kind === "review" && (() => {
+        const hasWeakSpots =
+          phase.rows.some(
+            (r) => r.is_correct === false || r.selected_key === null,
+          ) || (weakSpotCount ?? 0) > 0;
+        return (
+          <div className="space-y-6">
+            <CalibrationSummaryPanel
+              courseCode={course?.code ?? normalizedCode}
+              mode={phase.mode}
+              statusLabel={phase.statusLabel}
+              reviewRows={phase.rows}
+              readinessSnapshot={readinessSnapshot}
+              hasWeakSpots={hasWeakSpots}
+              drillingWeakSpots={drillingWeakSpots || startingMode !== null}
+              onDrillWeakSpots={() => void handleDrillWeakSpots()}
+              onStartTrapAmbush={() => void handleStartMode("trap_ambush")}
+              onBackToModes={() => {
+                setError(null);
+                setPhase({ kind: "select" });
+              }}
+            />
+            <AttemptReviewList
+              courseCode={course?.code ?? normalizedCode}
+              reviewRows={phase.rows}
+              hasWeakSpots={hasWeakSpots}
+              drillingWeakSpots={drillingWeakSpots || startingMode !== null}
+              onDrillWeakSpots={() => void handleDrillWeakSpots()}
+              onStartTrapAmbush={() => void handleStartMode("trap_ambush")}
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -14,7 +14,10 @@ type BucketKey =
 interface AttemptReviewListProps {
   courseCode: string;
   reviewRows: AttemptReviewRow[];
+  hasWeakSpots?: boolean;
+  drillingWeakSpots?: boolean;
   onDrillWeakSpots: () => void;
+  onStartTrapAmbush?: () => void;
 }
 
 const OPTION_KEYS = ["A", "B", "C", "D"] as const;
@@ -62,7 +65,10 @@ const BUCKET_META: Record<
 export function AttemptReviewList({
   courseCode,
   reviewRows,
+  hasWeakSpots = true,
+  drillingWeakSpots = false,
   onDrillWeakSpots,
+  onStartTrapAmbush,
 }: AttemptReviewListProps) {
   const [filter, setFilter] = useState<BucketKey>("all");
 
@@ -208,8 +214,9 @@ export function AttemptReviewList({
                     </Link>
                     <button
                       type="button"
+                      disabled={drillingWeakSpots}
                       onClick={onDrillWeakSpots}
-                      className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-paper px-2.5 py-1 text-label-sm font-semibold text-ink-primary hover:bg-row-hover"
+                      className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-paper px-2.5 py-1 text-label-sm font-semibold text-ink-primary hover:bg-row-hover disabled:opacity-60"
                     >
                       Weak-Spot Practice
                     </button>
@@ -218,14 +225,35 @@ export function AttemptReviewList({
 
                 {bucket === "lucky_guess" && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-2.5">
-                    <button
-                      type="button"
-                      onClick={onDrillWeakSpots}
-                      className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover"
-                    >
-                      <MaterialIcon name="target" className="text-[14px]" />
-                      Reinforce in Weak-Spot Practice
-                    </button>
+                    {hasWeakSpots ? (
+                      <button
+                        type="button"
+                        disabled={drillingWeakSpots}
+                        onClick={onDrillWeakSpots}
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
+                      >
+                        <MaterialIcon name="target" className="text-[14px]" />
+                        Reinforce in Weak-Spot Practice
+                      </button>
+                    ) : onStartTrapAmbush ? (
+                      <button
+                        type="button"
+                        disabled={drillingWeakSpots}
+                        onClick={onStartTrapAmbush}
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
+                      >
+                        <MaterialIcon name="warning" className="text-[14px]" />
+                        Reinforce in Trap Ambush Drill
+                      </button>
+                    ) : (
+                      <Link
+                        to={`/course/${encodeURIComponent(courseCode)}/blueprint?week=${row.week_number}&step=1&focus=step`}
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover"
+                      >
+                        <MaterialIcon name="menu_book" className="text-[14px]" />
+                        Review Week {row.week_number} Step
+                      </Link>
+                    )}
                   </div>
                 )}
 

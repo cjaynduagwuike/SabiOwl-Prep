@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   rpcSaveAnswer,
   rpcStartVerifyStep,
@@ -7,6 +8,7 @@ import {
 
 interface VerifyStepFocusModalProps {
   checkId: string;
+  courseCode?: string;
   isOpen: boolean;
   onSuccess: () => void;
   onClose: () => void;
@@ -14,6 +16,7 @@ interface VerifyStepFocusModalProps {
 
 export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
   checkId,
+  courseCode,
   isOpen,
   onSuccess,
   onClose,
@@ -119,8 +122,21 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
             Loading parallel transfer check...
           </div>
         ) : error ? (
-          <div className="text-xs text-red-600 bg-red-50 p-3 rounded-[4px] border border-red-200">
-            {error}
+          <div className="space-y-3">
+            <div className="text-xs text-red-600 bg-red-50 p-3 rounded-[4px] border border-red-200">
+              {error}
+            </div>
+            {courseCode && (
+              <div className="flex justify-end">
+                <Link
+                  to={`/course/${encodeURIComponent(courseCode)}/cbt?mode=trap_ambush`}
+                  onClick={onClose}
+                  className="bg-[#1E3A8A] hover:bg-[#172554] text-white text-xs font-semibold px-4 py-2 rounded-[6px] transition-colors"
+                >
+                  Practice Trap Ambush →
+                </Link>
+              </div>
+            )}
           </div>
         ) : question ? (
           <div className="space-y-4">
@@ -197,7 +213,16 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                 </div>
                 <div className="mt-1">{result.rationale_md}</div>
                 {result.is_correct ? (
-                  <div className="pt-2 flex justify-end">
+                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                    {courseCode && (
+                      <Link
+                        to={`/course/${encodeURIComponent(courseCode)}/cbt?mode=trap_ambush`}
+                        onClick={onClose}
+                        className="border border-[#1E3A8A] bg-white hover:bg-[#F3F8F9] text-[#1E3A8A] text-xs font-semibold px-3 py-2 min-h-[44px] inline-flex items-center rounded-[6px] transition-colors"
+                      >
+                        Practice Trap Ambush
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

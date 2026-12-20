@@ -274,6 +274,7 @@ export function CourseWorkspacePage() {
       {verifyCheckId && (
         <VerifyStepFocusModal
           checkId={verifyCheckId}
+          courseCode={course?.code ?? normalizedCode}
           isOpen={Boolean(verifyCheckId)}
           onSuccess={() => {
             setVerifyCheckId(null);
