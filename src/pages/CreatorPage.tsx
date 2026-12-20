@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
+import { MathText } from "../components/MathText";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import {
@@ -273,10 +274,10 @@ export function CreatorPage() {
             return (
               <article
                 key={bounty.id}
-                className="space-y-3 rounded-[6px] border border-divider bg-paper p-4"
+                className="min-w-0 space-y-3 rounded-[6px] border border-divider bg-paper p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider pb-2.5">
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="text-body-sm font-bold text-brand-navy">
                       Week {bounty.week_number} · Example{" "}
                       {bounty.example_index + 1} · Step {bounty.step_index}
@@ -286,7 +287,7 @@ export function CreatorPage() {
                       {bounty.stumble_count === 1 ? "" : "s"} stuck
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold leading-none ${statusBadge}`}
                     >
@@ -302,7 +303,7 @@ export function CreatorPage() {
                 </div>
 
                 {bounty.aha_translation_md && (
-                  <div className="rounded-[4px] border border-[#0D9488]/30 bg-[#E6F4F1] p-2.5 text-[12px] text-[#0F766E]">
+                  <div className="min-w-0 overflow-x-auto break-words rounded-[4px] border border-[#0D9488]/30 bg-[#E6F4F1] p-2.5 text-[12px] text-[#0F766E]">
                     <div className="pb-1 font-bold">
                       {bounty.moderation_status === "approved"
                         ? bounty.reviewed_by
@@ -310,16 +311,20 @@ export function CreatorPage() {
                           : "Curated Sample Note"
                         : "Submitted Draft (Awaiting Approval)"}
                     </div>
-                    <div>{bounty.aha_translation_md}</div>
+                    <div className="leading-relaxed">
+                      <MathText text={bounty.aha_translation_md} />
+                    </div>
                   </div>
                 )}
 
                 {localPreview && (
-                  <div className="rounded-[4px] border border-[#D97706]/40 bg-[#FEF3C7] p-2.5 text-[12px] text-[#92400E]">
+                  <div className="min-w-0 overflow-x-auto break-words rounded-[4px] border border-[#D97706]/40 bg-[#FEF3C7] p-2.5 text-[12px] text-[#92400E]">
                     <div className="pb-1 font-bold">
                       Unpublished Demo Preview (Local Session Only)
                     </div>
-                    <div>{localPreview}</div>
+                    <div className="leading-relaxed">
+                      <MathText text={localPreview} />
+                    </div>
                   </div>
                 )}
 
@@ -345,6 +350,16 @@ export function CreatorPage() {
                     placeholder="Explain the exact mental jump in plain language..."
                     className="w-full rounded-[6px] border border-divider bg-white p-2.5 text-[12px] text-ink-primary focus:border-brand-navy focus:outline-none"
                   />
+                  {draftValue.trim() && (
+                    <div className="min-w-0 overflow-x-auto break-words rounded-[4px] border border-dashed border-divider bg-canvas p-2.5 text-[12px] text-ink-secondary">
+                      <div className="pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                        Live Preview
+                      </div>
+                      <div className="leading-relaxed text-ink-primary">
+                        <MathText text={draftValue} />
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {isAdmin &&
                       !isAnonymous &&
