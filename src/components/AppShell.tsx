@@ -226,7 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <span className="h-9 w-9 shrink-0 overflow-hidden rounded bg-canvas">
               <img
-                src="/sabiowl-logo.png"
+                src="/sabiowl-logo.svg"
                 alt=""
                 className="h-full w-full scale-[1.45] object-cover object-[50%_22%]"
               />

@@ -278,7 +278,7 @@ export function OnboardingPage() {
         <header className="mb-6 flex items-center justify-between gap-3">
           <Link to="/" aria-label="SabiOwl Prep" className="flex items-center gap-2">
             <img
-              src="/sabiowl-logo.png"
+              src="/sabiowl-logo.svg"
               alt="SabiOwl Prep"
               className="h-12 w-12 object-contain"
             />
