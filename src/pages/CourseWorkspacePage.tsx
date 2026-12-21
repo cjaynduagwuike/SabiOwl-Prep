@@ -8,8 +8,7 @@ import { GuidedLearningStepFlow } from "../components/guided/GuidedLearningStepF
 import { VerifyStepFocusModal } from "../components/guided/VerifyStepFocusModal";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
-import { markWeekStepViewed } from "../lib/progressSnapshotStore";
-import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
+import { getViewedStepWeeks, markWeekStepViewed } from "../lib/progressSnapshotStore";
 import { buildStudyTopics } from "../lib/studyPlanner";
 import { getDepthTierForHours } from "../lib/adaptiveCompression";
 import {
@@ -51,6 +50,7 @@ export function CourseWorkspacePage() {
   const params = new URLSearchParams(search);
   const weekParam = Number(params.get("week") ?? "0");
   const stepParam = params.has("step") ? Number(params.get("step")) : null;
+  const exampleParam = params.has("example") ? Number(params.get("example")) : 0;
   const isFocusMode = params.get("focus") === "step";
 
   const [loadedCourseData, setLoadedCourseData] = useState<{
@@ -62,6 +62,10 @@ export function CourseWorkspacePage() {
   const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(
     weekParam > 0 ? weekParam : 6,
   );
+  const [selectedExampleIndex, setSelectedExampleIndex] = useState(
+    Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0,
+  );
+  const [activeStepPosition, setActiveStepPosition] = useState<number | null>(null);
   const [expandedWorkspace, setExpandedWorkspace] = useState(!isFocusMode);
   const [verifyCheckId, setVerifyCheckId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,12 +76,15 @@ export function CourseWorkspacePage() {
   const [panicMode, setPanicMode] = useState(false);
   const [todayMs] = useState(() => Date.now());
   const [workspaceTab, setWorkspaceTab] = useState<"blueprint" | "intelligence" | "guided" | "peer">(
-    params.get("panel") === "intelligence" ? "intelligence" : "blueprint",
+    isFocusMode ? "guided" : params.get("panel") === "intelligence" ? "intelligence" : "blueprint",
   );
 
   useEffect(() => {
     setSelectedWeekNumber(weekParam > 0 ? weekParam : 6);
-  }, [course?.id, weekParam]);
+    setSelectedExampleIndex(Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0);
+    setActiveStepPosition(null);
+    if (isFocusMode) setWorkspaceTab("guided");
+  }, [course?.id, weekParam, exampleParam, stepParam, isFocusMode]);
 
   useEffect(() => {
     if (isFocusMode) setExpandedWorkspace(false);
@@ -112,9 +119,6 @@ export function CourseWorkspacePage() {
           progress: progressRes,
         });
 
-        if (user?.id) {
-          markWeekStepViewed(user.id, course.id, weekParam > 0 ? weekParam : 6);
-        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -132,7 +136,7 @@ export function CourseWorkspacePage() {
     return () => {
       cancelled = true;
     };
-  }, [course?.id, user?.id, weekParam]);
+  }, [course?.id]);
 
   const courseData =
     loadedCourseData?.courseId === course?.id ? loadedCourseData : null;
@@ -173,6 +177,7 @@ export function CourseWorkspacePage() {
   const planner = expandedWorkspace && courseWeeks.length > 0 ? (
     <StudyPlanner
       topics={studyTopics?.topics ?? []}
+      weeks={courseWeeks}
       hasExamWeights={studyTopics?.hasExamWeights ?? false}
       hours={weeklyHours}
       onHoursChange={setLocalHours}
@@ -185,6 +190,7 @@ export function CourseWorkspacePage() {
       onModeChange={setPanicMode}
     />
   ) : null;
+  const showFullFocusWorkspace = isFocusMode && expandedWorkspace && workspaceTab === "guided";
   const activeWeek =
     courseWeeks.find((w) => w.week_number === selectedWeekNumber) ??
     courseWeeks[0] ??
@@ -197,20 +203,27 @@ export function CourseWorkspacePage() {
   const traps = activeWeek && Array.isArray(activeWeek.lecturer_traps_json)
     ? activeWeek.lecturer_traps_json.filter((item): item is { trap: string; detail: string } =>
         typeof item === "object" && item !== null && !Array.isArray(item) && typeof item.trap === "string" && typeof item.detail === "string") : [];
-  const firstExample = workedExamples[0] ?? null;
-  const targetStep =
-    firstExample && stepParam !== null
-      ? (firstExample.steps.find((s) => s.step_index === stepParam) ??
-        firstExample.steps[0] ??
-        null)
-      : (firstExample?.steps[0] ?? null);
+  const resolvedExampleIndex = workedExamples[selectedExampleIndex] ? selectedExampleIndex : 0;
+  const activeExample = workedExamples[resolvedExampleIndex] ?? null;
+  const steps = activeExample?.steps ?? [];
+  const requestedPosition = isFocusMode
+    ? Math.max(0, stepParam === null ? 0 : steps.findIndex((step) => step.step_index === stepParam))
+    : -1;
+  const visiblePosition = activeStepPosition ?? (requestedPosition >= 0 ? requestedPosition : null);
+  const targetStep = visiblePosition === null ? null : steps[visiblePosition] ?? null;
+
+  useEffect(() => {
+    if (targetStep && user?.id && course?.id && activeWeek?.week_number) {
+      markWeekStepViewed(user.id, course.id, activeWeek.week_number);
+    }
+  }, [targetStep, user?.id, course?.id, activeWeek?.week_number]);
 
   const matchingBounty =
     activeWeek && targetStep && intel
       ? (intel.stumble_bounties.find(
           (b) =>
             b.week_number === activeWeek.week_number &&
-            b.example_index === 0 &&
+            b.example_index === resolvedExampleIndex &&
             b.step_index === targetStep.step_index,
         ) ?? null)
       : null;
@@ -292,21 +305,41 @@ export function CourseWorkspacePage() {
         </p>
       )}
 
-      {expandedWorkspace && !panicMode && workspaceTab === "blueprint" && planner}
+      {expandedWorkspace && (workspaceTab === "blueprint" || showFullFocusWorkspace) && planner}
 
-      {expandedWorkspace && !panicMode && workspaceTab === "guided" && course && activeWeek && targetStep && (
-        <GuidedLearningStepFlow
-          courseCode={course.code}
-          courseId={course.id}
-          weekId={activeWeek.id}
-          weekNumber={activeWeek.week_number}
-          exampleIndex={0}
-          step={targetStep}
-          stumbleCount={matchingBounty?.stumble_count ?? 0}
-          approvedNote={approvedNote}
-          localSessionPreviewNote={localSessionPreviewNote}
-          onOpenVerifyModal={(checkId) => setVerifyCheckId(checkId)}
-        />
+      {workspaceTab === "guided" && course && activeWeek && (
+        <section className="space-y-3" aria-label="Guided worked example">
+          {workedExamples.length > 1 && <label className="block text-label-sm font-semibold text-ink-primary">Worked example
+            <select value={resolvedExampleIndex} onChange={(event) => { setSelectedExampleIndex(Number(event.target.value)); setActiveStepPosition(null); }} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3">
+              {workedExamples.map((example, index) => <option key={`${index}-${example.title}`} value={index}>{example.title}</option>)}
+            </select>
+          </label>}
+          {activeExample ? <>
+            <div className="border-l-[3px] border-brand-navy bg-paper p-3">
+              <h2 className="text-body-md font-bold text-ink-primary">{activeExample.title}</h2>
+              <MathText text={activeExample.problem} className="mt-1 text-body-sm text-ink-secondary" />
+            </div>
+            {targetStep ? <GuidedLearningStepFlow
+              key={`${course.id}:${activeWeek.week_number}:${resolvedExampleIndex}:${targetStep.step_index}`}
+              courseCode={course.code}
+              courseId={course.id}
+              userId={user?.id ?? ""}
+              weekNumber={activeWeek.week_number}
+              exampleIndex={resolvedExampleIndex}
+              step={targetStep}
+              principles={principles}
+              isLastStep={visiblePosition === steps.length - 1}
+              hasPreviousStep={visiblePosition !== null && visiblePosition > 0}
+              onPreviousStep={() => setActiveStepPosition((position) => (position ?? requestedPosition) - 1)}
+              hasNextStep={visiblePosition !== null && visiblePosition < steps.length - 1}
+              onNextStep={() => setActiveStepPosition((position) => (position ?? requestedPosition) + 1)}
+              stumbleCount={matchingBounty?.stumble_count ?? 0}
+              approvedNote={approvedNote}
+              localSessionPreviewNote={localSessionPreviewNote}
+              onOpenVerifyModal={setVerifyCheckId}
+            /> : <button type="button" onClick={() => setActiveStepPosition(0)} className="min-h-11 w-full rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Play worked example</button>}
+          </> : <p className="text-body-sm text-ink-muted">No worked example is available for this week.</p>}
+        </section>
       )}
 
       {isFocusMode && (
@@ -321,16 +354,16 @@ export function CourseWorkspacePage() {
         </button>
       )}
 
-      {isFocusMode && planner}
-
-      {expandedWorkspace && !panicMode && workspaceTab === "blueprint" && courseWeeks.length > 0 && (
+      {expandedWorkspace && !panicMode && (workspaceTab === "blueprint" || showFullFocusWorkspace) && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
           <h2 className="text-headline-md font-bold text-ink-primary">
             Syllabus Blueprint
           </h2>
           <p className="text-body-sm text-ink-secondary">{weeklyHours.toFixed(1)} hours per week · {depthTier === "light" ? "Heavily Abbreviated" : depthTier === "steady" ? "Mildly Abbreviated" : "Full"} depth</p>
           <div className="divide-y divide-divider border-y border-divider">
-            {[...courseWeeks].sort((a, b) => (b.weight_pct ?? 0) - (a.weight_pct ?? 0)).map((w) => {
+            {[...courseWeeks].sort((a, b) => depthTier === "crunch"
+              ? a.week_number - b.week_number
+              : (b.weight_pct ?? 0) - (a.weight_pct ?? 0)).map((w) => {
               const isSelected = w.week_number === activeWeek?.week_number;
               return (
                 <button
@@ -338,9 +371,7 @@ export function CourseWorkspacePage() {
                   type="button"
                   onClick={() => {
                     setSelectedWeekNumber(w.week_number);
-                    if (user?.id && course?.id) {
-                      markWeekStepViewed(user.id, course.id, w.week_number);
-                    }
+                    setActiveStepPosition(null);
                   }}
                   className={`flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-row-hover ${
                     isSelected
@@ -371,12 +402,17 @@ export function CourseWorkspacePage() {
               {depthTier === "steady" && <MathText text={activeWeek.mild_summary_md} className="mt-2 text-body-sm text-ink-secondary" />}
               {principles.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Key principles</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{principles.map((principle) => <li key={principle}><MathText text={principle} /></li>)}</ul></div>}
               {traps.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Lecturer traps</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{traps.map((trap) => <li key={trap.trap}><strong>{trap.trap}:</strong> <MathText text={trap.detail} /></li>)}</ul></div>}
+              {activeExample && <div className="mt-4 border-t border-divider pt-3">
+                <p className="text-label-sm font-semibold text-ink-primary">Worked example · {activeExample.title}</p>
+                <MathText text={activeExample.problem} className="mt-1 text-body-sm text-ink-secondary" />
+                <button type="button" onClick={() => { setWorkspaceTab("guided"); setActiveStepPosition(0); }} className="mt-2 min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Work through the steps</button>
+              </div>}
             </div>
           )}
         </section>
       )}
 
-      {expandedWorkspace && !panicMode && workspaceTab === "intelligence" && course && <CourseIntelligence key={course.id} courseId={course.id} onRated={(updated) => {
+      {expandedWorkspace && !panicMode && (workspaceTab === "intelligence" || showFullFocusWorkspace) && course && <CourseIntelligence key={course.id} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
         setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
       }} />}
 
@@ -393,7 +429,7 @@ export function CourseWorkspacePage() {
         <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="peer-section-heading">
           <h2 id="peer-section-heading" className="text-headline-md font-bold text-ink-primary">Peer Insights</h2>
           <p className="text-body-sm text-ink-secondary">Compare topic difficulty and graded practice outcomes with your cohort.</p>
-          <CourseIntelligence key={`${course.id}-peer`} courseId={course.id} onRated={(updated) => {
+          <CourseIntelligence key={`${course.id}-peer`} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
             setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
           }} />
         </section>

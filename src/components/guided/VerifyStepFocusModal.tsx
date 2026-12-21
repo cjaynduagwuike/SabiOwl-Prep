@@ -6,6 +6,7 @@ import {
   rpcStartVerifyStep,
   rpcSubmitVerifyStep,
 } from "../../lib/rpc";
+import { supabase } from "../../lib/supabase";
 
 interface VerifyStepFocusModalProps {
   checkId: string;
@@ -38,6 +39,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{
     is_correct: boolean;
+    is_guessing: boolean;
     rationale_md: string;
   } | null>(null);
 
@@ -49,9 +51,16 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
       setSelectedOption(null);
       setIsGuessing(false);
       rpcStartVerifyStep(checkId, retryNew)
-        .then((res) => {
+        .then(async (res) => {
           setAttemptId(res.attempt_id);
           setQuestion(res.question);
+          const { data: saved } = await supabase.from("attempt_questions")
+            .select("selected_key, is_guessing")
+            .eq("attempt_id", res.attempt_id)
+            .eq("question_id", res.question.id)
+            .maybeSingle();
+          if (saved?.selected_key) setSelectedOption(saved.selected_key);
+          if (saved) setIsGuessing(saved.is_guessing);
         })
         .catch((err: unknown) => {
           const message = err instanceof Error ? err.message : "";
@@ -61,7 +70,8 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
               : "";
           if (
             code === "no_fresh_question_available" ||
-            message.includes("no_fresh_question_available")
+            message.includes("no_fresh_question_available") ||
+            message.includes("no_verify_questions_available")
           ) {
             setError(
               "No fresh question available for this step yet — revisit the worked step above.",
@@ -77,8 +87,24 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    loadVerificationQuestion(false);
-  }, [isOpen, loadVerificationQuestion]);
+    let cancelled = false;
+    async function resumeOrStart() {
+      const { data: check } = await supabase.from("chalk_checks")
+        .select("verify_attempt_id").eq("id", checkId).maybeSingle();
+      let retryNew = false;
+      if (check?.verify_attempt_id) {
+        const { data: previous } = await supabase.from("attempts")
+          .select("status, deadline_at").eq("id", check.verify_attempt_id).maybeSingle();
+        retryNew = Boolean(previous && (
+          previous.status !== "in_progress" ||
+          new Date(previous.deadline_at).getTime() <= Date.now()
+        ));
+      }
+      if (!cancelled) loadVerificationQuestion(retryNew);
+    }
+    void resumeOrStart();
+    return () => { cancelled = true; };
+  }, [checkId, isOpen, loadVerificationQuestion]);
 
   if (!isOpen) return null;
 
@@ -138,6 +164,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                 </Link>
               </div>
             )}
+            <button type="button" onClick={onClose} className="min-h-11 text-xs font-semibold text-brand-navy underline">Revisit the worked step</button>
           </div>
         ) : question ? (
           <div className="space-y-4">
@@ -216,6 +243,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                 <div className="mt-1 break-words leading-relaxed">
                   <MathText text={result.rationale_md} />
                 </div>
+                {result.is_correct && result.is_guessing && <p>Correct, but marked Guessing. Review this topic again in CBT practice.</p>}
                 {result.is_correct ? (
                   <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                     {courseCode && (
@@ -239,11 +267,12 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="pt-2">
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    <button type="button" onClick={onClose} className="min-h-11 text-xs font-semibold text-brand-navy underline">Revisit the step</button>
                     <button
                       type="button"
                       onClick={() => loadVerificationQuestion(true)}
-                      className="bg-[#1E3A8A] text-white px-3 py-1.5 rounded-[4px] font-semibold hover:bg-[#172554]"
+                      className="min-h-11 bg-[#1E3A8A] text-white px-3 py-1.5 rounded-[4px] font-semibold hover:bg-[#172554]"
                     >
                       Try another fresh question
                     </button>
