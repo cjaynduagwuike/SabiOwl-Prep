@@ -63,6 +63,9 @@ export function CourseWorkspacePage() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [panicMode, setPanicMode] = useState(false);
   const [todayMs] = useState(() => Date.now());
+  const [workspaceTab, setWorkspaceTab] = useState<"blueprint" | "intelligence" | "guided" | "peer">(
+    params.get("panel") === "intelligence" ? "intelligence" : "blueprint",
+  );
 
   useEffect(() => {
     setSelectedWeekNumber(weekParam > 0 ? weekParam : 6);
@@ -264,9 +267,9 @@ export function CourseWorkspacePage() {
         </p>
       )}
 
-      {!isFocusMode && planner}
+      {expandedWorkspace && !panicMode && workspaceTab === "blueprint" && planner}
 
-      {course && activeWeek && targetStep && (
+      {expandedWorkspace && !panicMode && workspaceTab === "guided" && course && activeWeek && targetStep && (
         <GuidedLearningStepFlow
           courseCode={course.code}
           courseId={course.id}
@@ -295,14 +298,29 @@ export function CourseWorkspacePage() {
 
       {isFocusMode && planner}
 
-      {expandedWorkspace && !panicMode && courseWeeks.length > 0 && (
+      {expandedWorkspace && !panicMode && (
+        <nav aria-label="Course workspace sections" className="grid grid-cols-2 gap-2 border-b border-divider pb-3 sm:grid-cols-4">
+          {([
+            ["blueprint", "Blueprint", "menu_book"],
+            ["intelligence", "Intelligence", "insights"],
+            ["guided", "Guided Learning", "school"],
+            ["peer", "Peer Insights", "groups"],
+          ] as const).map(([id, label, icon]) => (
+            <button key={id} type="button" aria-current={workspaceTab === id ? "page" : undefined} onClick={() => setWorkspaceTab(id)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded px-2 text-label-sm font-semibold ${workspaceTab === id ? "bg-row-hover text-brand-navy" : "text-ink-secondary hover:bg-row-hover"}`}>
+              <MaterialIcon name={icon} className="text-[17px]" />{label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {expandedWorkspace && !panicMode && workspaceTab === "blueprint" && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
           <h2 className="text-headline-md font-bold text-ink-primary">
             Syllabus Blueprint
           </h2>
           <p className="text-body-sm text-ink-secondary">{weeklyHours.toFixed(1)} hours per week · {depthTier === "light" ? "Heavily Abbreviated" : depthTier === "steady" ? "Mildly Abbreviated" : "Full"} depth</p>
           <div className="divide-y divide-divider border-y border-divider">
-            {courseWeeks.map((w) => {
+            {[...courseWeeks].sort((a, b) => (b.weight_pct ?? 0) - (a.weight_pct ?? 0)).map((w) => {
               const isSelected = w.week_number === activeWeek?.week_number;
               return (
                 <button
@@ -325,7 +343,7 @@ export function CourseWorkspacePage() {
                       Week {w.week_number}: {w.title}
                     </p>
                     <p className="text-label-sm text-ink-muted">
-                      Weight: {(w.weight_pct ?? 0).toFixed(2)}%
+                      Exam weight: {(w.weight_pct ?? 0).toFixed(2)}% · {Math.max(10, Math.round((w.weight_pct ?? 0) * 2))} min estimate
                     </p>
                   </div>
                   <MaterialIcon
@@ -348,9 +366,28 @@ export function CourseWorkspacePage() {
         </section>
       )}
 
-      {expandedWorkspace && !panicMode && course && <CourseIntelligence key={course.id} courseId={course.id} onRated={(updated) => {
+      {expandedWorkspace && !panicMode && workspaceTab === "intelligence" && course && <CourseIntelligence key={course.id} courseId={course.id} onRated={(updated) => {
         setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
       }} />}
+
+      {expandedWorkspace && !panicMode && workspaceTab === "guided" && course && (
+        <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="guided-section-heading">
+          <h2 id="guided-section-heading" className="text-headline-md font-bold text-ink-primary">Guided Learning</h2>
+          <p className="text-body-sm text-ink-secondary">Work through the current topic one verified step at a time.</p>
+          {courseWeeks.length > 0 && <button type="button" onClick={() => setWorkspaceTab("blueprint")} className="min-h-10 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Choose a topic from the Blueprint</button>}
+          {courseWeeks.length === 0 && <p className="text-body-sm text-ink-muted">Guided lessons are not available for this course yet.</p>}
+        </section>
+      )}
+
+      {expandedWorkspace && !panicMode && workspaceTab === "peer" && course && (
+        <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="peer-section-heading">
+          <h2 id="peer-section-heading" className="text-headline-md font-bold text-ink-primary">Peer Insights</h2>
+          <p className="text-body-sm text-ink-secondary">Compare topic difficulty and graded practice outcomes with your cohort.</p>
+          <CourseIntelligence key={`${course.id}-peer`} courseId={course.id} onRated={(updated) => {
+            setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
+          }} />
+        </section>
+      )}
 
       <div className="flex flex-wrap gap-3 pt-2">
         <Link

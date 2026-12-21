@@ -29,9 +29,11 @@ export function LandingPage() {
     <div className="min-h-screen bg-canvas text-ink-primary">
       <header className="sticky top-0 z-30 h-header-h border-b border-divider bg-paper">
         <div className="mx-auto flex h-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
-          <Link to="/" className="flex min-w-0 items-center gap-2" aria-label="SabiOwl Prep home">
-            <img src="/sabiowl-mark.svg" alt="" className="h-11 w-11 shrink-0 object-contain" />
-            <span className="whitespace-nowrap text-title-md font-extrabold text-brand-navy">SabiOwl <span className="text-brand-teal">Prep</span></span>
+          <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2" aria-label="SabiOwl Prep home">
+            <span className="block shrink-0 overflow-hidden" style={{ width: 44, height: 44 }}>
+              <img src="/sabiowl-mark.svg" alt="" className="block object-contain" style={{ width: 44, height: 44, maxWidth: 44, maxHeight: 44 }} />
+            </span>
+            <span className="whitespace-nowrap text-[13px] font-extrabold text-brand-navy sm:text-title-md">SabiOwl <span className="text-brand-teal">Prep</span></span>
           </Link>
           <nav aria-label="Account" className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <Link to="/login" className="inline-flex min-h-10 items-center rounded px-2.5 text-label-lg font-semibold text-brand-navy hover:bg-row-hover sm:px-4">Login</Link>

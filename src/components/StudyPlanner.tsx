@@ -40,6 +40,9 @@ export function StudyPlanner({ topics, hasExamWeights, hours, onHoursChange, onS
 
       {!panicOpen ? (
         <div className="space-y-3">
+          <div className="flex flex-wrap gap-2" aria-label="Weekly study hour presets">
+            {[2, 5, 8, 12].map((preset) => <button key={preset} type="button" aria-pressed={hours === preset} onClick={() => onHoursChange(preset)} className={`min-h-9 rounded border px-3 text-label-sm font-semibold ${hours === preset ? "border-brand-navy bg-row-hover text-brand-navy" : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"}`}>{preset} hrs</button>)}
+          </div>
           <label htmlFor="weekly-hours" className="flex justify-between gap-3 text-body-sm font-semibold text-ink-primary">
             <span>Weekly hours for this course</span><span className="tabular-nums">{hours.toFixed(1)} hrs</span>
           </label>
