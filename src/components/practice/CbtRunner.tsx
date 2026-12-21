@@ -55,6 +55,7 @@ export function CbtRunner({
     null,
   );
   const [confirmIncompleteSubmit, setConfirmIncompleteSubmit] = useState(false);
+  const [focusView, setFocusView] = useState(false);
 
   const isTimedMode = mode === "free_sample" || mode === "full_mock";
 
@@ -237,6 +238,9 @@ export function CbtRunner({
         </div>
 
         <div className="flex items-center gap-3">
+          <button type="button" aria-pressed={focusView} onClick={() => setFocusView((current) => !current)} className="rounded border border-divider px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
+            {focusView ? "Show navigator" : "Focus view"}
+          </button>
           {isTimedMode ? (
             <div
               className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 font-mono text-mono-code tabular-nums ${
@@ -436,7 +440,7 @@ export function CbtRunner({
       </div>
 
       {/* Clickable Numbered Jump Grid */}
-      <section className="rounded-[6px] border border-divider bg-paper p-3.5">
+      {!focusView && <section className="rounded-[6px] border border-divider bg-paper p-3.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
             Question Navigator
@@ -489,7 +493,7 @@ export function CbtRunner({
             );
           })}
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

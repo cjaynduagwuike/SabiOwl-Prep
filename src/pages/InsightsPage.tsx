@@ -295,7 +295,6 @@ export function InsightsPage() {
 
       {courseSnapshot && (
         <>
-          <CourseIntelligence key={courseSnapshot.courseId} courseId={courseSnapshot.courseId} />
           {/* Summary Strip */}
           <section className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-[6px] border border-divider border-l-[3px] border-l-brand-teal bg-paper p-4">
@@ -337,12 +336,18 @@ export function InsightsPage() {
             </div>
           </section>
 
+          <section className="rounded-[6px] border border-divider bg-paper p-4" aria-labelledby="diagnostic-summary-heading">
+            <h2 id="diagnostic-summary-heading" className="text-headline-md font-bold text-ink-primary">Diagnostic summary</h2>
+            <p className="mt-2 text-body-sm text-ink-secondary">{courseSnapshot.recentAttempts.length} recent practice {courseSnapshot.recentAttempts.length === 1 ? "attempt" : "attempts"} · {totalMissed} missed items to revisit · {courseSnapshot.latestFullMockPct === null ? "No full mock score yet" : `Latest full mock ${courseSnapshot.latestFullMockPct}%`}</p>
+          </section>
+          <CourseIntelligence key={courseSnapshot.courseId} courseId={courseSnapshot.courseId} />
+
           {/* Topic Mastery & Weak-Spot Breakdown */}
           <section className="space-y-3">
             <h2 className="text-headline-md font-bold text-ink-primary">
               Topic Mastery & Weak-Spot Breakdown
             </h2>
-            <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper">
+            <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper md:hidden">
               {courseSnapshot.topics.map((topic) => {
                 return (
                   <div
@@ -387,6 +392,12 @@ export function InsightsPage() {
                   </div>
                 );
               })}
+            </div>
+            <div className="hidden overflow-x-auto rounded-[6px] border border-divider bg-paper md:block">
+              <table className="w-full text-left text-body-sm">
+                <thead className="border-b border-divider bg-canvas text-ink-secondary"><tr><th scope="col" className="px-4 py-3">Topic</th><th scope="col" className="px-4 py-3">Exam weight</th><th scope="col" className="px-4 py-3">Mastery</th><th scope="col" className="px-4 py-3">Missed</th><th scope="col" className="px-4 py-3">Next step</th></tr></thead>
+                <tbody className="divide-y divide-divider">{courseSnapshot.topics.map((topic) => <tr key={topic.weekNumber}><th scope="row" className="px-4 py-3 font-semibold text-ink-primary">Week {topic.weekNumber}: {topic.title}</th><td className="px-4 py-3">{topic.weightPct.toFixed(1)}%</td><td className="px-4 py-3">{topic.masteryPct}%</td><td className="px-4 py-3">{topic.missedCount}</td><td className="px-4 py-3"><Link to={`/course/${encodedCode}/blueprint?week=${topic.weekNumber}&step=1&focus=step`} className="font-semibold text-brand-navy underline">Guided Learning</Link></td></tr>)}</tbody>
+              </table>
             </div>
           </section>
 

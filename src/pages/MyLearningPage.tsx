@@ -1,11 +1,13 @@
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
+import type { AttemptMode } from "../types/database";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+type HistoryItem = { id: string; course_id: string; mode: AttemptMode; score: number | null; total: number | null; submitted_at: string | null };
 
 export function MyLearningPage() {
   const { user, isAnonymous, profile, refreshProfile } = useAuth();
@@ -20,6 +22,64 @@ export function MyLearningPage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarMessage, setAvatarMessage] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [budgetHours, setBudgetHours] = useState<number | null>(null);
+  const [allocations, setAllocations] = useState<Record<string, number>>({});
+  const [savingBudget, setSavingBudget] = useState(false);
+  const [budgetMessage, setBudgetMessage] = useState<string | null>(null);
+  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const budget = budgetHours ?? profile?.weekly_budget_hours ?? 6;
+  const allocated = selectedCourses.reduce((sum, course) => sum + (allocations[course.id] ?? 0), 0);
+  const remaining = Math.round((budget - allocated) * 10) / 10;
+
+  useEffect(() => {
+    if (!user?.id || selectedCourses.length === 0) return;
+    const saved = localStorage.getItem(`sabiowl:course-hours:${user.id}`);
+    let values: Record<string, number> = {};
+    try { values = saved ? JSON.parse(saved) as Record<string, number> : {}; } catch { values = {}; }
+    const fallback = Math.floor(((profile?.weekly_budget_hours ?? 6) / selectedCourses.length) * 2) / 2;
+    setAllocations(Object.fromEntries(selectedCourses.map((course) => {
+      const stored = values[course.id];
+      return [course.id, typeof stored === "number" && Number.isFinite(stored) ? stored : fallback] as const;
+    })));
+  }, [user?.id, selectedCourses, profile?.weekly_budget_hours]);
+
+  useEffect(() => {
+    if (!user?.id || selectedCourses.length === 0) return;
+    let cancelled = false;
+    void supabase.from("attempts").select("id, course_id, mode, score, total, submitted_at")
+      .eq("user_id", user.id).in("course_id", selectedCourses.map((course) => course.id))
+      .in("status", ["submitted", "expired"]).neq("mode", "verify_step")
+      .order("submitted_at", { ascending: false }).limit(8)
+      .then(({ data, error: loadError }) => {
+        if (cancelled) return;
+        if (loadError) setHistoryError(loadError.message);
+        else { setHistory((data ?? []) as HistoryItem[]); setHistoryError(null); }
+      });
+    return () => { cancelled = true; };
+  }, [user?.id, selectedCourses]);
+
+  function changeAllocation(courseId: string, value: number) {
+    const others = selectedCourses.reduce((sum, course) => sum + (course.id === courseId ? 0 : allocations[course.id] ?? 0), 0);
+    const next = Math.max(0, Math.min(value, Math.floor((budget - others) * 2) / 2));
+    const updated = { ...allocations, [courseId]: next };
+    setAllocations(updated);
+    if (user?.id) localStorage.setItem(`sabiowl:course-hours:${user.id}`, JSON.stringify(updated));
+  }
+
+  async function saveBudget() {
+    if (!user?.id || isAnonymous) return;
+    setSavingBudget(true); setBudgetError(null); setBudgetMessage(null);
+    try {
+      const { error: saveError } = await supabase.from("profiles").update({ weekly_budget_hours: budget }).eq("id", user.id);
+      if (saveError) throw saveError;
+      await refreshProfile(user.id);
+      setBudgetMessage("Weekly study budget saved.");
+    } catch (cause) {
+      setBudgetError(cause instanceof Error ? cause.message : "Could not save your budget.");
+    } finally { setSavingBudget(false); }
+  }
 
   const avatarUrl =
     profile?.avatar_url ||
@@ -201,6 +261,36 @@ export function MyLearningPage() {
         )}
       </section>
 
+      <section className="rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="study-plan-heading">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Weekly study plan</h2><p className="mt-1 text-body-sm text-ink-secondary">Set your total study time and allocate it across your selected courses.</p></div>
+          <span className="rounded bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">{allocated.toFixed(1)} / {budget.toFixed(1)} hrs allocated</span>
+        </div>
+        <label htmlFor="global-weekly-budget" className="mt-4 flex justify-between gap-3 text-label-sm font-semibold text-ink-primary"><span>Global weekly budget</span><span>{budget.toFixed(1)} hours</span></label>
+        <input id="global-weekly-budget" type="range" min="1" max="40" step="0.5" value={budget} onChange={(event) => setBudgetHours(Number(event.target.value))} className="mt-2 w-full accent-brand-teal" />
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-body-sm"><span className={remaining < 0 ? "text-alert-crimson" : "text-ink-secondary"}>{remaining < 0 ? `${Math.abs(remaining).toFixed(1)} hours over budget` : `${remaining.toFixed(1)} hours unallocated`}</span>{!isAnonymous && <button type="button" disabled={savingBudget || budget === profile?.weekly_budget_hours} onClick={() => void saveBudget()} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy disabled:opacity-50">{savingBudget ? "Saving…" : "Save budget"}</button>}</div>
+        {isAnonymous && <p className="mt-2 text-body-sm text-ink-muted">Sign in to save the global budget to your profile. Course allocations stay in this browser.</p>}
+        {budgetMessage && <p role="status" className="mt-2 text-body-sm text-badge-ink">{budgetMessage}</p>}
+        {budgetError && <p role="alert" className="mt-2 text-body-sm text-alert-crimson">{budgetError}</p>}
+        <div className="mt-5 space-y-4 border-t border-divider pt-4">
+          <h3 className="text-title-md font-bold text-ink-primary">Course hour allocation</h3>
+          {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id}><label htmlFor={`hours-${course.id}`} className="flex justify-between gap-2 text-body-sm font-semibold"><span>{course.code} · {course.title}</span><span>{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><input id={`hours-${course.id}`} type="range" min="0" max={budget} step="0.5" value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(event) => changeAllocation(course.id, Number(event.target.value))} className="mt-2 w-full accent-brand-teal" /></div>)}
+          <p className="text-body-sm text-ink-muted">Course allocations are saved in this browser.</p>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
+        <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent practice history</h2>
+        <p className="mt-1 text-body-sm text-ink-secondary">Return to a completed attempt to review your answers and next steps.</p>
+        {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
+        {history.length === 0 && !historyError ? <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p> : <div className="mt-3 divide-y divide-divider">{history.map((item) => {
+          const course = selectedCourses.find((entry) => entry.id === item.course_id);
+          if (!course) return null;
+          const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Review available";
+          return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span><strong className="text-ink-primary">{course.code} · {item.mode.replaceAll("_", " ")}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><MaterialIcon name="arrow_forward" className="text-[17px] text-brand-navy" /></Link>;
+        })}</div>}
+      </section>
+
       <section aria-labelledby="active-course-heading">
         <h2
           id="active-course-heading"
@@ -292,15 +382,6 @@ export function MyLearningPage() {
         </Link>
       </section>
 
-      <section>
-        <h2 className="text-headline-md font-bold text-ink-primary">
-          Ready for Step 3
-        </h2>
-        <p className="mt-2 text-body-sm text-ink-secondary">
-          Course-hour allocation, mastery tracking, and historical learning
-          activity are not implemented in Step 2.
-        </p>
-      </section>
 
       {error && (
         <div

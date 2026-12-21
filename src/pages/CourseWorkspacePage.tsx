@@ -25,6 +25,15 @@ function parseWorkedExamples(json: unknown): WorkedExample[] {
   return json as WorkedExample[];
 }
 
+function readCourseHours(userId: string | undefined, courseId: string | undefined): number | null {
+  if (!userId || !courseId) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(`sabiowl:course-hours:${userId}`) ?? "{}");
+    const hours = saved[courseId];
+    return typeof hours === "number" && Number.isFinite(hours) && hours >= 0.5 ? hours : null;
+  } catch { return null; }
+}
+
 export function CourseWorkspacePage() {
   const { code = "MTH 101" } = useParams();
   const { search } = useLocation();
@@ -40,7 +49,6 @@ export function CourseWorkspacePage() {
     (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
 
   const params = new URLSearchParams(search);
-  const showInsights = params.get("panel") === "intelligence";
   const weekParam = Number(params.get("week") ?? "0");
   const stepParam = params.has("step") ? Number(params.get("step")) : null;
   const isFocusMode = params.get("focus") === "step";
@@ -130,7 +138,7 @@ export function CourseWorkspacePage() {
     loadedCourseData?.courseId === course?.id ? loadedCourseData : null;
   const courseWeeks = courseData?.weeks ?? [];
   const intel = courseData?.intel ?? null;
-  const weeklyHours = localHours ?? Math.min(12, Math.max(0.5, profile?.weekly_budget_hours ?? 2));
+  const weeklyHours = localHours ?? Math.min(12, Math.max(0.5, readCourseHours(user?.id, course?.id) ?? profile?.weekly_budget_hours ?? 2));
   const depthTier = getDepthTierForHours(weeklyHours);
   const examDays = course?.exam_date
     ? Math.max(1, Math.ceil((new Date(course.exam_date).getTime() - todayMs) / 86_400_000))
@@ -236,11 +244,8 @@ export function CourseWorkspacePage() {
     <div className="space-y-5">
       <header className="border-b border-divider pb-4">
         <p className="mb-1.5 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-          <MaterialIcon
-            name={showInsights ? "insights" : "menu_book"}
-            className="text-[17px]"
-          />
-          {showInsights ? "Course Intelligence" : "Guided Learning"}
+          <MaterialIcon name={workspaceTab === "intelligence" ? "insights" : workspaceTab === "peer" ? "groups" : workspaceTab === "guided" ? "school" : "menu_book"} className="text-[17px]" />
+          {workspaceTab === "intelligence" ? "Course Intelligence" : workspaceTab === "peer" ? "Peer Insights" : workspaceTab === "guided" ? "Guided Learning" : "Course Blueprint"}
         </p>
         <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
           {course ? `${course.code} · ${course.title}` : normalizedCode}
@@ -251,6 +256,26 @@ export function CourseWorkspacePage() {
           </p>
         )}
       </header>
+
+      <nav aria-label="Course workspace sections" className="min-w-0 border-b border-divider pb-2">
+        <div role="tablist" aria-label="Course workspace sections" className="flex w-full min-w-0 gap-1 overflow-x-auto scroll-smooth whitespace-nowrap">
+          {([
+            ["blueprint", "Blueprint", "menu_book"],
+            ["intelligence", "Intelligence", "insights"],
+            ["guided", "Guided Learning", "school"],
+            ["peer", "Peer Insights", "groups"],
+          ] as const).map(([id, label, icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={workspaceTab === id} onClick={(event) => {
+              setWorkspaceTab(id);
+              setPanicMode(false);
+              setExpandedWorkspace(true);
+              event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+            }} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded px-3.5 py-2 text-label-sm font-semibold ${workspaceTab === id ? "bg-row-hover text-brand-navy" : "text-ink-secondary hover:bg-canvas hover:text-ink-primary"}`}>
+              <MaterialIcon name={icon} className="text-[17px]" />{label}
+            </button>
+          ))}
+        </div>
+      </nav>
 
       {loading && (
         <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
@@ -297,21 +322,6 @@ export function CourseWorkspacePage() {
       )}
 
       {isFocusMode && planner}
-
-      {expandedWorkspace && !panicMode && (
-        <nav aria-label="Course workspace sections" className="grid grid-cols-2 gap-2 border-b border-divider pb-3 sm:grid-cols-4">
-          {([
-            ["blueprint", "Blueprint", "menu_book"],
-            ["intelligence", "Intelligence", "insights"],
-            ["guided", "Guided Learning", "school"],
-            ["peer", "Peer Insights", "groups"],
-          ] as const).map(([id, label, icon]) => (
-            <button key={id} type="button" aria-current={workspaceTab === id ? "page" : undefined} onClick={() => setWorkspaceTab(id)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded px-2 text-label-sm font-semibold ${workspaceTab === id ? "bg-row-hover text-brand-navy" : "text-ink-secondary hover:bg-row-hover"}`}>
-              <MaterialIcon name={icon} className="text-[17px]" />{label}
-            </button>
-          ))}
-        </nav>
-      )}
 
       {expandedWorkspace && !panicMode && workspaceTab === "blueprint" && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
