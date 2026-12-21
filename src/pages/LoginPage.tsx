@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { supabase } from '../lib/supabase'
 import { MaterialIcon } from '../components/MaterialIcon'
@@ -129,11 +129,13 @@ export function LoginPage() {
   return (
     <main className="min-h-screen bg-canvas px-4 py-8">
       <div className="mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-[420px] flex-col justify-center">
+        <Link to="/" className="mb-4 inline-flex min-h-10 items-center gap-1 self-start text-label-sm font-semibold text-brand-navy hover:underline"><MaterialIcon name="arrow_back" className="text-[17px]" />Public home</Link>
         <div className="mb-6 text-center">
           <img
             src="/sabiowl-mark.svg"
             alt="SabiOwl owl mascot"
             className="mx-auto h-36 w-36 object-contain"
+            style={{ width: 144, height: 144, maxWidth: 144, maxHeight: 144 }}
           />
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
             <span className="text-brand-navy">SabiOwl</span>{" "}
@@ -146,8 +148,10 @@ export function LoginPage() {
           </p>
         </div>
 
-        <section className="space-y-4">
+        <section className="space-y-4 rounded-lg border border-divider bg-paper p-4 sm:p-6" aria-labelledby="auth-heading">
+          <div><h2 id="auth-heading" className="text-headline-md font-bold text-ink-primary">{mode === 'sign_up' ? 'Create your study account' : 'Welcome back'}</h2><p className="mt-1 text-body-sm text-ink-secondary">{mode === 'sign_up' ? 'Save your courses and build a study plan around your week.' : 'Continue to your courses, practice, and learning plan.'}</p></div>
           <button
+            id="demo"
             type="button"
             onClick={() => void handleDemo()}
             disabled={busy}

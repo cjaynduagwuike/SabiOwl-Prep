@@ -55,6 +55,7 @@ export function LandingPage() {
               <Link to="/login?mode=sign_up" className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">Get started <MaterialIcon name="arrow_forward" className="text-[17px]" /></Link>
               <Link to="/login" className="inline-flex min-h-11 items-center rounded border border-strong bg-paper px-4 py-2 text-label-lg font-semibold text-brand-navy hover:bg-row-hover">Sign in</Link>
             </div>
+            <p className="mt-3 text-body-sm text-ink-secondary">Want to explore first? <Link to="/login#demo" className="font-semibold text-brand-navy underline underline-offset-2">Try the demo</Link>.</p>
           </div>
           <div className="rounded-[6px] border border-divider bg-paper p-5 sm:p-7">
             <div className="flex items-center gap-4 border-b border-divider pb-5">
@@ -70,6 +71,9 @@ export function LandingPage() {
               <li className="flex gap-3 py-4"><span className="font-mono text-label-lg font-bold text-brand-teal">03</span><span className="text-body-md text-ink-secondary">Learn, practise, and track your readiness.</span></li>
             </ol>
           </div>
+        </section>
+        <section className="mt-10 rounded-lg border border-divider bg-paper p-5 sm:p-7" aria-labelledby="start-heading">
+          <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Start studying</p><h2 id="start-heading" className="mt-1 text-headline-md font-bold text-ink-primary">Build a plan for your actual week</h2><p className="mt-2 text-body-sm text-ink-secondary">Choose your courses, set your available hours, and follow the next recommended topic.</p></div><Link to="/login?mode=sign_up" className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">Create account <MaterialIcon name="arrow_forward" className="text-[17px]" /></Link></div>
         </section>
 
         <section className="mt-16 border-t border-divider pt-8" aria-labelledby="features-heading">
