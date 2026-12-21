@@ -55,6 +55,14 @@ export function CreatorPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<"queue" | "compose" | "published" | "review">("queue");
+  const [selectedBountyId, setSelectedBountyId] = useState<string | null>(null);
+  const visibleBounties = bounties.filter((bounty) =>
+    view === "published" ? bounty.moderation_status === "approved"
+      : view === "review" ? bounty.moderation_status === "pending" && bounty.status === "resolved"
+        : view === "compose" ? bounty.id === selectedBountyId
+          : bounty.status === "open",
+  );
 
   const mode = isAnonymous
     ? {
@@ -204,12 +212,22 @@ export function CreatorPage() {
             : "Creator Workspace"}
         </p>
         <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-          Stumble Bounty Queue
+          Creator Workspace
         </h1>
         <p className="mt-1.5 text-body-sm text-ink-secondary">
           {mode.description}
         </p>
       </header>
+
+      <nav aria-label="Creator workspace sections" className="flex gap-1 overflow-x-auto border-b border-divider">
+        {([[
+          "queue", "Bounty Queue"], ["compose", "Explanation Composer"], ["published", "Published Notes"], ["review", "Admin Review"],
+        ] as const).map(([id, label]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={(event) => { setView(id); if (id === "compose" && !selectedBountyId) setSelectedBountyId(bounties.find((bounty) => bounty.status === "open")?.id ?? null); event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }); }} className={`min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-label-sm font-semibold ${view === id ? "border-brand-navy text-brand-navy" : "border-transparent text-ink-secondary hover:text-ink-primary"}`}>{label}</button>)}
+      </nav>
+      <div>
+        <h2 className="text-headline-md font-bold text-ink-primary">{view === "queue" ? "Open stumble bounties" : view === "compose" ? "Aha! explanation composer" : view === "published" ? "Published notes" : "Admin review queue"}</h2>
+        <p className="mt-1 text-body-sm text-ink-secondary">{view === "queue" ? "Choose a step where students need a clearer explanation. The most pinned steps appear first." : view === "compose" ? "Explain the exact mental jump in plain language, preview it, then submit for review." : view === "published" ? "Approved explanations available on the corresponding guided steps." : "Pending explanations need an admin reviewer before students can see them."}</p>
+      </div>
 
       <section className="flex flex-wrap items-center justify-between gap-2 border-l-[3px] border-l-brand-navy bg-paper px-4 py-3">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-[12px] font-semibold leading-none text-badge-ink">
@@ -242,14 +260,13 @@ export function CreatorPage() {
         <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
           Loading stumble bounties…
         </div>
-      ) : bounties.length === 0 ? (
+      ) : visibleBounties.length === 0 ? (
         <section className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-secondary">
-          No stumble bounties logged for {activeCourse?.code ?? "this course"}{" "}
-          yet. Pin a step from Guided Learning to open one.
+          {view === "published" ? "No published notes for this course yet." : view === "review" ? "No notes are awaiting admin review." : view === "compose" ? "Choose an open bounty from the queue to write an explanation." : `No open stumble bounties for ${activeCourse?.code ?? "this course"} yet. Pin a step from Guided Learning to open one.`}
         </section>
       ) : (
         <div className="space-y-4">
-          {bounties.map((bounty) => {
+          {visibleBounties.map((bounty) => {
             const localPreview = demoPreviews[bounty.id];
             const draftValue = drafts[bounty.id] ?? "";
             const isBusy = busyId === bounty.id;
@@ -302,6 +319,8 @@ export function CreatorPage() {
                   </div>
                 </div>
 
+                {view === "queue" && <button type="button" onClick={() => { setSelectedBountyId(bounty.id); setView("compose"); }} className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy hover:bg-brand-navy-hover">Write an explanation</button>}
+
                 {bounty.aha_translation_md && (
                   <div className="min-w-0 overflow-x-auto break-words rounded-[4px] border border-[#0D9488]/30 bg-[#E6F4F1] p-2.5 text-[12px] text-[#0F766E]">
                     <div className="pb-1 font-bold">
@@ -328,7 +347,7 @@ export function CreatorPage() {
                   </div>
                 )}
 
-                <div className="space-y-2">
+                {view === "compose" && <div className="space-y-2">
                   <label
                     htmlFor={`bounty-draft-${bounty.id}`}
                     className="block text-[12px] font-semibold text-ink-primary"
@@ -361,19 +380,6 @@ export function CreatorPage() {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                    {isAdmin &&
-                      !isAnonymous &&
-                      bounty.status === "resolved" &&
-                      bounty.moderation_status === "pending" && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleApprove(bounty)}
-                          className="rounded-[6px] border border-[#0D9488] bg-[#E6F4F1] px-3 py-1.5 text-[12px] font-semibold leading-tight text-[#0F766E] transition-colors hover:bg-[#D1ECE6] disabled:opacity-50"
-                        >
-                          {isBusy ? "Approving…" : "Approve & Publish"}
-                        </button>
-                      )}
                     <button
                       type="button"
                       disabled={!draftValue.trim() || isBusy}
@@ -387,7 +393,8 @@ export function CreatorPage() {
                           : "Submit Translation"}
                     </button>
                   </div>
-                </div>
+                </div>}
+                {view === "review" && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-body-sm text-ink-secondary">{isAdmin ? "Review this explanation before publishing it for students." : "This note is awaiting admin approval."}</p>{isAdmin && !isAnonymous && <button type="button" disabled={isBusy} onClick={() => void handleApprove(bounty)} className="min-h-10 rounded border border-brand-teal bg-badge-fill px-3 py-2 text-label-sm font-semibold text-badge-ink disabled:opacity-50">{isBusy ? "Approving…" : "Approve & Publish"}</button>}</div>}
               </article>
             );
           })}
