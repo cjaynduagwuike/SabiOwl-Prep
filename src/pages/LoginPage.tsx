@@ -131,7 +131,7 @@ export function LoginPage() {
           <img
             src="/sabiowl-mark.svg"
             alt="SabiOwl owl mascot"
-            className="mx-auto h-28 w-28 object-contain"
+            className="mx-auto h-36 w-36 object-contain"
           />
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
             <span className="text-brand-navy">SabiOwl</span>{" "}
