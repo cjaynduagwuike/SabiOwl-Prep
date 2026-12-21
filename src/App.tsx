@@ -5,6 +5,7 @@ import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
 import { CommandCentrePage } from './pages/CommandCentrePage'
 import { CreatorPage } from './pages/CreatorPage'
 import { CourseWorkspacePage } from './pages/CourseWorkspacePage'
+import { CoursesPage } from './pages/CoursesPage'
 import { InsightsPage } from './pages/InsightsPage'
 import { LoginPage } from './pages/LoginPage'
 import { LandingPage } from './pages/LandingPage'
@@ -82,6 +83,14 @@ export default function App() {
         element={
           <ProtectedView>
             <CreatorPage />
+          </ProtectedView>
+        }
+      />
+      <Route
+        path="/courses"
+        element={
+          <ProtectedView>
+            <CoursesPage />
           </ProtectedView>
         }
       />

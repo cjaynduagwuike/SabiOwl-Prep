@@ -21,7 +21,6 @@ interface ShellLink {
 
 function getShellLinks(courseCode: string): ShellLink[] {
   const encodedCode = encodeURIComponent(courseCode);
-  const blueprint = `/course/${encodedCode}/blueprint`;
   const insights = `/course/${encodedCode}/insights`;
   const cbt = `/course/${encodedCode}/cbt`;
 
@@ -37,9 +36,10 @@ function getShellLinks(courseCode: string): ShellLink[] {
       label: "Courses",
       shortLabel: "Courses",
       icon: "menu_book",
-      to: blueprint,
+      to: "/courses",
       isActive: (pathname) =>
-        pathname.startsWith("/course/") && pathname.endsWith("/blueprint"),
+        pathname === "/courses" ||
+        (pathname.startsWith("/course/") && pathname.endsWith("/blueprint")),
     },
     {
       label: "Practice",
