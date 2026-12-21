@@ -38,7 +38,7 @@ function getShellLinks(courseCode: string): ShellLink[] {
       to: "/courses",
       isActive: (pathname) =>
         pathname === "/courses" ||
-        (pathname.startsWith("/course/") && pathname.endsWith("/blueprint")),
+        (pathname.startsWith("/course/") && (pathname.endsWith("/blueprint") || pathname.endsWith("/guided") || pathname.includes("/week/"))),
     },
     {
       label: "Practice",
@@ -198,7 +198,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         (course) => course.id === courseId,
       );
       const courseRoute = location.pathname.match(
-        /^\/course\/[^/]+\/(blueprint|cbt|insights)$/,
+        /^\/course\/[^/]+\/(blueprint|guided|cbt|insights)$/,
       );
       if (selectedCourse && courseRoute) {
         navigate(

@@ -177,3 +177,34 @@ button.bg-brand-navy {
     letter-spacing: var(--tracking-display-lg-mobile);
   }
 }
+
+.study-slider {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 12px 0;
+  border-radius: 999px;
+  background: linear-gradient(to right, #0d9488 var(--slider-progress), #dbe5e9 var(--slider-progress));
+  cursor: pointer;
+}
+.study-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #0d9488;
+  box-shadow: 0 1px 7px #1e3a8a55;
+  transition: box-shadow 150ms ease, transform 150ms ease;
+}
+.study-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #0d9488;
+  box-shadow: 0 1px 7px #1e3a8a55;
+}
+.study-slider:hover::-webkit-slider-thumb { transform: scale(1.08); }
+.study-slider:focus-visible { outline: 3px solid #0d9488; outline-offset: 5px; }

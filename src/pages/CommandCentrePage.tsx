@@ -342,7 +342,7 @@ export function CommandCentrePage() {
               <MaterialIcon name="arrow_forward" className="text-[15px]" />
             </Link>
             <Link
-              to={`/course/${encodeURIComponent(activeCourse.code)}/blueprint?panel=guided`}
+              to={`/course/${encodeURIComponent(activeCourse.code)}/guided`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy"
             >
               Explore Guided Learning
@@ -378,7 +378,7 @@ export function CommandCentrePage() {
               {upNext.map((topic, index) => (
                 <li key={`${topic.courseCode}:${topic.weekNumber}`}>
                   <Link
-                    to={`/course/${encodeURIComponent(topic.courseCode)}/blueprint?week=${topic.weekNumber}&step=${topic.stepNumber}&focus=step`}
+                    to={`/course/${encodeURIComponent(topic.courseCode)}/week/${topic.weekNumber}?step=${topic.stepNumber}`}
                     className="flex min-h-16 items-center justify-between gap-3 rounded border border-divider bg-canvas p-3 transition-colors duration-state-change hover:bg-row-hover"
                     aria-label={`Open ${topic.courseCode} week ${topic.weekNumber}: ${topic.topicName}`}
                   >

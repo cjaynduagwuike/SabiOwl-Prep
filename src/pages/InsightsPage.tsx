@@ -285,7 +285,7 @@ export function InsightsPage() {
               <MaterialIcon name="arrow_forward" className="text-[15px]" />
             </Link>
             <Link
-              to={`/course/${encodedCode}/blueprint?panel=guided`}
+              to={`/course/${encodedCode}/guided`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy"
             >
               Explore Guided Learning
@@ -374,7 +374,7 @@ export function InsightsPage() {
 
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        to={`/course/${encodedCode}/blueprint?week=${topic.weekNumber}&step=1&focus=step`}
+                        to={`/course/${encodedCode}/week/${topic.weekNumber}`}
                         className="inline-flex items-center gap-1 rounded-[4px] border border-brand-navy bg-paper px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"
                       >
                         <MaterialIcon name="menu_book" className="text-[14px]" />
@@ -397,7 +397,7 @@ export function InsightsPage() {
             <div className="hidden overflow-x-auto rounded-[6px] border border-divider bg-paper md:block">
               <table className="w-full text-left text-body-sm">
                 <thead className="border-b border-divider bg-canvas text-ink-secondary"><tr><th scope="col" className="px-4 py-3">Topic</th><th scope="col" className="px-4 py-3">Exam weight</th><th scope="col" className="px-4 py-3">Mastery</th><th scope="col" className="px-4 py-3">Missed</th><th scope="col" className="px-4 py-3">Next step</th></tr></thead>
-                <tbody className="divide-y divide-divider">{courseSnapshot.topics.map((topic) => <tr key={topic.weekNumber}><th scope="row" className="px-4 py-3 font-semibold text-ink-primary">Week {topic.weekNumber}: {topic.title}</th><td className="px-4 py-3">{topic.weightPct.toFixed(1)}%</td><td className="px-4 py-3">{topic.masteryPct}%</td><td className="px-4 py-3">{topic.missedCount}</td><td className="px-4 py-3"><Link to={`/course/${encodedCode}/blueprint?week=${topic.weekNumber}&step=1&focus=step`} className="font-semibold text-brand-navy underline">Guided Learning</Link></td></tr>)}</tbody>
+                <tbody className="divide-y divide-divider">{courseSnapshot.topics.map((topic) => <tr key={topic.weekNumber}><th scope="row" className="px-4 py-3 font-semibold text-ink-primary">Week {topic.weekNumber}: {topic.title}</th><td className="px-4 py-3">{topic.weightPct.toFixed(1)}%</td><td className="px-4 py-3">{topic.masteryPct}%</td><td className="px-4 py-3">{topic.missedCount}</td><td className="px-4 py-3"><Link to={`/course/${encodedCode}/week/${topic.weekNumber}`} className="font-semibold text-brand-navy underline">Guided Learning</Link></td></tr>)}</tbody>
               </table>
             </div>
           </section>

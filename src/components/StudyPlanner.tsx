@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { buildOvernightStudyPlan, buildWeeklyStudyPlan, type PlannedTopic } from "../lib/studyPlanner";
 import type { BlueprintWeekRow } from "../types/database";
 import { MathText } from "./MathText";
+import { StudySlider } from "./StudySlider";
 
 interface Props {
   topics: PlannedTopic[];
@@ -30,7 +31,7 @@ export function StudyPlanner({ topics, weeks = [], hasExamWeights, hours, onHour
   const sourceLabel = (source: PlannedTopic["source"]) => ({ personal: "Personal evidence", cohort: "Cohort evidence", seeded: "Illustrative seeded difficulty", "exam weight": "Exam weight" })[source];
 
   return (
-    <section className="space-y-4 border-y border-divider py-4" aria-labelledby="planner-heading">
+    <section className="space-y-4 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="planner-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="planner-heading" className="text-headline-md font-bold text-ink-primary">Your study plan</h2>
@@ -42,15 +43,18 @@ export function StudyPlanner({ topics, weeks = [], hasExamWeights, hours, onHour
       </div>
 
       {!panicOpen ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2" aria-label="Weekly study hour presets">
-            {[2, 5, 8, 12].map((preset) => <button key={preset} type="button" aria-pressed={hours === preset} onClick={() => onHoursChange(preset)} className={`min-h-9 rounded border px-3 text-label-sm font-semibold ${hours === preset ? "border-brand-navy bg-row-hover text-brand-navy" : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"}`}>{preset} hrs</button>)}
-          </div>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <div className="min-w-0 rounded-lg border border-divider bg-canvas p-4">
           <label htmlFor="weekly-hours" className="flex justify-between gap-3 text-body-sm font-semibold text-ink-primary">
             <span>Weekly hours for this course</span><span className="tabular-nums">{hours.toFixed(1)} hrs</span>
           </label>
-          <input id="weekly-hours" type="range" min="0.5" max="12" step="0.5" value={hours} onChange={(event) => onHoursChange(Number(event.target.value))} className="w-full accent-brand-teal" />
+          <StudySlider id="weekly-hours" min={0.5} max={12} step={0.5} value={hours} onChange={onHoursChange} />
           <p className="text-body-sm text-ink-secondary">{tier} · {weeklyPlan.usedMinutes} minutes planned</p>
+          </div>
+          <div className="flex flex-wrap gap-2 lg:max-w-44" aria-label="Weekly study hour presets">
+            {[2, 5, 8, 12].map((preset) => <button key={preset} type="button" aria-pressed={hours === preset} onClick={() => onHoursChange(preset)} className={`min-h-9 rounded border px-3 text-label-sm font-semibold ${hours === preset ? "border-brand-navy bg-row-hover text-brand-navy" : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"}`}>{preset} hrs</button>)}
+          </div>
+          <div className="lg:col-span-2">
           {canSync && (
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-body-sm font-semibold text-brand-navy">Local plan differs from your weekly budget.</p>
@@ -58,6 +62,7 @@ export function StudyPlanner({ topics, weeks = [], hasExamWeights, hours, onHour
             </div>
           )}
           {syncError && <p role="alert" className="text-body-sm text-alert-crimson">{syncError}</p>}
+          </div>
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">

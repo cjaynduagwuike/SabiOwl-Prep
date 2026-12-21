@@ -22,7 +22,20 @@ const LATEX_DETECTION_RE =
 function normalizeLatex(latex: string): string {
   return latex
     .replace(/\\begin\{align\*?\}/g, "\\begin{aligned}")
-    .replace(/\\end\{align\*?\}/g, "\\end{aligned}");
+    .replace(/\\end\{align\*?\}/g, "\\end{aligned}")
+    .replace(/>=/g, "\\ge ")
+    .replace(/=>/g, "\\Rightarrow ")
+    .replace(/ for all real x/g, "\\text{ for all real }x");
+}
+
+const PROSE_MATH_RE = /(y = a\(x - h\)\^2 \+ k|y = \(x - 3\)\^2 \+ 1|x\^2 - a\^2 = 0|x\^2 - 9 = 0|\(x - r\)\^2 = 0|\(x - p\)\(x - q\) = 0|x = [a-z0-9±]+|y = [a-z0-9]+|a > 0)/g;
+
+function renderProseMath(text: string, keyPrefix: string) {
+  return text.split(PROSE_MATH_RE).map((part, index) => {
+    if (!part || !new RegExp(`^(?:${PROSE_MATH_RE.source})$`).test(part)) return <span key={`${keyPrefix}-${index}`}>{renderBoldText(part, `${keyPrefix}-${index}`)}</span>;
+    const html = renderKatexHtml(part.replaceAll("±", "\\pm "), false);
+    return html ? <span key={`${keyPrefix}-${index}`} dangerouslySetInnerHTML={{ __html: html }} /> : <span key={`${keyPrefix}-${index}`}>{part}</span>;
+  });
 }
 
 function renderKatexHtml(latex: string, displayMode: boolean): string | null {
@@ -121,7 +134,7 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
         }
         return (
           <span key={`txt-${idx}`}>
-            {renderBoldText(segment.value, `seg-${idx}`)}
+            {renderProseMath(segment.value, `seg-${idx}`)}
           </span>
         );
       })}

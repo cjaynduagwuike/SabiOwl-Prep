@@ -173,10 +173,10 @@ export function CalibrationSummaryPanel({
           {calibration.confidentMistakes > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Link
-                to={`/course/${encodeURIComponent(courseCode)}/blueprint${
+                to={`/course/${encodeURIComponent(courseCode)}${
                   firstConfidentMistakeWeek
-                    ? `?week=${firstConfidentMistakeWeek}&step=1&focus=step`
-                    : ""
+                    ? `/week/${firstConfidentMistakeWeek}`
+                    : "/guided"
                 }`}
                 className="inline-flex items-center gap-1 rounded-[4px] border border-alert-crimson-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-alert-crimson hover:bg-row-hover"
               >
@@ -254,8 +254,8 @@ export function CalibrationSummaryPanel({
           {calibration.knownGaps > 0 && (
             <div className="mt-2.5">
               <Link
-                to={`/course/${encodeURIComponent(courseCode)}/blueprint${
-                  firstKnownGapWeek ? `?week=${firstKnownGapWeek}` : ""
+                to={`/course/${encodeURIComponent(courseCode)}${
+                  firstKnownGapWeek ? `/week/${firstKnownGapWeek}` : "/blueprint"
                 }`}
                 className="inline-flex items-center gap-1 rounded-[4px] border border-brand-navy bg-paper px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"
               >

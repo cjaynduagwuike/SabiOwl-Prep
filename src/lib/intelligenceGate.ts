@@ -2,8 +2,8 @@ import type { CourseIntelligenceResponse } from "./rpc";
 
 type IntelWeek = CourseIntelligenceResponse["weeks"][number];
 
-export function hasSubmittedDifficultyRating(weeks: IntelWeek[]): boolean {
-  return weeks.some((week) => week.personal_rating !== null);
+export function isWeekIntelligenceUnlocked(week: IntelWeek): boolean {
+  return week.personal_rating !== null;
 }
 
 export function hasCohortMatrixPoint(week: IntelWeek): boolean {

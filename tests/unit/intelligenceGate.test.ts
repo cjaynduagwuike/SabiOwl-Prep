@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { difficultySourceLabel, effectiveFailureRatePct, failureSourceLabel, hasCohortMatrixPoint, hasPersonalMatrixPoint, hasSubmittedDifficultyRating } from "../../src/lib/intelligenceGate";
+import { difficultySourceLabel, effectiveFailureRatePct, failureSourceLabel, hasCohortMatrixPoint, hasPersonalMatrixPoint, isWeekIntelligenceUnlocked } from "../../src/lib/intelligenceGate";
 import { classifyIntelligenceQuadrant } from "../../src/lib/metrics";
 import type { CourseIntelligenceResponse } from "../../src/lib/rpc";
 
@@ -12,9 +12,12 @@ const base: CourseIntelligenceResponse["weeks"][number] = {
 };
 
 describe("blind difficulty gate", () => {
-  it("stays locked for a direct Insights visit until a personal rating exists", () => {
-    expect(hasSubmittedDifficultyRating([base])).toBe(false);
-    expect(hasSubmittedDifficultyRating([{ ...base, personal_rating: 2 }])).toBe(true);
+  it("unlocks only the week that received a personal rating", () => {
+    const weekOne = { ...base, week_number: 1, personal_rating: 2 };
+    const weekTwo = { ...base, week_number: 2 };
+    expect(isWeekIntelligenceUnlocked(weekOne)).toBe(true);
+    expect(isWeekIntelligenceUnlocked(weekTwo)).toBe(false);
+    expect([weekOne, weekTwo].filter(isWeekIntelligenceUnlocked).map((week) => week.week_number)).toEqual([1]);
   });
 
   it("plots cold-start estimates and labels both axes independently", () => {

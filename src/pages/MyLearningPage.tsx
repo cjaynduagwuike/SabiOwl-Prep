@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
+import { StudySlider } from "../components/StudySlider";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
@@ -10,7 +11,8 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 type HistoryItem = { id: string; course_id: string; mode: AttemptMode; score: number | null; total: number | null; submitted_at: string | null };
 
 export function MyLearningPage() {
-  const { user, isAnonymous, profile, refreshProfile } = useAuth();
+  const navigate = useNavigate();
+  const { user, isAnonymous, profile, refreshProfile, signOut } = useAuth();
   const {
     selectedCourses,
     activeCourse,
@@ -219,9 +221,7 @@ export function MyLearningPage() {
           </span>
 
           {isAnonymous ? (
-            <p className="text-body-sm text-ink-muted">
-              Sign in with Google or email to upload a custom profile photo.
-            </p>
+            <div className="space-y-2"><p className="text-body-sm text-ink-muted">Sign in with Google or email to upload a custom profile photo.</p><button type="button" onClick={() => void signOut().then(() => navigate("/login")).catch((cause: unknown) => setAvatarError(cause instanceof Error ? cause.message : "Could not open sign in."))} className="inline-flex min-h-10 items-center rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Sign in</button></div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover">
@@ -267,14 +267,14 @@ export function MyLearningPage() {
           <span className="rounded bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">{allocated.toFixed(1)} / {budget.toFixed(1)} hrs allocated</span>
         </div>
         <label htmlFor="global-weekly-budget" className="mt-4 flex justify-between gap-3 text-label-sm font-semibold text-ink-primary"><span>Global weekly budget</span><span>{budget.toFixed(1)} hours</span></label>
-        <input id="global-weekly-budget" type="range" min="1" max="40" step="0.5" value={budget} onChange={(event) => setBudgetHours(Number(event.target.value))} className="mt-2 w-full accent-brand-teal" />
+        <StudySlider id="global-weekly-budget" min={1} max={40} step={0.5} value={budget} onChange={setBudgetHours} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-body-sm"><span className={remaining < 0 ? "text-alert-crimson" : "text-ink-secondary"}>{remaining < 0 ? `${Math.abs(remaining).toFixed(1)} hours over budget` : `${remaining.toFixed(1)} hours unallocated`}</span>{!isAnonymous && <button type="button" disabled={savingBudget || budget === profile?.weekly_budget_hours} onClick={() => void saveBudget()} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy disabled:opacity-50">{savingBudget ? "Saving…" : "Save budget"}</button>}</div>
         {isAnonymous && <p className="mt-2 text-body-sm text-ink-muted">Sign in to save the global budget to your profile. Course allocations stay in this browser.</p>}
         {budgetMessage && <p role="status" className="mt-2 text-body-sm text-badge-ink">{budgetMessage}</p>}
         {budgetError && <p role="alert" className="mt-2 text-body-sm text-alert-crimson">{budgetError}</p>}
         <div className="mt-5 space-y-4 border-t border-divider pt-4">
           <h3 className="text-title-md font-bold text-ink-primary">Course hour allocation</h3>
-          {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id}><label htmlFor={`hours-${course.id}`} className="flex justify-between gap-2 text-body-sm font-semibold"><span>{course.code} · {course.title}</span><span>{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><input id={`hours-${course.id}`} type="range" min="0" max={budget} step="0.5" value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(event) => changeAllocation(course.id, Number(event.target.value))} className="mt-2 w-full accent-brand-teal" /></div>)}
+          {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id}><label htmlFor={`hours-${course.id}`} className="flex justify-between gap-2 text-body-sm font-semibold"><span>{course.code} · {course.title}</span><span>{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><StudySlider id={`hours-${course.id}`} min={0} max={budget} step={0.5} value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(value) => changeAllocation(course.id, value)} /></div>)}
           <p className="text-body-sm text-ink-muted">Course allocations are saved in this browser.</p>
         </div>
       </section>
@@ -335,24 +335,24 @@ export function MyLearningPage() {
         )}
       </section>
 
-      <section className="border-y border-divider py-4">
+      <section className="rounded-lg border border-divider bg-paper p-4 sm:p-5">
         <h2 className="text-headline-md font-bold text-ink-primary">
           Study preferences
         </h2>
-        <dl className="mt-2 divide-y divide-divider">
-          <div className="grid grid-cols-[minmax(120px,0.7fr)_1fr] gap-3 py-3 text-body-sm">
+        <dl className="mt-4 grid gap-3 sm:grid-cols-2 [&_dt]:text-label-sm [&_dt]:uppercase [&_dt]:tracking-wide [&_dd]:mt-2 [&_dd]:text-body-md [&_dd]:font-semibold">
+          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
             <dt className="font-semibold text-ink-muted">Institution</dt>
             <dd className="text-ink-primary">
               {profile?.institution?.name ?? "Not set"}
             </dd>
           </div>
-          <div className="grid grid-cols-[minmax(120px,0.7fr)_1fr] gap-3 py-3 text-body-sm">
+          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
             <dt className="font-semibold text-ink-muted">Department</dt>
             <dd className="text-ink-primary">
               {profile?.department?.name ?? "Not set"}
             </dd>
           </div>
-          <div className="grid grid-cols-[minmax(120px,0.7fr)_1fr] gap-3 py-3 text-body-sm">
+          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
             <dt className="font-semibold text-ink-muted">Level</dt>
             <dd className="text-ink-primary">
               {profile?.level === null || profile?.level === undefined
@@ -360,15 +360,15 @@ export function MyLearningPage() {
                 : `${profile.level}L`}
             </dd>
           </div>
-          <div className="grid grid-cols-[minmax(120px,0.7fr)_1fr] gap-3 py-3 text-body-sm">
+          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
             <dt className="font-semibold text-ink-muted">Study pace</dt>
             <dd className="capitalize text-ink-primary">
               {profile?.study_pace ?? "Not set"}
             </dd>
           </div>
-          <div className="grid grid-cols-[minmax(120px,0.7fr)_1fr] gap-3 py-3 text-body-sm">
+          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
             <dt className="font-semibold text-ink-muted">Weekly budget</dt>
-            <dd className="font-mono tabular-nums text-ink-primary">
+            <dd className="text-ink-primary">
               {profile?.weekly_budget_hours ?? "Not set"} hours
             </dd>
           </div>

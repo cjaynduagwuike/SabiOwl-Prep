@@ -225,7 +225,7 @@ begin
         "title": "Vertex Form Minimum Value",
         "problem": "Find the minimum value of y = (x - 3)^2 + 1.",
         "steps": [
-          {"step_index": 0, "expression_latex": "(x - 3)^2 >= 0 for all real x", "explanation_text": "A squared real term can never be negative.", "chalk_prompt": null, "trap_note": null},
+          {"step_index": 0, "expression_latex": "(x - 3)^2 \\ge 0\\text{ for all real }x", "explanation_text": "A squared real term can never be negative.", "chalk_prompt": null, "trap_note": null},
           {"step_index": 1, "expression_latex": "Set (x - 3) = 0 => x = 3", "explanation_text": "The minimum occurs where the squared term vanishes.", "chalk_prompt": "Is the question asking for x = 3 or the minimum value y?", "trap_note": null},
           {"step_index": 2, "expression_latex": "y_min = 0^2 + 1 = 1", "explanation_text": "Substitute x = 3 to obtain the minimum value y = 1.", "chalk_prompt": null, "trap_note": null}
         ]

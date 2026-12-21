@@ -34,8 +34,8 @@ function readCourseHours(userId: string | undefined, courseId: string | undefine
 }
 
 export function CourseWorkspacePage() {
-  const { code = "MTH 101" } = useParams();
-  const { search } = useLocation();
+  const { code = "MTH 101", week } = useParams();
+  const { search, pathname } = useLocation();
   const navigate = useNavigate();
   const { user, isAnonymous, profile, refreshProfile } = useAuth();
   const { availableCourses, activeCourse, selectedCourses } = useCourses();
@@ -48,10 +48,13 @@ export function CourseWorkspacePage() {
     (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
 
   const params = new URLSearchParams(search);
-  const weekParam = Number(params.get("week") ?? "0");
+  const weekParam = Number(week ?? params.get("week") ?? "0");
   const stepParam = params.has("step") ? Number(params.get("step")) : null;
   const exampleParam = params.has("example") ? Number(params.get("example")) : 0;
-  const isFocusMode = params.get("focus") === "step";
+  const panelParam = params.get("panel");
+  const isWeekView = pathname.includes("/week/");
+  const routeTab = pathname.endsWith("/guided") ? "guided" : "blueprint";
+  const courseRoot = `/course/${encodeURIComponent(course?.code ?? normalizedCode)}`;
 
   const [loadedCourseData, setLoadedCourseData] = useState<{
     courseId: string;
@@ -60,13 +63,12 @@ export function CourseWorkspacePage() {
     progress: Awaited<ReturnType<typeof rpcGetCourseProgress>>;
   } | null>(null);
   const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(
-    weekParam > 0 ? weekParam : params.get("panel") === "guided" ? 0 : 6,
+    weekParam > 0 ? weekParam : 0,
   );
   const [selectedExampleIndex, setSelectedExampleIndex] = useState(
     Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0,
   );
   const [activeStepPosition, setActiveStepPosition] = useState<number | null>(null);
-  const [expandedWorkspace, setExpandedWorkspace] = useState(!isFocusMode);
   const [verifyCheckId, setVerifyCheckId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,19 +78,15 @@ export function CourseWorkspacePage() {
   const [panicMode, setPanicMode] = useState(false);
   const [todayMs] = useState(() => Date.now());
   const [workspaceTab, setWorkspaceTab] = useState<"blueprint" | "intelligence" | "guided" | "peer">(
-    isFocusMode ? "guided" : params.get("panel") === "intelligence" ? "intelligence" : params.get("panel") === "guided" ? "guided" : "blueprint",
+    isWeekView ? "guided" : panelParam === "intelligence" ? "intelligence" : panelParam === "peer" ? "peer" : routeTab,
   );
 
   useEffect(() => {
-    setSelectedWeekNumber(weekParam > 0 ? weekParam : params.get("panel") === "guided" ? 0 : 6);
+    setSelectedWeekNumber(weekParam > 0 ? weekParam : 0);
     setSelectedExampleIndex(Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0);
     setActiveStepPosition(null);
-    if (isFocusMode || params.get("panel") === "guided") setWorkspaceTab("guided");
-  }, [course?.id, weekParam, exampleParam, stepParam, isFocusMode, search]);
-
-  useEffect(() => {
-    if (isFocusMode) setExpandedWorkspace(false);
-  }, [isFocusMode]);
+    setWorkspaceTab(isWeekView ? "guided" : panelParam === "intelligence" ? "intelligence" : panelParam === "peer" ? "peer" : routeTab);
+  }, [course?.id, weekParam, exampleParam, stepParam, isWeekView, panelParam, routeTab]);
 
   useEffect(() => {
     if (!course?.id) return;
@@ -174,7 +172,7 @@ export function CourseWorkspacePage() {
     }
   }
 
-  const planner = expandedWorkspace && courseWeeks.length > 0 ? (
+  const planner = courseWeeks.length > 0 ? (
     <StudyPlanner
       topics={studyTopics?.topics ?? []}
       weeks={courseWeeks}
@@ -185,16 +183,13 @@ export function CourseWorkspacePage() {
       syncing={syncing}
       syncError={syncError}
       canSync={selectedCourses.length <= 1 && weeklyHours !== profile?.weekly_budget_hours}
-      onSelectWeek={(weekNumber) => setSelectedWeekNumber(weekNumber)}
+      onSelectWeek={(weekNumber) => navigate(`${courseRoot}/week/${weekNumber}`)}
       courseCode={course?.code ?? normalizedCode}
       onModeChange={setPanicMode}
     />
   ) : null;
-  const showFullFocusWorkspace = isFocusMode && expandedWorkspace && workspaceTab === "guided";
   const activeWeek =
     courseWeeks.find((w) => w.week_number === selectedWeekNumber) ??
-    (workspaceTab === "guided" ? courseWeeks.find((w) => parseWorkedExamples(w.worked_examples_json).length > 0) : null) ??
-    courseWeeks[0] ??
     null;
   const workedExamples = activeWeek
     ? parseWorkedExamples(activeWeek.worked_examples_json)
@@ -207,7 +202,7 @@ export function CourseWorkspacePage() {
   const resolvedExampleIndex = workedExamples[selectedExampleIndex] ? selectedExampleIndex : 0;
   const activeExample = workedExamples[resolvedExampleIndex] ?? null;
   const steps = activeExample?.steps ?? [];
-  const requestedPosition = isFocusMode
+  const requestedPosition = isWeekView && stepParam !== null
     ? Math.max(0, stepParam === null ? 0 : steps.findIndex((step) => step.step_index === stepParam))
     : -1;
   const visiblePosition = activeStepPosition ?? (requestedPosition >= 0 ? requestedPosition : null);
@@ -264,14 +259,14 @@ export function CourseWorkspacePage() {
         <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
           {course ? `${course.code} · ${course.title}` : normalizedCode}
         </h1>
-        {activeWeek && (
+        {isWeekView && activeWeek && (
           <p className="mt-1 text-body-sm text-ink-secondary">
             Week {activeWeek.week_number}: {activeWeek.title}
           </p>
         )}
       </header>
 
-      <nav aria-label="Course workspace sections" className="min-w-0 border-b border-divider pb-2">
+      {!isWeekView && <nav aria-label="Course workspace sections" className="min-w-0 border-b border-divider pb-2">
         <div role="tablist" aria-label="Course workspace sections" className="flex w-full min-w-0 gap-1 overflow-x-auto scroll-smooth whitespace-nowrap">
           {([
             ["blueprint", "Blueprint", "menu_book"],
@@ -282,14 +277,18 @@ export function CourseWorkspacePage() {
             <button key={id} type="button" role="tab" aria-selected={workspaceTab === id} onClick={(event) => {
               setWorkspaceTab(id);
               setPanicMode(false);
-              setExpandedWorkspace(true);
+              navigate(id === "guided" ? `${courseRoot}/guided` : id === "blueprint" ? `${courseRoot}/blueprint` : `${courseRoot}/blueprint?panel=${id}`);
               event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
             }} className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded px-3.5 py-2 text-label-sm font-semibold ${workspaceTab === id ? "bg-row-hover text-brand-navy" : "text-ink-secondary hover:bg-canvas hover:text-ink-primary"}`}>
               <MaterialIcon name={icon} className="text-[17px]" />{label}
             </button>
           ))}
         </div>
-      </nav>
+      </nav>}
+
+      {isWeekView && <Link to={`${courseRoot}/guided`} className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">← Back to Guided Learning</Link>}
+
+      {isWeekView && activeWeek && course && <CourseIntelligence key={`${course.id}-week-${activeWeek.week_number}`} courseId={course.id} depthTier={depthTier} focusWeekNumber={activeWeek.week_number} />}
 
       {loading && (
         <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
@@ -306,12 +305,12 @@ export function CourseWorkspacePage() {
         </p>
       )}
 
-      {expandedWorkspace && (workspaceTab === "blueprint" || showFullFocusWorkspace) && planner}
+      {!isWeekView && workspaceTab === "guided" && planner}
 
-      {workspaceTab === "guided" && course && activeWeek && (
+      {isWeekView && course && activeWeek && (
         <section className="space-y-3" aria-label="Guided worked example">
           <label className="block text-label-sm font-semibold text-ink-primary">Topic
-            <select value={activeWeek.week_number} onChange={(event) => { setSelectedWeekNumber(Number(event.target.value)); setActiveStepPosition(null); }} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-ink-primary">
+            <select value={activeWeek.week_number} onChange={(event) => navigate(`${courseRoot}/week/${event.target.value}`)} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-ink-primary">
               {courseWeeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}: {week.title}</option>)}
             </select>
           </label>
@@ -348,60 +347,34 @@ export function CourseWorkspacePage() {
         </section>
       )}
 
-      {isFocusMode && (
-        <button
-          type="button"
-          onClick={() => setExpandedWorkspace((prev) => !prev)}
-          className="w-full rounded-[6px] border border-divider bg-paper px-4 py-2.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover"
-        >
-          {expandedWorkspace
-            ? "Collapse Full Course Workspace"
-            : "Expand Full Course Workspace"}
-        </button>
-      )}
-
-      {expandedWorkspace && !panicMode && (workspaceTab === "blueprint" || showFullFocusWorkspace) && courseWeeks.length > 0 && (
+      {(isWeekView || workspaceTab === "blueprint") && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
           <h2 className="text-headline-md font-bold text-ink-primary">
-            Syllabus Blueprint
+            {isWeekView ? `Week ${activeWeek?.week_number} breakdown` : "Syllabus Blueprint"}
           </h2>
-          <p className="text-body-sm text-ink-secondary">{weeklyHours.toFixed(1)} hours per week · {depthTier === "light" ? "Heavily Abbreviated" : depthTier === "steady" ? "Mildly Abbreviated" : "Full"} depth</p>
-          <div className="divide-y divide-divider border-y border-divider">
-            {[...courseWeeks].sort((a, b) => depthTier === "crunch"
-              ? a.week_number - b.week_number
-              : (b.weight_pct ?? 0) - (a.weight_pct ?? 0)).map((w) => {
-              const isSelected = w.week_number === activeWeek?.week_number;
+          <p className="text-body-sm text-ink-secondary">Explore the syllabus week by week. Open a week for its concepts, common traps, and worked examples.</p>
+          {!isWeekView && <div className="grid gap-3 md:grid-cols-2">
+            {[...courseWeeks].sort((a, b) => a.week_number - b.week_number).map((w) => {
               return (
-                <button
+                <Link
                   key={w.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedWeekNumber(w.week_number);
-                    setActiveStepPosition(null);
-                  }}
-                  className={`flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-row-hover ${
-                    isSelected
-                      ? "border-l-[3px] border-l-brand-navy bg-row-hover"
-                      : ""
-                  }`}
+                  to={`${courseRoot}/week/${w.week_number}`}
+                  className="flex min-w-0 items-center justify-between gap-4 rounded-lg border border-divider bg-paper p-4 text-left transition-colors hover:border-brand-navy hover:bg-row-hover sm:p-5"
                 >
-                  <div>
-                    <p className="text-body-sm font-semibold text-ink-primary">
-                      Week {w.week_number}: {w.title}
-                    </p>
-                    <p className="text-label-sm text-ink-muted">
-                      Exam weight: {(w.weight_pct ?? 0).toFixed(2)}% · {Math.max(10, Math.round((w.weight_pct ?? 0) * 2))} min estimate
-                    </p>
+                  <div className="min-w-0 space-y-2">
+                    <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Week {w.week_number}</p>
+                    <h3 className="text-title-md font-bold text-ink-primary">{w.title}</h3>
+                    <p className="text-body-sm text-ink-secondary">{(w.weight_pct ?? 0).toFixed(1)}% exam weight <span aria-hidden="true">·</span> About {Math.max(10, Math.round((w.weight_pct ?? 0) * 2))} min</p>
                   </div>
                   <MaterialIcon
                     name="chevron_right"
                     className="text-ink-muted"
                   />
-                </button>
+                </Link>
               );
             })}
-          </div>
-          {activeWeek && (
+          </div>}
+          {isWeekView && activeWeek && (
             <div className="border-l-[3px] border-brand-navy bg-row-hover p-4">
               <h3 className="text-body-md font-bold text-ink-primary">Week {activeWeek.week_number} · {activeWeek.title}</h3>
               <MathText text={depthTier === "crunch" ? activeWeek.full_summary_md : activeWeek.core_concept_md} className="mt-2 text-body-sm text-ink-secondary" />
@@ -411,30 +384,30 @@ export function CourseWorkspacePage() {
               {activeExample && <div className="mt-4 border-t border-divider pt-3">
                 <p className="text-label-sm font-semibold text-ink-primary">Worked example · {activeExample.title}</p>
                 <MathText text={activeExample.problem} className="mt-1 text-body-sm text-ink-secondary" />
-                <button type="button" onClick={() => { setWorkspaceTab("guided"); setActiveStepPosition(0); }} className="mt-2 min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Work through the steps</button>
+                <button type="button" onClick={() => setActiveStepPosition(0)} className="mt-4 min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Work through the steps</button>
               </div>}
             </div>
           )}
         </section>
       )}
 
-      {expandedWorkspace && !panicMode && (workspaceTab === "intelligence" || showFullFocusWorkspace) && course && <CourseIntelligence key={course.id} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
+      {!isWeekView && workspaceTab === "intelligence" && course && <CourseIntelligence key={course.id} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
         setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
       }} />}
 
-      {expandedWorkspace && !panicMode && workspaceTab === "guided" && course && (
+      {!isWeekView && !panicMode && workspaceTab === "guided" && course && (
         <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="guided-section-heading">
           <h2 id="guided-section-heading" className="text-headline-md font-bold text-ink-primary">Guided Learning</h2>
-          <p className="text-body-sm text-ink-secondary">Work through the current topic one verified step at a time.</p>
-          {courseWeeks.length > 0 && <button type="button" onClick={() => setWorkspaceTab("blueprint")} className="min-h-10 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Choose a topic from the Blueprint</button>}
+          <p className="text-body-sm text-ink-secondary">Choose a week to open its full lesson and worked examples.</p>
+          <div className="grid gap-3 md:grid-cols-2">{courseWeeks.map((item) => <Link key={item.id} to={`${courseRoot}/week/${item.week_number}`} className="rounded-lg border border-divider bg-paper p-4 hover:border-brand-navy hover:bg-row-hover"><span className="text-label-sm font-bold text-brand-teal">WEEK {item.week_number}</span><span className="mt-1 block text-body-md font-semibold text-ink-primary">{item.title}</span></Link>)}</div>
           {courseWeeks.length === 0 && <p className="text-body-sm text-ink-muted">Guided lessons are not available for this course yet.</p>}
         </section>
       )}
 
-      {expandedWorkspace && !panicMode && workspaceTab === "peer" && course && (
+      {!isWeekView && workspaceTab === "peer" && course && (
         <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="peer-section-heading">
           <h2 id="peer-section-heading" className="text-headline-md font-bold text-ink-primary">Peer Insights</h2>
-          <p className="text-body-sm text-ink-secondary">Compare topic difficulty and graded practice outcomes with your cohort.</p>
+          <p className="text-body-sm text-ink-secondary">Compare your ratings and practice results with the cohort.</p>
           <CourseIntelligence key={`${course.id}-peer`} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
             setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
           }} />

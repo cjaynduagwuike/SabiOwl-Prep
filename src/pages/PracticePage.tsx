@@ -454,11 +454,13 @@ export function PracticePage() {
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Practice progression" className="grid grid-cols-4 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-[11px] font-semibold sm:max-w-[640px] sm:text-label-sm">
+      <nav aria-label="Practice progression" className="grid grid-cols-2 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[640px] sm:grid-cols-4">
         {(["Setup", "Active drill", "Step check", "Review"] as const).map((stage, index) => {
           const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 3;
-          if (index === 2) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint?focus=step`} className="rounded px-1 py-2 text-brand-navy underline hover:bg-row-hover">Step check</Link>;
-          return <span key={stage} aria-current={current === index ? "step" : undefined} className={`rounded px-1 py-2 ${current === index ? "bg-row-hover text-brand-navy" : index < current ? "text-badge-ink" : "text-ink-muted"}`}>{stage}</span>;
+          const missedWeek = phase.kind === "review" ? phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number : null;
+          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/week/${missedWeek}`} target="_blank" rel="noopener noreferrer" title={`Open Week ${missedWeek} guided steps in a new tab`} className="rounded bg-row-hover px-1 py-2 text-brand-navy underline">Step check · W{missedWeek}</Link>;
+          const hint = index === 2 ? "Open a missed question in Review to find its guided step." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
+          return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 py-2 ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
         })}
       </nav>
       <header className="border-b border-divider pb-5">
@@ -478,9 +480,11 @@ export function PracticePage() {
 
           <Link
             to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy transition-colors duration-state-change hover:bg-row-hover"
           >
-            Open Blueprint Reader
+            Open Blueprint Reader in new tab
             <MaterialIcon name="arrow_forward" className="text-[16px]" />
           </Link>
         </div>

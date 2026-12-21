@@ -272,7 +272,7 @@ export function CreatorPage() {
             const isBusy = busyId === bounty.id;
             const stepHref = `/course/${encodeURIComponent(
               activeCourse?.code ?? "MTH 101",
-            )}/blueprint?week=${bounty.week_number}&step=${bounty.step_index}&focus=step`;
+            )}/week/${bounty.week_number}?step=${bounty.step_index}`;
 
             const statusBadge =
               bounty.moderation_status === "approved"

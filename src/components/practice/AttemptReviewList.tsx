@@ -206,7 +206,7 @@ export function AttemptReviewList({
                 {bucket === "confident_mistake" && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-2.5">
                     <Link
-                      to={`/course/${encodeURIComponent(courseCode)}/blueprint?week=${row.week_number}&step=1&focus=step`}
+                      to={`/course/${encodeURIComponent(courseCode)}/week/${row.week_number}`}
                       className="inline-flex items-center gap-1 rounded-[4px] border border-alert-crimson-border bg-alert-crimson-bg px-2.5 py-1 text-label-sm font-semibold text-alert-crimson hover:bg-row-hover"
                     >
                       <MaterialIcon name="menu_book" className="text-[14px]" />
@@ -247,7 +247,7 @@ export function AttemptReviewList({
                       </button>
                     ) : (
                       <Link
-                        to={`/course/${encodeURIComponent(courseCode)}/blueprint?week=${row.week_number}&step=1&focus=step`}
+                        to={`/course/${encodeURIComponent(courseCode)}/week/${row.week_number}`}
                         className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover"
                       >
                         <MaterialIcon name="menu_book" className="text-[14px]" />
@@ -260,7 +260,7 @@ export function AttemptReviewList({
                 {bucket === "known_gap" && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-2.5">
                     <Link
-                      to={`/course/${encodeURIComponent(courseCode)}/blueprint?week=${row.week_number}`}
+                      to={`/course/${encodeURIComponent(courseCode)}/week/${row.week_number}`}
                       className="inline-flex items-center gap-1 rounded-[4px] border border-brand-navy bg-paper px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"
                     >
                       <MaterialIcon name="menu_book" className="text-[14px]" />

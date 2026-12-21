@@ -50,7 +50,7 @@ export const WhyThisTopicCard: React.FC<WhyThisTopicCardProps> = ({
           type="button"
           onClick={() =>
             navigate(
-              `/course/${encodeURIComponent(courseCode)}/blueprint?week=${weekNumber}&step=${stepNumber}&focus=step`,
+              `/course/${encodeURIComponent(courseCode)}/week/${weekNumber}?step=${stepNumber}`,
             )
           }
           className="bg-[#1E3A8A] hover:bg-[#172554] text-white text-xs font-semibold px-3 py-2 min-h-[44px] rounded-[6px] transition-colors"

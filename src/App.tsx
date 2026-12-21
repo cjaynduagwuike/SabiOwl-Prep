@@ -103,6 +103,8 @@ export default function App() {
           </ProtectedView>
         }
       />
+      <Route path="/course/:code/guided" element={<ProtectedView><CourseWorkspacePage /></ProtectedView>} />
+      <Route path="/course/:code/week/:week" element={<ProtectedView><CourseWorkspacePage /></ProtectedView>} />
       <Route
         path="/insights"
         element={
