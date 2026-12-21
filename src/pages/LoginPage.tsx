@@ -130,11 +130,17 @@ export function LoginPage() {
         <div className="mb-6 text-center">
           <img
             src="/sabiowl-mark.svg"
-            alt="SabiOwl Prep"
-            className="mx-auto h-36 w-36 object-contain"
+            alt="SabiOwl owl mascot"
+            className="mx-auto h-28 w-28 object-contain"
           />
-          <p className="mt-1 text-body-md text-ink-secondary">
-            Know what to read, how to read and where to read.
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
+            <span className="text-brand-navy">SabiOwl</span>{" "}
+            <span className="text-brand-teal">Prep</span>
+          </h1>
+          <p className="mt-2 text-body-md text-ink-secondary">
+            Know <span className="font-semibold text-brand-teal">what</span> to read,{" "}
+            <span className="font-semibold text-brand-teal">how</span> to read and{" "}
+            <span className="font-semibold text-brand-teal">where</span> to read.
           </p>
         </div>
 
