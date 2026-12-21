@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { buildOvernightStudyPlan, buildWeeklyStudyPlan, type PlannedTopic } from "../lib/studyPlanner";
+import type { BlueprintWeekRow } from "../types/database";
+import { MathText } from "./MathText";
 
 interface Props {
   topics: PlannedTopic[];
+  weeks?: BlueprintWeekRow[];
   hasExamWeights: boolean;
   hours: number;
   onHoursChange: (hours: number) => void;
@@ -16,7 +19,7 @@ interface Props {
   onModeChange: (panic: boolean) => void;
 }
 
-export function StudyPlanner({ topics, hasExamWeights, hours, onHoursChange, onSync, syncing, syncError, canSync, onSelectWeek, courseCode, onModeChange }: Props) {
+export function StudyPlanner({ topics, weeks = [], hasExamWeights, hours, onHoursChange, onSync, syncing, syncError, canSync, onSelectWeek, courseCode, onModeChange }: Props) {
   const [panicOpen, setPanicOpen] = useState(false);
   const [hoursRemaining, setHoursRemaining] = useState(3);
   const [hoursUntilTest, setHoursUntilTest] = useState(12);
@@ -76,9 +79,25 @@ export function StudyPlanner({ topics, hasExamWeights, hours, onHoursChange, onS
 
       {plan.selected.length === 0 ? <p className="text-body-sm text-ink-muted">No topic fits this time window. Add more time to build a plan.</p> : (
         <ol className="divide-y divide-divider border-y border-divider">
-          {plan.selected.map((topic) => <li key={topic.weekNumber} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          {plan.selected.map((topic) => <li key={topic.weekNumber} className="space-y-2 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
             <button type="button" onClick={() => onSelectWeek(topic.weekNumber)} className="min-h-11 text-left text-body-sm font-semibold text-brand-navy hover:underline">Week {topic.weekNumber}: {topic.title}</button>
             <span className="text-label-sm tabular-nums text-ink-secondary">{topic.minutes} min · {topic.weightPct.toFixed(2)}% · {sourceLabel(topic.source)}</span>
+            </div>
+            {panicOpen && (() => {
+              const week = weeks.find((item) => item.week_number === topic.weekNumber);
+              const traps = Array.isArray(week?.lecturer_traps_json)
+                ? week.lecturer_traps_json.filter((item): item is { trap: string; detail: string } =>
+                  typeof item === "object" && item !== null && !Array.isArray(item) &&
+                  typeof item.trap === "string" && typeof item.detail === "string") : [];
+              return week ? <div className="border-l-[3px] border-brand-teal bg-paper p-3 text-body-sm text-ink-secondary">
+                <p className="font-semibold text-ink-primary">Core concept</p>
+                <MathText text={week.core_concept_md} />
+                {traps.length > 0 && <div className="mt-2"><p className="font-semibold text-ink-primary">Lecturer traps</p>
+                  <ul className="list-disc space-y-1 pl-5">{traps.map((trap) => <li key={trap.trap}><strong>{trap.trap}:</strong> <MathText text={trap.detail} /></li>)}</ul>
+                </div>}
+              </div> : null;
+            })()}
           </li>)}
         </ol>
       )}
