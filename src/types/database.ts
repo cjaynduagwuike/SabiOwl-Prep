@@ -103,6 +103,7 @@ export type BlueprintWeekRow = {
   weight_pct: number | null;
   difficulty_score: number | null;
   difficulty_responses: number;
+  illustrative_cbt_failure_rate_pct: number | null;
   lecturer_traps_json: Json;
   is_free_preview: boolean;
   source_type: ContentSource;
@@ -295,6 +296,7 @@ export interface CourseIntelligenceWeek {
   normalized_difficulty: number | null;
   cbt_failure_rate_pct: number | null;
   cbt_attempts_count: number;
+  illustrative_cbt_failure_rate_pct: number | null;
   personal_rating: number | null;
   personal_normalized_difficulty: number | null;
   personal_cbt_failure_rate_pct: number | null;

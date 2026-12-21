@@ -62,6 +62,7 @@ export interface CourseIntelligenceResponse {
     normalized_difficulty: number | null;
     cbt_failure_rate_pct: number | null;
     cbt_attempts_count: number;
+    illustrative_cbt_failure_rate_pct: number | null;
     personal_rating: number | null;
     personal_normalized_difficulty: number | null;
     personal_cbt_failure_rate_pct: number | null;

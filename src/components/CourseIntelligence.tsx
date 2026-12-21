@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { rpcGetCourseIntelligence, rpcSubmitDifficultyRating, type CourseIntelligenceResponse } from "../lib/rpc";
-import { hasCohortMatrixPoint, hasPersonalMatrixPoint, hasSubmittedDifficultyRating } from "../lib/intelligenceGate";
+import { difficultySourceLabel, effectiveFailureRatePct, failureSourceLabel, hasCohortMatrixPoint, hasPersonalMatrixPoint, hasSubmittedDifficultyRating } from "../lib/intelligenceGate";
+import { classifyIntelligenceQuadrant } from "../lib/metrics";
 
 type IntelWeek = CourseIntelligenceResponse["weeks"][number];
 
@@ -8,9 +9,8 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const xFor = (difficulty: number) => 45 + clamp(difficulty) * 250;
 const yFor = (failurePct: number) => 285 - clamp(failurePct / 100) * 250;
 
-function IntelligenceMatrix({ weeks }: { weeks: IntelWeek[] }) {
-  const points = weeks.some((week) => week.weight_pct > 0)
-    ? weeks.filter((week) => week.weight_pct > 0) : weeks;
+function IntelligenceMatrix({ weeks, depthTier }: { weeks: IntelWeek[]; depthTier: "light" | "steady" | "crunch" }) {
+  const points = weeks;
   const cohortPoints = points.filter(hasCohortMatrixPoint);
   const personalPoints = points.filter(hasPersonalMatrixPoint);
   return (
@@ -18,7 +18,7 @@ function IntelligenceMatrix({ weeks }: { weeks: IntelWeek[] }) {
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-ink-secondary">
         <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-navy" />Cohort</span>
         <span><span className="mr-1 inline-block h-2.5 w-2.5 rotate-45 bg-brand-teal" />You</span>
-        <span>Dots need graded CBT results. Seeded difficulty alone does not create a cohort dot.</span>
+        <span>Outlined dots include an illustrative estimate; filled dots use live data on both axes.</span>
       </div>
       <div className="overflow-x-auto border border-divider bg-paper p-2">
         <svg viewBox="0 0 340 340" role="img" aria-label="Course intelligence matrix comparing perceived difficulty and CBT failure rate" className="mx-auto w-full max-w-[440px]">
@@ -37,70 +37,111 @@ function IntelligenceMatrix({ weeks }: { weeks: IntelWeek[] }) {
             const hasCohort = cohortPoints.includes(week);
             const hasPersonal = personalPoints.includes(week);
             if (!hasCohort || !hasPersonal) return null;
-            return <line key={`link-${week.week_number}`} x1={xFor(week.normalized_difficulty!)} y1={yFor(week.cbt_failure_rate_pct!)} x2={xFor(week.personal_normalized_difficulty!)} y2={yFor(week.personal_cbt_failure_rate_pct!)} stroke="#0D9488" strokeWidth="1.5" strokeDasharray="3 3" />;
+            return <line key={`link-${week.week_number}`} x1={xFor(week.normalized_difficulty!)} y1={yFor(effectiveFailureRatePct(week)!)} x2={xFor(week.personal_normalized_difficulty!)} y2={yFor(week.personal_cbt_failure_rate_pct!)} stroke="#0D9488" strokeWidth="1.5" strokeDasharray="3 3" />;
           })}
-          {cohortPoints.map((week) => <g key={`cohort-${week.week_number}`}><title>Week {week.week_number} cohort: difficulty {week.perceived_difficulty?.toFixed(1)} of 5 from {week.difficulty_responses} ratings; {week.cbt_failure_rate_pct}% CBT failure from {week.cbt_attempts_count} responses</title><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(week.cbt_failure_rate_pct!)} r="6" fill="#1E3A8A" stroke="white" strokeWidth="1.5" /><text x={xFor(week.normalized_difficulty!) + 7} y={yFor(week.cbt_failure_rate_pct!) - 7} fontSize="9" fill="#1E3A8A">W{week.week_number}</text></g>)}
+          {cohortPoints.map((week) => {
+            const failure = effectiveFailureRatePct(week)!;
+            const illustrative = week.difficulty_responses === 0 || week.cbt_attempts_count === 0;
+            const quadrant = classifyIntelligenceQuadrant(week.normalized_difficulty!, failure);
+            return <g key={`cohort-${week.week_number}`}><title>Week {week.week_number} · {quadrant.replace("_", " ")} · difficulty {week.perceived_difficulty?.toFixed(1)}/5 ({difficultySourceLabel(week)}) · CBT failure {failure}% ({failureSourceLabel(week)})</title><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(failure)} r="6" fill={illustrative ? "white" : "#1E3A8A"} stroke="#1E3A8A" strokeWidth="2" /><text x={xFor(week.normalized_difficulty!) + 7} y={yFor(failure) - 7} fontSize="9" fill="#1E3A8A">W{week.week_number}</text></g>;
+          })}
           {personalPoints.map((week) => <g key={`personal-${week.week_number}`}><title>Week {week.week_number} you: difficulty {week.personal_rating} of 5; {week.personal_cbt_failure_rate_pct}% CBT failure from {week.personal_cbt_attempts_count} responses</title><rect x={xFor(week.personal_normalized_difficulty!) - 5} y={yFor(week.personal_cbt_failure_rate_pct!) - 5} width="10" height="10" transform={`rotate(45 ${xFor(week.personal_normalized_difficulty!)} ${yFor(week.personal_cbt_failure_rate_pct!)})`} fill="#0D9488" stroke="white" strokeWidth="1.5" /><text x={xFor(week.personal_normalized_difficulty!) + 8} y={yFor(week.personal_cbt_failure_rate_pct!) + 13} fontSize="9" fill="#0F766E">W{week.week_number}</text></g>)}
         </svg>
       </div>
-      {cohortPoints.length === 0 && personalPoints.length === 0 && <p className="text-body-sm text-ink-secondary">No graded CBT responses are available for matrix points yet. Ratings will appear here alongside performance after practice.</p>}
+      {cohortPoints.length === 0 && personalPoints.length === 0 && <p className="text-body-sm text-ink-secondary">No difficulty and CBT failure estimates are available for matrix points yet.</p>}
       <div className="grid gap-2 sm:grid-cols-2">
-        {points.map((week) => <div key={week.week_number} className="border-l-[3px] border-divider bg-row-hover p-2 text-body-sm">
+        {points.map((week) => {
+          const baseMinutes = depthTier === "light" ? 30 : depthTier === "steady" ? 60 : 90;
+          const difficulty = week.normalized_difficulty ?? 0.5;
+          const estimatedMinutes = Math.max(10, Math.round(baseMinutes * (0.75 + 0.5 * difficulty)));
+          const marksPerHour = week.weight_pct / (estimatedMinutes / 60);
+          return <div key={week.week_number} className="border-l-[3px] border-divider bg-row-hover p-2 text-body-sm">
           <p className="font-semibold text-ink-primary">Week {week.week_number}: {week.title}</p>
           <p className="text-ink-secondary">You: {week.personal_rating === null ? "No rating" : `${week.personal_rating}/5 difficulty`} · {week.personal_cbt_attempts_count > 0 ? `${week.personal_cbt_failure_rate_pct}% missed (n=${week.personal_cbt_attempts_count})` : "No graded CBT yet"}</p>
-          <p className="text-ink-secondary">Cohort: {week.difficulty_responses > 0 ? `${week.perceived_difficulty?.toFixed(1)}/5 difficulty (n=${week.difficulty_responses})` : "Illustrative seeded difficulty estimate"} · {week.cbt_attempts_count > 0 ? `${week.cbt_failure_rate_pct}% missed (n=${week.cbt_attempts_count})` : "No graded CBT yet"}</p>
-        </div>)}
+          <p className="text-ink-secondary">Difficulty: {week.perceived_difficulty?.toFixed(1) ?? "—"}/5 · {difficultySourceLabel(week)}</p>
+          <p className="text-ink-secondary">CBT failure: {effectiveFailureRatePct(week)?.toFixed(1) ?? "—"}% · {failureSourceLabel(week)}</p>
+          {hasCohortMatrixPoint(week) && <p className="text-label-sm font-semibold capitalize text-brand-navy">{classifyIntelligenceQuadrant(week.normalized_difficulty!, effectiveFailureRatePct(week)!).replace("_", " ")}</p>}
+          <p className="mt-1 font-semibold tabular-nums text-brand-teal">Study ROI estimate: {marksPerHour.toFixed(1)} exam-weight points/hour · ~{estimatedMinutes} min at this depth</p>
+        </div>;})}
       </div>
     </div>
   );
 }
 
-export function CourseIntelligence({ courseId, onRated }: { courseId: string; onRated?: (intelligence: CourseIntelligenceResponse) => void }) {
+export function CourseIntelligence({ courseId, depthTier = "steady", onRated }: { courseId: string; depthTier?: "light" | "steady" | "crunch"; onRated?: (intelligence: CourseIntelligenceResponse) => void }) {
   const [state, setState] = useState<{ courseId: string; intelligence: CourseIntelligenceResponse } | null>(null);
   const [loadError, setLoadError] = useState<{ courseId: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
   const [weekNumber, setWeekNumber] = useState<number | null>(null);
   const [skippedWeeks, setSkippedWeeks] = useState<number[]>([]);
+  const requestId = useRef(0);
   const intelligence = state?.courseId === courseId ? state.intelligence : null;
   const error = loadError?.courseId === courseId ? loadError.message : null;
   const loading = !intelligence && !error;
 
   useEffect(() => {
     let cancelled = false;
+    const currentRequest = ++requestId.current;
     rpcGetCourseIntelligence(courseId).then((data) => {
-      if (!cancelled) { setState({ courseId, intelligence: data }); setLoadError(null); }
+      if (!cancelled && currentRequest === requestId.current) { setState({ courseId, intelligence: data }); setLoadError(null); setRefreshedAt(Date.now()); }
     }).catch((err: unknown) => {
-      if (!cancelled) setLoadError({ courseId, message: err instanceof Error ? err.message : "Could not load course intelligence." });
+      if (!cancelled && currentRequest === requestId.current) setLoadError({ courseId, message: err instanceof Error ? err.message : "Could not load course intelligence." });
     });
     return () => { cancelled = true; };
   }, [courseId]);
 
-  const weeks = intelligence?.weeks.some((week) => week.weight_pct > 0)
-    ? intelligence.weeks.filter((week) => week.weight_pct > 0)
-    : intelligence?.weeks ?? [];
+  const weeks = intelligence?.weeks ?? [];
   const unlocked = hasSubmittedDifficultyRating(weeks);
   const unrated = weeks.filter((week) => week.personal_rating === null && !skippedWeeks.includes(week.week_number));
   const activeWeek = unrated.find((week) => week.week_number === weekNumber) ?? unrated[0] ?? null;
 
+  async function refresh() {
+    const currentRequest = ++requestId.current;
+    setRefreshing(true);
+    setLoadError(null);
+    try {
+      const updated = await rpcGetCourseIntelligence(courseId);
+      if (currentRequest !== requestId.current) return;
+      setState({ courseId, intelligence: updated });
+      setRefreshedAt(Date.now());
+      onRated?.(updated);
+    } catch (cause) {
+      if (currentRequest === requestId.current) setLoadError({ courseId, message: cause instanceof Error ? cause.message : "Could not refresh course intelligence." });
+    } finally {
+      if (currentRequest === requestId.current) setRefreshing(false);
+    }
+  }
+
   async function rate(rating: number) {
     if (!activeWeek) return;
+    const currentRequest = ++requestId.current;
     setSaving(true);
     setLoadError(null);
     try {
       await rpcSubmitDifficultyRating(courseId, activeWeek.week_number, rating);
       const updated = await rpcGetCourseIntelligence(courseId);
+      if (currentRequest !== requestId.current) return;
       setState({ courseId, intelligence: updated });
+      setRefreshedAt(Date.now());
       onRated?.(updated);
       setWeekNumber(null);
     } catch (err) {
-      setLoadError({ courseId, message: err instanceof Error ? err.message : "Could not save your difficulty rating." });
+      if (currentRequest === requestId.current) setLoadError({ courseId, message: err instanceof Error ? err.message : "Could not save your difficulty rating." });
     } finally {
-      setSaving(false);
+      if (currentRequest === requestId.current) setSaving(false);
     }
   }
 
   return <section className="space-y-3 border-t border-divider pt-5" aria-labelledby="intelligence-heading">
-    <div><h2 id="intelligence-heading" className="text-headline-md font-bold text-ink-primary">Course Intelligence</h2><p className="mt-1 text-body-sm text-ink-secondary">Compare perceived difficulty with graded CBT outcomes, for you and your cohort.</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 id="intelligence-heading" className="text-headline-md font-bold text-ink-primary">Course Intelligence</h2><p className="mt-1 text-body-sm text-ink-secondary">Compare perceived difficulty with graded CBT outcomes, for you and your cohort.</p></div>
+      <div className="text-right">
+        <button type="button" onClick={() => void refresh()} disabled={refreshing || saving} className="min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh results"}</button>
+        {refreshedAt && <p className="mt-1 text-label-sm text-ink-muted" role="status">Updated {new Date(refreshedAt).toLocaleTimeString()}</p>}
+      </div>
+    </div>
     {loading && !intelligence && <p className="text-body-sm text-ink-muted">Loading course intelligence…</p>}
     {error && <p role="alert" className="border-l-[3px] border-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
     {intelligence && !unlocked && <div className="space-y-3 border border-divider bg-paper p-4">
@@ -117,6 +158,6 @@ export function CourseIntelligence({ courseId, onRated }: { courseId: string; on
       </> : <p className="text-body-sm text-ink-secondary">You skipped every topic. Select a topic you have studied when you are ready to rate it.</p>}
       {unrated.length === 0 && <button type="button" onClick={() => setSkippedWeeks([])} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show topics again</button>}
     </div>}
-    {intelligence && unlocked && <IntelligenceMatrix weeks={weeks} />}
+    {intelligence && unlocked && <IntelligenceMatrix weeks={weeks} depthTier={depthTier} />}
   </section>;
 }

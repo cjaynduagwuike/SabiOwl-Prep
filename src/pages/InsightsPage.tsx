@@ -15,6 +15,7 @@ import {
   isCourseColdStart,
 } from "../lib/metrics";
 import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
+import { getDepthTierForHours } from "../lib/adaptiveCompression";
 import {
   rpcGetCourseIntelligence,
   rpcGetCourseProgress,
@@ -52,7 +53,7 @@ const MODE_LABELS: Record<RecentAttemptSummary["mode"], string> = {
 
 export function InsightsPage() {
   const { code = "MTH 101" } = useParams();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { availableCourses, activeCourse } = useCourses();
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
@@ -340,7 +341,7 @@ export function InsightsPage() {
             <h2 id="diagnostic-summary-heading" className="text-headline-md font-bold text-ink-primary">Diagnostic summary</h2>
             <p className="mt-2 text-body-sm text-ink-secondary">{courseSnapshot.recentAttempts.length} recent practice {courseSnapshot.recentAttempts.length === 1 ? "attempt" : "attempts"} · {totalMissed} missed items to revisit · {courseSnapshot.latestFullMockPct === null ? "No full mock score yet" : `Latest full mock ${courseSnapshot.latestFullMockPct}%`}</p>
           </section>
-          <CourseIntelligence key={courseSnapshot.courseId} courseId={courseSnapshot.courseId} />
+          <CourseIntelligence key={courseSnapshot.courseId} courseId={courseSnapshot.courseId} depthTier={getDepthTierForHours(profile?.weekly_budget_hours ?? 2)} />
 
           {/* Topic Mastery & Weak-Spot Breakdown */}
           <section className="space-y-3">

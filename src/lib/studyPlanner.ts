@@ -11,6 +11,7 @@ export interface PlannedTopic {
   source: "personal" | "cohort" | "seeded" | "exam weight";
   missedCount: number;
   failureRatePct: number | null;
+  overnightFailureRatePct: number | null;
 }
 
 export interface StudyPlan {
@@ -77,6 +78,7 @@ export function buildStudyTopics(args: {
       source,
       missedCount: missedByWeek.get(week.week_number) ?? 0,
       failureRatePct,
+      overnightFailureRatePct: failureRatePct ?? intel?.illustrative_cbt_failure_rate_pct ?? null,
     };
   });
   return { topics, hasExamWeights };
@@ -108,7 +110,7 @@ export function buildWeeklyStudyPlan(topics: PlannedTopic[], hours: number, hasE
 
 export function buildOvernightStudyPlan(topics: PlannedTopic[], hoursRemaining: number, hoursUntilTest: number, hasExamWeights: boolean): StudyPlan {
   const ranked = [...topics].sort((a, b) => {
-    const score = (topic: PlannedTopic) => topic.priority * (1 + topic.missedCount * 0.5) * ((topic.failureRatePct ?? 50) / 100);
+    const score = (topic: PlannedTopic) => topic.priority * (1 + topic.missedCount * 0.5) * ((topic.overnightFailureRatePct ?? 50) / 100);
     return score(b) / b.minutes - score(a) / a.minutes || a.weekNumber - b.weekNumber;
   });
   return pack(ranked, Math.max(0, Math.min(hoursRemaining, hoursUntilTest)) * 60, hasExamWeights);

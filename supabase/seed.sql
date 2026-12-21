@@ -1064,3 +1064,17 @@ begin
         aha_translation_md = excluded.aha_translation_md
     where stumble_bounties.reviewed_by is null and stumble_bounties.resolved_by is null;
 end $$;
+
+-- Cold-start matrix values. Kept separate from graded attempts and safe to re-run.
+update public.blueprint_weeks bw
+set illustrative_cbt_failure_rate_pct = sample.failure_pct
+from public.courses c
+join public.institutions i on i.id = c.institution_id
+join (values
+  (1, 22.0::numeric), (2, 36.5), (3, 62.0), (4, 59.0), (5, 27.5),
+  (6, 56.0), (7, 68.0), (8, 37.5), (9, 45.5), (10, 78.0)
+) as sample(week_number, failure_pct) on true
+where bw.course_id = c.id
+  and bw.week_number = sample.week_number
+  and c.code = 'MTH 101'
+  and i.slug = 'miva';
