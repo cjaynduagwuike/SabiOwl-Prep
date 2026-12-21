@@ -218,7 +218,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen overflow-x-hidden bg-canvas text-ink-primary">
       <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
-        <div className="mx-auto flex h-full max-w-[1120px] items-center gap-3 px-3 sm:px-5">
+        <div className="mx-auto flex h-full max-w-[1240px] items-center gap-3 px-4 md:px-6">
           <Link
             to="/dashboard"
             className="flex min-w-0 shrink-0 items-center gap-2"
@@ -247,6 +247,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-2">
+            {profile?.level && <span className="hidden shrink-0 rounded-full border border-divider bg-canvas px-2.5 py-1 text-label-sm font-semibold text-ink-secondary lg:inline">{profile.level}L{profile.department?.code ? ` · ${profile.department.code}` : ""}</span>}
             <div className="relative">
               <button
                 type="button"
@@ -402,7 +403,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="min-h-screen min-w-0 pb-24 md:pb-0" id="main-content">
-        <div className="mx-auto w-full max-w-[720px] min-w-0 px-4 py-6 sm:px-6 sm:py-8">
+        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1240px]" : "max-w-[720px]"}`}>
           {children}
         </div>
       </main>
