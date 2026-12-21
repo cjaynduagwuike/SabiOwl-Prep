@@ -403,7 +403,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="min-h-screen min-w-0 pb-24 md:pb-0" id="main-content">
-        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1240px]" : "max-w-[720px]"}`}>
+        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" || location.pathname === "/courses" ? "max-w-[1240px]" : "max-w-[720px]"}`}>
           {children}
         </div>
       </main>
