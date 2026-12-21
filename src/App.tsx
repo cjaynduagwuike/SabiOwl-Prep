@@ -7,6 +7,7 @@ import { CreatorPage } from './pages/CreatorPage'
 import { CourseWorkspacePage } from './pages/CourseWorkspacePage'
 import { InsightsPage } from './pages/InsightsPage'
 import { LoginPage } from './pages/LoginPage'
+import { LandingPage } from './pages/LandingPage'
 import { MyLearningPage } from './pages/MyLearningPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { PracticePage } from './pages/PracticePage'
@@ -27,13 +28,13 @@ function NotFoundPage() {
           This route is not available
         </h1>
         <p className="mt-2 text-body-sm text-ink-secondary">
-          This Step 2 app includes only the documented SabiOwl Prep routes.
+          Check the address and try a SabiOwl Prep page.
         </p>
         <Link
-          to="/"
+          to="/dashboard"
           className="mt-4 inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy"
         >
-          Go to Command Centre
+          Go to Dashboard
         </Link>
       </section>
     </main>
@@ -43,6 +44,7 @@ function NotFoundPage() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<LandingPage />} />
       <Route
         path="/login"
         element={
@@ -60,7 +62,7 @@ export default function App() {
         }
       />
       <Route
-        path="/"
+        path="/dashboard"
         element={
           <ProtectedView>
             <CommandCentrePage />

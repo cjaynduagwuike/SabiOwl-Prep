@@ -27,11 +27,11 @@ function getShellLinks(courseCode: string): ShellLink[] {
 
   return [
     {
-      label: "Command Centre",
-      shortLabel: "Command",
+      label: "Dashboard",
+      shortLabel: "Dashboard",
       icon: "space_dashboard",
-      to: "/",
-      isActive: (pathname) => pathname === "/",
+      to: "/dashboard",
+      isActive: (pathname) => pathname === "/dashboard",
     },
     {
       label: "Courses",
@@ -220,9 +220,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
         <div className="mx-auto flex h-full max-w-[1120px] items-center gap-3 px-3 sm:px-5">
           <Link
-            to="/"
+            to="/dashboard"
             className="flex min-w-0 shrink-0 items-center gap-2"
-            aria-label="SabiOwl Prep Command Centre"
+            aria-label="SabiOwl Prep Dashboard"
           >
             <span className="h-[52px] w-[52px] shrink-0 overflow-hidden rounded">
               <img
@@ -334,7 +334,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover"
                       onClick={() => {
                         setMenuOpen(false);
-                        navigate(creatorView ? "/" : "/creator");
+                        navigate(creatorView ? "/dashboard" : "/creator");
                       }}
                     >
                       <MaterialIcon

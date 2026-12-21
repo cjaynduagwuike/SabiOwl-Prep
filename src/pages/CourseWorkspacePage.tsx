@@ -375,7 +375,7 @@ export function CourseWorkspacePage() {
           isOpen={Boolean(verifyCheckId)}
           onSuccess={() => {
             setVerifyCheckId(null);
-            navigate("/");
+            navigate("/dashboard");
           }}
           onClose={() => setVerifyCheckId(null)}
         />

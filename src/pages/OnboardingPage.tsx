@@ -242,7 +242,7 @@ export function OnboardingPage() {
       }
       saveCourseSelection(user.id, selectedCourseIds, activeCourseId)
       await refreshProfile(user.id)
-      navigate('/', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (saveError: unknown) {
       setError(messageFromError(saveError))
     } finally {
@@ -276,7 +276,7 @@ export function OnboardingPage() {
     <main className="min-h-screen bg-canvas px-4 py-6 sm:py-8">
       <div className="mx-auto w-full max-w-[420px]">
         <header className="mb-6 flex items-center justify-between gap-3">
-          <Link to="/" aria-label="SabiOwl Prep" className="flex items-center gap-2">
+          <Link to="/dashboard" aria-label="SabiOwl Prep Dashboard" className="flex items-center gap-2">
             <img
               src="/sabiowl-mark.svg"
               alt="SabiOwl Prep"

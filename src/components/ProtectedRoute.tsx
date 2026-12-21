@@ -100,6 +100,6 @@ export function LoginRoute({ children }: { children: ReactNode }) {
       profile.study_pace,
   )
   return (
-    <Navigate to={onboardingComplete ? '/' : '/onboarding'} replace />
+    <Navigate to={onboardingComplete ? '/dashboard' : '/onboarding'} replace />
   )
 }

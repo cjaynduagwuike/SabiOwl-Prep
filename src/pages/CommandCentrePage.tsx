@@ -23,6 +23,9 @@ import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
 import { rpcGetCourseIntelligence, rpcGetCourseProgress } from "../lib/rpc";
 
 interface RecommendedFocus {
+  courseCode: string;
+  weightPct: number;
+  hasExamWeights: boolean;
   weekNumber: number;
   topicName: string;
   stepNumber: number;
@@ -40,7 +43,7 @@ export function CommandCentrePage() {
   const [readiness, setReadiness] = useState(0);
   const [dailyDelta, setDailyDelta] = useState(0);
   const [coveragePct, setCoveragePct] = useState(0);
-  const [recommended, setRecommended] = useState<RecommendedFocus | null>(null);
+  const [recommendations, setRecommendations] = useState<RecommendedFocus[]>([]);
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [metricsKey, setMetricsKey] = useState<string | null>(null);
   const [coldStart, setColdStart] = useState(false);
@@ -94,6 +97,7 @@ export function CommandCentrePage() {
           missedMap.set(m.week_number, m.missed_count),
         );
         const examDays = daysUntilExam(selectedCourse.exam_date);
+        const hasExamWeights = intel.weeks.some((week) => (week.weight_pct ?? 0) > 0);
         const topicMetrics = intel.weeks.map((week) => {
           const hasVerified = passedWeeks.has(week.week_number);
           const hasViewed = viewedWeeks.has(week.week_number);
@@ -124,16 +128,28 @@ export function CommandCentrePage() {
             week.normalized_difficulty ??
             null;
           const blindSpotGap = computeBlindSpotGap(accuracy, normDiff);
-          const priorityScore = computeTopicPriorityScore({
+          const weightPct = hasExamWeights ? week.weight_pct ?? 0 : 100 / Math.max(1, intel.weeks.length);
+          const basePriority = computeTopicPriorityScore({
             creditUnits: selectedCourse.credit_units,
-            weightPct: week.weight_pct ?? 0,
+            weightPct,
             mastery,
             blindSpotGap,
             daysUntilExam: examDays,
           });
+          const personalFailure = week.personal_cbt_attempts_count > 0 && week.personal_cbt_failure_rate_pct !== null
+            ? week.personal_cbt_failure_rate_pct : null;
+          const cohortFailure = week.cbt_attempts_count > 0 && week.cbt_failure_rate_pct !== null
+            ? week.cbt_failure_rate_pct : null;
+          const priorityScore = personalFailure === null && cohortFailure !== null
+            ? basePriority * (1 + 0.5 * cohortFailure / 100)
+            : failurePct === null && normDiff !== null
+              ? basePriority * (1 + 0.5 * normDiff)
+              : basePriority;
 
           return {
             week,
+            weightPct,
+            hasExamWeights,
             mastery,
             touched,
             missedCount: missedMap.get(week.week_number) ?? 0,
@@ -209,34 +225,42 @@ export function CommandCentrePage() {
           ),
         );
 
-        const ranked = [...activeMetrics.topicMetrics]
-          .filter((t) => (t.week.weight_pct ?? 0) > 0)
+        const ranked = courseMetrics.flatMap((item) =>
+          item.topicMetrics.map((topic) => ({ ...topic, course: item.course })),
+        )
+          .filter((topic) => topic.weightPct > 0)
           .sort((a, b) => {
+            if (b.priorityScore !== a.priorityScore)
+              return b.priorityScore - a.priorityScore;
             if (b.missedCount !== a.missedCount)
               return b.missedCount - a.missedCount;
-            return b.priorityScore - a.priorityScore;
+            return a.course.code.localeCompare(b.course.code) || a.week.week_number - b.week.week_number;
           });
 
-        const top = ranked[0];
-        if (top) {
-          const isDemoWeek6Trap = isAnonymous && top.week.week_number === 6;
-          setRecommended({
-            weekNumber: top.week.week_number,
-            topicName: top.week.title,
+        setRecommendations(ranked.slice(0, 4).map((topic, index) => {
+          const isDemoWeek6Trap = isAnonymous && index === 0 && topic.course.code === "MTH 101" && topic.week.week_number === 6;
+          return {
+            courseCode: topic.course.code,
+            weightPct: topic.weightPct,
+            hasExamWeights: topic.hasExamWeights,
+            weekNumber: topic.week.week_number,
+            topicName: topic.week.title,
             stepNumber: 1,
-            priorityScore: top.priorityScore,
-            durationMinutes: isDemoWeek6Trap ? 8 : top.durationMinutes,
+            priorityScore: topic.priorityScore,
+            durationMinutes: isDemoWeek6Trap ? 8 : topic.durationMinutes,
             reason: isDemoWeek6Trap
               ? "Confident mistake detected: you answered 32 (Sure) instead of 29 on Arithmetic Sequences. Fix the off-by-one (n − 1) jump rule in one quick step."
-              : top.missedCount > 0
-                ? `You have ${top.missedCount} missed item${top.missedCount === 1 ? "" : "s"} here on a ${(top.week.weight_pct ?? 0).toFixed(1)}%-weighted exam topic.`
-                : `Highest exam weight (${(top.week.weight_pct ?? 0).toFixed(1)}%) with remaining mastery upside.`,
-          });
-        }
+              : topic.missedCount > 0
+                ? `You have ${topic.missedCount} missed item${topic.missedCount === 1 ? "" : "s"} here${topic.hasExamWeights ? ` on a ${topic.weightPct.toFixed(1)}%-weighted exam topic` : ""}.`
+                : topic.hasExamWeights
+                  ? `${topic.weightPct.toFixed(1)}% exam weight with remaining mastery upside.`
+                  : "Priority based on available difficulty and practice signals.",
+          };
+        }));
         setMetricsKey(requestMetricsKey);
       })
       .catch((err) => {
-        console.error("Command Centre metric load failed:", err);
+        console.error("Dashboard metric load failed:", err);
       })
       .finally(() => {
         if (!cancelled) setMetricsLoading(false);
@@ -260,6 +284,8 @@ export function CommandCentrePage() {
   const activeMetricsLoading = Boolean(
     activeCourse && (!metricsForActiveCourse || metricsLoading),
   );
+  const recommended = recommendations[0];
+  const upNext = recommendations.slice(1);
 
   async function handleRestart() {
     setResetComplete(false);
@@ -285,14 +311,14 @@ export function CommandCentrePage() {
       <header className="border-b border-divider pb-4">
         <p className="mb-1.5 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="space_dashboard" className="text-[17px]" />
-          Command Centre
+          Dashboard
         </p>
         <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
           {isAnonymous
             ? "Your 8-Minute Fix"
             : firstName
               ? `Hi, ${firstName}`
-              : "Command Centre"}
+              : "Dashboard"}
         </h1>
       </header>
 
@@ -327,7 +353,7 @@ export function CommandCentrePage() {
 
       {metricsForActiveCourse && recommended ? (
         <WhyThisTopicCard
-          courseCode={activeCourse?.code ?? "MTH 101"}
+          courseCode={recommended.courseCode}
           topicName={recommended.topicName}
           weekNumber={recommended.weekNumber}
           stepNumber={recommended.stepNumber}
@@ -340,6 +366,37 @@ export function CommandCentrePage() {
           Calculating your highest-yield study step…
         </div>
       ) : null}
+
+      {metricsForActiveCourse && recommendations.length > 0 && (
+        <section className="rounded-[6px] border border-divider bg-paper p-4" aria-labelledby="up-next-heading">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="up-next-heading" className="text-headline-md font-bold text-ink-primary">Up Next</h2>
+            <span className="text-label-sm text-ink-muted">Priority ranks 2–4</span>
+          </div>
+          {upNext.length > 0 ? (
+            <ol className="mt-3 space-y-2">
+              {upNext.map((topic, index) => (
+                <li key={`${topic.courseCode}:${topic.weekNumber}`}>
+                  <Link
+                    to={`/course/${encodeURIComponent(topic.courseCode)}/blueprint?week=${topic.weekNumber}&step=${topic.stepNumber}&focus=step`}
+                    className="flex min-h-16 items-center justify-between gap-3 rounded border border-divider bg-canvas p-3 transition-colors duration-state-change hover:bg-row-hover"
+                    aria-label={`Open ${topic.courseCode} week ${topic.weekNumber}: ${topic.topicName}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-label-sm font-semibold text-brand-teal">#{index + 2} · {topic.courseCode} · Week {topic.weekNumber}</span>
+                      <span className="block text-label-lg font-semibold text-ink-primary">{topic.topicName}</span>
+                      <span className="block text-body-sm text-ink-secondary">{topic.hasExamWeights ? `${topic.weightPct.toFixed(1)}% exam weight` : 'Exam weight unavailable'} · {topic.durationMinutes} min review</span>
+                    </span>
+                    <MaterialIcon name="arrow_forward" className="shrink-0 text-brand-navy" />
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-3 text-body-sm text-ink-secondary">You have no other topics queued yet.</p>
+          )}
+        </section>
+      )}
 
       <KpiStrip
         overallReadiness={metricsForActiveCourse ? readiness : 0}

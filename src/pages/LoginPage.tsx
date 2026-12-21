@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { supabase } from '../lib/supabase'
 import { MaterialIcon } from '../components/MaterialIcon'
@@ -9,7 +9,9 @@ type AuthMode = 'sign_in' | 'sign_up'
 export function LoginPage() {
   const { startJudgeDemo, actionLoading, error, clearError } = useAuth()
   const navigate = useNavigate()
-  const [mode, setMode] = useState<AuthMode>('sign_in')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const mode: AuthMode = searchParams.get('mode') === 'sign_up' ? 'sign_up' : 'sign_in'
+  const setMode = (nextMode: AuthMode) => setSearchParams(nextMode === 'sign_up' ? { mode: 'sign_up' } : {}, { replace: true })
   const [firstName, setFirstName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -27,7 +29,7 @@ export function LoginPage() {
     resetMessages()
     try {
       await startJudgeDemo()
-      navigate('/', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (demoError: unknown) {
       setFormError(
         demoError instanceof Error
@@ -43,7 +45,7 @@ export function LoginPage() {
     try {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin },
+        options: { redirectTo: `${window.location.origin}/dashboard` },
       })
       if (oauthError) {
         throw oauthError
@@ -72,7 +74,7 @@ export function LoginPage() {
         if (signInError) {
           throw signInError
         }
-        navigate('/', { replace: true })
+        navigate('/dashboard', { replace: true })
         return
       }
 
@@ -86,7 +88,7 @@ export function LoginPage() {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/`,
+          emailRedirectTo: `${window.location.origin}/dashboard`,
           data: {
             first_name: trimmedFirstName,
             full_name: trimmedFirstName,
