@@ -144,6 +144,12 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* Keep primary action labels legible even when the link base rule is inherited. */
+a.bg-brand-navy,
+button.bg-brand-navy {
+  color: #fff;
+}
+
 .material-symbols-outlined {
   display: inline-flex;
   align-items: center;

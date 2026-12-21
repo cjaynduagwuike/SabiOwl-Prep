@@ -191,7 +191,7 @@ export function MyLearningPage() {
           My Learning
         </h1>
         <p className="mt-2 text-body-md text-ink-secondary">
-          Your Step 2 profile and browser-local course selection.
+          Your profile, study plan, course progress, and practice history.
         </p>
       </header>
 

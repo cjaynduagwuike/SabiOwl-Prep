@@ -60,7 +60,7 @@ export function CourseWorkspacePage() {
     progress: Awaited<ReturnType<typeof rpcGetCourseProgress>>;
   } | null>(null);
   const [selectedWeekNumber, setSelectedWeekNumber] = useState<number>(
-    weekParam > 0 ? weekParam : 6,
+    weekParam > 0 ? weekParam : params.get("panel") === "guided" ? 0 : 6,
   );
   const [selectedExampleIndex, setSelectedExampleIndex] = useState(
     Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0,
@@ -76,15 +76,15 @@ export function CourseWorkspacePage() {
   const [panicMode, setPanicMode] = useState(false);
   const [todayMs] = useState(() => Date.now());
   const [workspaceTab, setWorkspaceTab] = useState<"blueprint" | "intelligence" | "guided" | "peer">(
-    isFocusMode ? "guided" : params.get("panel") === "intelligence" ? "intelligence" : "blueprint",
+    isFocusMode ? "guided" : params.get("panel") === "intelligence" ? "intelligence" : params.get("panel") === "guided" ? "guided" : "blueprint",
   );
 
   useEffect(() => {
-    setSelectedWeekNumber(weekParam > 0 ? weekParam : 6);
+    setSelectedWeekNumber(weekParam > 0 ? weekParam : params.get("panel") === "guided" ? 0 : 6);
     setSelectedExampleIndex(Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0);
     setActiveStepPosition(null);
-    if (isFocusMode) setWorkspaceTab("guided");
-  }, [course?.id, weekParam, exampleParam, stepParam, isFocusMode]);
+    if (isFocusMode || params.get("panel") === "guided") setWorkspaceTab("guided");
+  }, [course?.id, weekParam, exampleParam, stepParam, isFocusMode, search]);
 
   useEffect(() => {
     if (isFocusMode) setExpandedWorkspace(false);
@@ -193,6 +193,7 @@ export function CourseWorkspacePage() {
   const showFullFocusWorkspace = isFocusMode && expandedWorkspace && workspaceTab === "guided";
   const activeWeek =
     courseWeeks.find((w) => w.week_number === selectedWeekNumber) ??
+    (workspaceTab === "guided" ? courseWeeks.find((w) => parseWorkedExamples(w.worked_examples_json).length > 0) : null) ??
     courseWeeks[0] ??
     null;
   const workedExamples = activeWeek
@@ -309,6 +310,11 @@ export function CourseWorkspacePage() {
 
       {workspaceTab === "guided" && course && activeWeek && (
         <section className="space-y-3" aria-label="Guided worked example">
+          <label className="block text-label-sm font-semibold text-ink-primary">Topic
+            <select value={activeWeek.week_number} onChange={(event) => { setSelectedWeekNumber(Number(event.target.value)); setActiveStepPosition(null); }} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-ink-primary">
+              {courseWeeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}: {week.title}</option>)}
+            </select>
+          </label>
           {workedExamples.length > 1 && <label className="block text-label-sm font-semibold text-ink-primary">Worked example
             <select value={resolvedExampleIndex} onChange={(event) => { setSelectedExampleIndex(Number(event.target.value)); setActiveStepPosition(null); }} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3">
               {workedExamples.map((example, index) => <option key={`${index}-${example.title}`} value={index}>{example.title}</option>)}

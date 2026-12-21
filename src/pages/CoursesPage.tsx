@@ -32,15 +32,15 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
   const exam = examLabel(course.exam_date);
 
   return (
-    <article className={`flex flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-5 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
+    <article className={`flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-5 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
       <div className="space-y-4">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-label-sm font-bold text-brand-navy">{course.code}</span>
               {active && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active course</span>}
             </div>
-            <h2 className="mt-1 text-title-md font-bold text-ink-primary">{course.title}</h2>
+            <h2 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h2>
           </div>
           {status?.latestScore !== null && status?.latestScore !== undefined && (
             <span className="shrink-0 text-mono-metric font-bold text-brand-navy" aria-label={`Latest practice score ${status.latestScore}%`}>{Math.round(status.latestScore)}%</span>

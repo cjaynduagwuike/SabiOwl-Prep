@@ -7,6 +7,7 @@ import { CreatorPage } from './pages/CreatorPage'
 import { CourseWorkspacePage } from './pages/CourseWorkspacePage'
 import { CoursesPage } from './pages/CoursesPage'
 import { InsightsPage } from './pages/InsightsPage'
+import { InsightsCoursesPage } from './pages/InsightsCoursesPage'
 import { LoginPage } from './pages/LoginPage'
 import { LandingPage } from './pages/LandingPage'
 import { MyLearningPage } from './pages/MyLearningPage'
@@ -99,6 +100,14 @@ export default function App() {
         element={
           <ProtectedView>
             <CourseWorkspacePage />
+          </ProtectedView>
+        }
+      />
+      <Route
+        path="/insights"
+        element={
+          <ProtectedView>
+            <InsightsCoursesPage />
           </ProtectedView>
         }
       />

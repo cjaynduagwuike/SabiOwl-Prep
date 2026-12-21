@@ -342,7 +342,7 @@ export function CommandCentrePage() {
               <MaterialIcon name="arrow_forward" className="text-[15px]" />
             </Link>
             <Link
-              to={`/course/${encodeURIComponent(activeCourse.code)}/blueprint`}
+              to={`/course/${encodeURIComponent(activeCourse.code)}/blueprint?panel=guided`}
               className="inline-flex min-h-9 items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy"
             >
               Explore Guided Learning
