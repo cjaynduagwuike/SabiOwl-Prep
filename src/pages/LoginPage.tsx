@@ -129,7 +129,7 @@ export function LoginPage() {
       <div className="mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-[420px] flex-col justify-center">
         <div className="mb-6 text-center">
           <img
-            src="/sabiowl-logo.svg"
+            src="/sabiowl-mark.svg"
             alt="SabiOwl Prep"
             className="mx-auto h-36 w-36 object-contain"
           />

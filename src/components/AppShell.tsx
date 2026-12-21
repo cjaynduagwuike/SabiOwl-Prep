@@ -224,11 +224,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="flex min-w-0 shrink-0 items-center gap-2"
             aria-label="SabiOwl Prep Command Centre"
           >
-            <span className="h-9 w-9 shrink-0 overflow-hidden rounded bg-canvas">
+            <span className="h-9 w-9 shrink-0 overflow-hidden rounded">
               <img
-                src="/sabiowl-logo.svg"
+                src="/sabiowl-mark.svg"
                 alt=""
-                className="h-full w-full scale-[1.45] object-cover object-[50%_22%]"
+                className="h-full w-full object-contain"
               />
             </span>
             <span className="whitespace-nowrap text-[12px] font-extrabold text-brand-navy sm:text-title-md">
