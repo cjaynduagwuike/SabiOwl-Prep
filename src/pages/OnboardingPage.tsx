@@ -280,7 +280,7 @@ export function OnboardingPage() {
             <img
               src="/sabiowl-mark.svg"
               alt="SabiOwl Prep"
-              className="h-14 w-14 object-contain"
+              className="h-16 w-16 shrink-0 object-contain"
             />
             <span className="text-title-md font-extrabold text-brand-navy">
               SabiOwl <span className="font-semibold text-brand-teal">Prep</span>
