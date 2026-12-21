@@ -1,6 +1,6 @@
 # SabiOwl Prep
 
-Step 2 of SabiOwl Prep V1: a React, Vite, TypeScript, Tailwind CSS v4, and Supabase app shell with authentication, onboarding, protected routes, and Step 3 placeholders.
+A React, Vite, TypeScript, Tailwind CSS v4, and Supabase study app with authentication, adaptive course planning, Guided Learning, CBT practice, and course intelligence.
 
 ## Local development
 
@@ -10,11 +10,12 @@ Step 2 of SabiOwl Prep V1: a React, Vite, TypeScript, Tailwind CSS v4, and Supab
 
 The frontend accepts only the Supabase anon/publishable key. Never put a `service_role` key in a `VITE_` variable or browser code. Enable Anonymous Sign-Ins and configure Google OAuth redirect URLs in the Supabase Dashboard before testing those flows.
 
-## Routes in Step 2
+## Routes
 
 - `/login`
 - `/onboarding`
-- `/` — protected Command Centre
+- `/` — landing page
+- `/dashboard` — protected Command Centre
 - `/my-learning`
 - `/creator`
 - `/course/:code/blueprint`
@@ -25,4 +26,19 @@ The frontend accepts only the Supabase anon/publishable key. Never put a `servic
 
 To reset test user attempts, diagnostic runs, chalk checks, stumble pins, and difficulty ratings while preserving all schema tables and curriculum seed data (`institutions`, `departments`, `courses`, `blueprint_weeks`, `questions`, `question_answers`, and `stumble_bounties`), run [supabase/cleanup_test_data.sql](supabase/cleanup_test_data.sql) in the Supabase SQL Editor or via `psql` before onboarding real users.
 
-Course selection is stored in the current browser for Step 2; server-side enrollment is deferred to V1.1. Readiness, analytics, CBT, guided learning, and creator workflows remain placeholders.
+Course selection is stored in the current browser; server-side enrollment is deferred to V1.1.
+
+## Course intelligence matrix
+
+Apply [the illustrative CBT matrix migration](supabase/migrations/20261221000001_illustrative_cbt_matrix.sql) before rerunning [the MTH 101 seed](supabase/seed.sql). The migration adds a nullable illustrative failure-rate column and returns it from `get_course_intelligence` only for weeks without real graded cohort responses. The seed supplies values for Weeks 1–10. The Intelligence view retains its blind-rating gate and has a **Refresh results** button to fetch current RPC data; illustrative values are never counted as graded responses.
+
+## Guided Learning voice tutor
+
+The Guided Learning step canvas supports typed questions, browser speech recognition, and browser read-aloud. Deploy the authenticated `voice-tutor` Edge Function in [supabase/functions/voice-tutor/index.ts](supabase/functions/voice-tutor/index.ts) to enable server-grounded answers:
+
+```sh
+supabase functions deploy voice-tutor
+supabase secrets set GEMINI_API_KEY=your_key
+```
+
+`GEMINI_MODEL` is optional. The function uses a syllabus-grounded fallback when the key is absent or the model request fails. The client also falls back to the current worked-step explanation if the function has not been deployed. Provider keys belong in Supabase secrets, never in `VITE_` variables.
