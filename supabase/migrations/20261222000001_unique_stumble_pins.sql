@@ -9,24 +9,29 @@ where duplicate.user_id is not null
   and duplicate.step_index = original.step_index
   and (duplicate.created_at, duplicate.id) > (original.created_at, original.id);
 
-create unique index stumble_pins_one_per_student_step
+create unique index if not exists stumble_pins_one_per_student_step
   on public.stumble_pins (user_id, course_id, week_number, example_index, step_index);
 
+drop policy if exists "Read own stumble pins" on public.stumble_pins;
 create policy "Read own stumble pins" on public.stumble_pins
   for select to authenticated using (user_id = auth.uid());
 
--- Demo pins and orphaned pins do not contribute to real cohort activity.
+-- Preserve illustrative seed counts where no real student has pinned the step.
+-- Recalculate bounties with real pins from deduplicated, non-anonymous students.
 update public.stumble_bounties bounty
-set stumble_count = (
-  select count(*)::integer
+set stumble_count = real_counts.cnt
+from (
+  select pin.course_id, pin.week_number, pin.example_index, pin.step_index,
+    count(*)::integer as cnt
   from public.stumble_pins pin
   join auth.users student on student.id = pin.user_id
-  where pin.course_id = bounty.course_id
-    and pin.week_number = bounty.week_number
-    and pin.example_index = bounty.example_index
-    and pin.step_index = bounty.step_index
-    and coalesce(student.is_anonymous, false) = false
-);
+  where coalesce(student.is_anonymous, false) = false
+  group by pin.course_id, pin.week_number, pin.example_index, pin.step_index
+) real_counts
+where bounty.course_id = real_counts.course_id
+  and bounty.week_number = real_counts.week_number
+  and bounty.example_index = real_counts.example_index
+  and bounty.step_index = real_counts.step_index;
 
 create or replace function public.log_stumble_pin(
   p_course_id uuid,
@@ -44,9 +49,16 @@ declare
   v_user_id uuid := auth.uid();
   v_is_anon boolean := coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false);
   v_inserted uuid;
+  v_real_count integer;
   v_bounty public.stumble_bounties%rowtype;
 begin
   if v_user_id is null then raise exception 'not_authenticated'; end if;
+
+  -- Serialize different students pinning the same step. This also makes the
+  -- first real pin replace an illustrative seed count instead of adding to it.
+  perform pg_advisory_xact_lock(hashtextextended(
+    p_course_id::text || ':' || p_week_number || ':' || p_example_index || ':' || p_step_index, 0
+  ));
 
   insert into public.stumble_pins (user_id, course_id, week_number, example_index, step_index, note)
   values (v_user_id, p_course_id, p_week_number, p_example_index, p_step_index, p_note)
@@ -54,10 +66,17 @@ begin
   returning id into v_inserted;
 
   if v_inserted is not null and not v_is_anon then
+    select count(*)::integer into v_real_count
+    from public.stumble_pins pin
+    join auth.users student on student.id = pin.user_id
+    where pin.course_id = p_course_id and pin.week_number = p_week_number
+      and pin.example_index = p_example_index and pin.step_index = p_step_index
+      and coalesce(student.is_anonymous, false) = false;
+
     insert into public.stumble_bounties (course_id, week_number, example_index, step_index, stumble_count)
-    values (p_course_id, p_week_number, p_example_index, p_step_index, 1)
+    values (p_course_id, p_week_number, p_example_index, p_step_index, v_real_count)
     on conflict (course_id, week_number, example_index, step_index)
-    do update set stumble_count = public.stumble_bounties.stumble_count + 1
+    do update set stumble_count = excluded.stumble_count
     returning * into v_bounty;
   else
     select * into v_bounty from public.stumble_bounties
@@ -73,6 +92,9 @@ begin
   );
 end;
 $$;
+
+revoke execute on function public.log_stumble_pin(uuid, smallint, smallint, smallint, text) from public, anon;
+grant execute on function public.log_stumble_pin(uuid, smallint, smallint, smallint, text) to authenticated;
 
 -- A bounded, current snapshot for the general tutor. No conversation history is stored.
 create or replace function public.get_tutor_snapshot()
@@ -132,5 +154,5 @@ as $$
   );
 $$;
 
-revoke execute on function public.get_tutor_snapshot() from public;
+revoke execute on function public.get_tutor_snapshot() from public, anon;
 grant execute on function public.get_tutor_snapshot() to authenticated;

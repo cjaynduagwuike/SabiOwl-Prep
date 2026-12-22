@@ -19,10 +19,16 @@ begin
     raise exception 'test requires a blueprint week and two real users';
   end if;
 
+  insert into public.stumble_bounties (course_id, week_number, example_index, step_index, stumble_count)
+  values (course, week, 99, 99, 24)
+  on conflict (course_id, week_number, example_index, step_index)
+  do update set stumble_count = 24;
+
   perform set_config('request.jwt.claim.sub', first_user::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', first_user, 'is_anonymous', false)::text, true);
   result := public.log_stumble_pin(course, week, 99, 99, 'first');
   if (result ->> 'already_pinned')::boolean then raise exception 'first pin incorrectly marked duplicate'; end if;
+  if (result ->> 'stumble_count')::integer <> 1 then raise exception 'first real pin must replace illustrative count'; end if;
   result := public.log_stumble_pin(course, week, 99, 99, 'repeat');
   if not (result ->> 'already_pinned')::boolean then raise exception 'repeat pin should be idempotent'; end if;
 

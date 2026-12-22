@@ -1057,7 +1057,26 @@ begin
     (v_course_id, 1, 0, 1, 11, 'resolved', 'approved', now(),
      'The 7 students who like both subjects are sitting inside **both** circles—subtracting 7 removes the double-count.')
   on conflict (course_id, week_number, example_index, step_index) do update
-    set stumble_count = greatest(stumble_bounties.stumble_count, excluded.stumble_count),
+    set stumble_count = case
+          when exists (
+            select 1 from public.stumble_pins pin
+            join auth.users student on student.id = pin.user_id
+            where pin.course_id = stumble_bounties.course_id
+              and pin.week_number = stumble_bounties.week_number
+              and pin.example_index = stumble_bounties.example_index
+              and pin.step_index = stumble_bounties.step_index
+              and coalesce(student.is_anonymous, false) = false
+          ) then (
+            select count(distinct pin.user_id)::integer from public.stumble_pins pin
+            join auth.users student on student.id = pin.user_id
+            where pin.course_id = stumble_bounties.course_id
+              and pin.week_number = stumble_bounties.week_number
+              and pin.example_index = stumble_bounties.example_index
+              and pin.step_index = stumble_bounties.step_index
+              and coalesce(student.is_anonymous, false) = false
+          )
+          else greatest(stumble_bounties.stumble_count, excluded.stumble_count)
+        end,
         status = excluded.status,
         moderation_status = excluded.moderation_status,
         reviewed_at = excluded.reviewed_at,
