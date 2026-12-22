@@ -272,7 +272,7 @@ export function CreatorPage() {
             const isBusy = busyId === bounty.id;
             const stepHref = `/course/${encodeURIComponent(
               activeCourse?.code ?? "MTH 101",
-            )}/week/${bounty.week_number}?step=${bounty.step_index}`;
+            )}/week/${bounty.week_number}?example=${bounty.example_index}&step=${bounty.step_index}`;
 
             const statusBadge =
               bounty.moderation_status === "approved"
@@ -305,11 +305,11 @@ export function CreatorPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span
+                    {statusLabel !== "Open" && <span
                       className={`rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold leading-none ${statusBadge}`}
                     >
                       {statusLabel}
-                    </span>
+                    </span>}
                     <Link
                       to={stepHref}
                       className="rounded-[6px] border border-[#CBD5E1] bg-white px-2.5 py-1 text-[12px] font-medium leading-tight text-brand-navy transition-colors hover:bg-row-hover"

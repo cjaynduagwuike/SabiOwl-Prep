@@ -283,6 +283,14 @@ export function CourseWorkspacePage() {
   const targetStep = visiblePosition === null ? null : steps[visiblePosition] ?? null;
 
   useEffect(() => {
+    if (!isWeekView || stepParam === null || targetStep?.step_index !== stepParam) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("guided-worked-step")?.scrollIntoView({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isWeekView, stepParam, targetStep?.step_index, activeWeek?.week_number, resolvedExampleIndex]);
+
+  useEffect(() => {
     if (targetStep && user?.id && course?.id && activeWeek?.week_number) {
       markWeekStepViewed(user.id, course.id, activeWeek.week_number);
     }
@@ -489,7 +497,7 @@ export function CourseWorkspacePage() {
               <h2 className="text-body-md font-bold text-ink-primary">{activeExample.title}</h2>
               <MathText text={activeExample.problem} className="mt-1 text-body-sm text-ink-secondary" />
             </div>
-            {targetStep ? <GuidedLearningStepFlow
+            {targetStep ? <div id="guided-worked-step" className="scroll-mt-24"><GuidedLearningStepFlow
               key={`${course.id}:${activeWeek.week_number}:${resolvedExampleIndex}:${targetStep.step_index}`}
               courseCode={course.code}
               courseId={course.id}
@@ -510,7 +518,7 @@ export function CourseWorkspacePage() {
               approvedNote={approvedNote}
               localSessionPreviewNote={localSessionPreviewNote}
               onOpenVerifyModal={setVerifyCheckId}
-            /> : <button type="button" onClick={() => setActiveStepPosition(0)} className="min-h-11 w-full rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Play worked example</button>}
+            /></div> : <button type="button" onClick={() => setActiveStepPosition(0)} className="min-h-11 w-full rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Play worked example</button>}
           </> : <p className="text-body-sm text-ink-muted">No worked example is available for this week.</p>}
         </section>
       )}
