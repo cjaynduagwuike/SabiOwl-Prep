@@ -26,6 +26,7 @@ export function GeneralTutor() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const version = useRef(0);
   const log = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const voice = useVoiceTutor();
@@ -41,6 +42,16 @@ export function GeneralTutor() {
   useEffect(() => { if (session.token) sessionStorage.setItem(key, JSON.stringify(session)); else sessionStorage.removeItem(key); }, [key, session]);
   useEffect(() => { if (open) log.current?.scrollTo({ top: log.current.scrollHeight }); }, [open, session.turns, pending, answer]);
   useEffect(() => { if (open) close.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || panel.current?.contains(target) || launcher.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
+  }, [open]);
 
   function reset() {
     version.current += 1;
@@ -73,7 +84,7 @@ export function GeneralTutor() {
       <img src="/sabiowl-wave.svg" alt="" aria-hidden="true" className="mr-2 inline-block h-7 w-7 align-middle" />
       <span className="align-middle">Ask SabiOwl</span>
     </button>
-    {open && <section id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { setOpen(false); launcher.current?.focus(); } }}
+    {open && <section ref={panel} id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { setOpen(false); launcher.current?.focus(); } }}
       className="fixed bottom-36 right-3 z-50 flex h-[min(560px,calc(100dvh-10rem))] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border border-divider bg-paper shadow-xl lg:bottom-20 lg:right-6 lg:h-[min(580px,calc(100dvh-7rem))]">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-divider px-4 py-3">
         <div className="flex min-w-0 items-center gap-2"><img src="/sabiowl-wave.svg" alt="" className="h-10 w-10 shrink-0 object-contain" /><div><h2 className="font-bold text-brand-navy">SabiOwl</h2><p className="text-label-sm text-ink-secondary">Ask about your learning and practice</p></div></div>
