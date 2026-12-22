@@ -43,7 +43,7 @@ function readCourseHours(userId: string | undefined, courseId: string | undefine
 
 export function CourseWorkspacePage() {
   const { code = "MTH 101", week } = useParams();
-  const { search, pathname } = useLocation();
+  const { search, pathname, state } = useLocation();
   const navigate = useNavigate();
   const { user, isAnonymous, profile, refreshProfile } = useAuth();
   const { availableCourses, activeCourse, selectedCourses } = useCourses();
@@ -63,6 +63,12 @@ export function CourseWorkspacePage() {
   const isWeekView = pathname.includes("/week/");
   const routeTab = pathname.endsWith("/guided") ? "guided" : "blueprint";
   const courseRoot = `/course/${encodeURIComponent(course?.code ?? normalizedCode)}`;
+  const weekOrigin = state?.weekOrigin === "blueprint" || state?.weekOrigin === "guided" ? state.weekOrigin as "blueprint" | "guided" : null;
+  const weekReturn = weekOrigin === "guided"
+    ? { to: `${courseRoot}/guided`, label: "Back to Guided Learning" }
+    : weekOrigin === "blueprint"
+      ? { to: `${courseRoot}/blueprint`, label: "Back to Blueprint" }
+      : { to: `${courseRoot}/blueprint`, label: "Course Blueprint" };
 
   const [loadedCourseData, setLoadedCourseData] = useState<{
     courseId: string;
@@ -191,7 +197,7 @@ export function CourseWorkspacePage() {
       syncing={syncing}
       syncError={syncError}
       canSync={selectedCourses.length <= 1 && weeklyHours !== profile?.weekly_budget_hours}
-      onSelectWeek={(weekNumber) => navigate(`${courseRoot}/week/${weekNumber}`)}
+      onSelectWeek={(weekNumber) => navigate(`${courseRoot}/week/${weekNumber}`, { state: { weekOrigin: "guided" } })}
       courseCode={course?.code ?? normalizedCode}
       onModeChange={setPanicMode}
     />
@@ -294,7 +300,7 @@ export function CourseWorkspacePage() {
         </div>
       </nav>}
 
-      {isWeekView && <Link to={`${courseRoot}/guided`} className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">← Back to Guided Learning</Link>}
+      {isWeekView && <Link to={weekReturn.to} className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">← {weekReturn.label}</Link>}
 
 
       {loading && (
@@ -326,6 +332,7 @@ export function CourseWorkspacePage() {
                 <Link
                   key={w.id}
                   to={`${courseRoot}/week/${w.week_number}`}
+                  state={{ weekOrigin: "blueprint" }}
                   className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4 text-left transition-colors hover:border-brand-navy hover:bg-row-hover"
                 >
                   <div className="min-w-0 space-y-1.5">
@@ -365,7 +372,7 @@ export function CourseWorkspacePage() {
       {isWeekView && course && activeWeek && (
         <section className="space-y-3" aria-label="Guided worked example">
           <label className="block text-label-sm font-semibold text-ink-primary">Topic
-            <select value={activeWeek.week_number} onChange={(event) => navigate(`${courseRoot}/week/${event.target.value}`)} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-ink-primary">
+            <select value={activeWeek.week_number} onChange={(event) => navigate(`${courseRoot}/week/${event.target.value}`, { state: { weekOrigin } })} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-ink-primary">
               {courseWeeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}: {week.title}</option>)}
             </select>
           </label>
@@ -410,7 +417,7 @@ export function CourseWorkspacePage() {
         <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="guided-section-heading">
           <h2 id="guided-section-heading" className="text-headline-md font-bold text-ink-primary">Guided Learning</h2>
           <p className="text-body-sm text-ink-secondary">Choose a week to open its full lesson and worked examples.</p>
-          <div className="grid gap-3 md:grid-cols-2">{courseWeeks.map((item) => <Link key={item.id} to={`${courseRoot}/week/${item.week_number}`} className="rounded-lg border border-divider bg-paper p-4 hover:border-brand-navy hover:bg-row-hover"><span className="text-label-sm font-bold text-brand-teal">WEEK {item.week_number}</span><span className="mt-1 block text-body-md font-semibold text-ink-primary">{item.title}</span></Link>)}</div>
+          <div className="grid gap-3 md:grid-cols-2">{courseWeeks.map((item) => <Link key={item.id} to={`${courseRoot}/week/${item.week_number}`} state={{ weekOrigin: "guided" }} className="rounded-lg border border-divider bg-paper p-4 hover:border-brand-navy hover:bg-row-hover"><span className="text-label-sm font-bold text-brand-teal">WEEK {item.week_number}</span><span className="mt-1 block text-body-md font-semibold text-ink-primary">{item.title}</span></Link>)}</div>
           {courseWeeks.length === 0 && <p className="text-body-sm text-ink-muted">Guided lessons are not available for this course yet.</p>}
         </section>
       )}
