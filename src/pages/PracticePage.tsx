@@ -497,32 +497,32 @@ export function PracticePage() {
   };
 
   return (
-    <div className={phase.kind === "select" ? "space-y-4" : "space-y-6"}>
+    <div className={phase.kind === "running" ? "space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
       <nav aria-label="Practice progression" className="grid grid-cols-2 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[640px] sm:grid-cols-4">
         {(["Setup", "Active drill", "Step check", "Review"] as const).map((stage, index) => {
           const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 3;
           const missedWeek = phase.kind === "review" ? phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number : null;
-          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/week/${missedWeek}`} target="_blank" rel="noopener noreferrer" title={`Open Week ${missedWeek} guided steps in a new tab`} className="rounded bg-row-hover px-1 py-2 text-brand-navy underline">Step check · W{missedWeek}</Link>;
+          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/week/${missedWeek}`} target="_blank" rel="noopener noreferrer" title={`Open Week ${missedWeek} guided steps in a new tab`} className="rounded px-1 py-2 text-ink-secondary underline hover:bg-row-hover hover:text-brand-navy">Step check · W{missedWeek}</Link>;
           const hint = index === 2 ? "Open a missed question in Review to find its guided step." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
           return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 ${phase.kind === "select" ? "py-1.5" : "py-2"} ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
         })}
       </nav>
-      <header className={`border-b border-divider ${phase.kind === "select" ? "pb-3" : "pb-5"}`}>
+      <header className={`border-b border-divider ${phase.kind === "running" ? "pb-2" : phase.kind === "select" ? "pb-3" : "pb-5"}`}>
         <p className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
           CBT Arena
         </p>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className={`flex flex-wrap justify-between gap-2 ${phase.kind === "running" ? "items-center" : "items-baseline"}`}>
           <div>
-            <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
+            <h1 className={`display-heading font-bold text-ink-primary ${phase.kind === "running" ? "text-headline-md" : "text-headline-lg tracking-headline-lg"}`}>
               Practice
             </h1>
-            <p className="mt-1 text-body-md text-ink-secondary">
+            <p className={`${phase.kind === "running" ? "text-body-sm" : "mt-1 text-body-md"} text-ink-secondary`}>
               {course ? `${course.code} · ${course.title}` : normalizedCode}
             </p>
           </div>
 
-          <Link
+          {phase.kind !== "running" && <Link
             to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}
             target="_blank"
             rel="noopener noreferrer"
@@ -530,7 +530,7 @@ export function PracticePage() {
           >
             Open Blueprint Reader in new tab
             <MaterialIcon name="arrow_forward" className="text-[16px]" />
-          </Link>
+          </Link>}
         </div>
       </header>
 

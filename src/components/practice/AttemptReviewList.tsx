@@ -185,10 +185,12 @@ export function AttemptReviewList({
                     return (
                       <div
                         key={key}
-                        className={`rounded-[4px] border px-3 py-2 text-body-sm ${optClass}`}
+                        className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[4px] border px-3 py-2 text-body-sm ${optClass}`}
                       >
-                        <span className="font-mono font-bold">{key}.</span>{" "}
+                        <span className="font-mono font-bold">{key}.</span>
                         <MathText text={stripOptionPrefix(optText, key)} />
+                        {isSelectedWrong && <span className="ml-auto rounded-full border border-alert-crimson-border bg-paper px-2 py-0.5 text-label-sm font-semibold text-alert-crimson">Your answer</span>}
+                        {isCorrectOpt && <span className="ml-auto rounded-full border border-badge-border bg-paper px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Correct answer</span>}
                       </div>
                     );
                   })}

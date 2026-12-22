@@ -104,6 +104,7 @@ export function CalibrationSummaryPanel({
                   ? `+${calibration.kappa}`
                   : calibration.kappa}
               </p>
+              <p className={`text-label-sm font-semibold ${kappaTone}`}>{calibrationStatus.label}</p>
               <p className="font-mono text-mono-sm text-ink-muted">
                 How well certainty matched answers
               </p>

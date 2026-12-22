@@ -229,7 +229,7 @@ export function CbtRunner({
   const isTimeLow = isTimedMode && remainingSeconds <= 120;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {focusedItemMissing && <p role="status" className="rounded border border-divider bg-canvas p-3 text-body-sm text-ink-secondary">That item was not included in this drill set. You can continue with the available weak spots.</p>}
       {/* Top Runner Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-divider bg-paper px-4 py-2.5">
@@ -277,8 +277,8 @@ export function CbtRunner({
       </div>
 
       {/* Main Question Card */}
-      <section className="space-y-4 rounded-[6px] border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4">
-        <div className="flex items-center justify-between gap-2 border-b border-divider pb-3">
+      <section className="space-y-3 rounded-[6px] border border-divider border-l-[3px] border-l-brand-navy bg-paper p-3">
+        <div className="flex items-center justify-between gap-2 border-b border-divider pb-2">
           <span className="inline-flex items-center rounded-[4px] border border-badge-border bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">
             Week {currentQuestion.week_number}
           </span>
@@ -296,12 +296,12 @@ export function CbtRunner({
           </button>
         </div>
 
-        <div className="rounded-[4px] border border-divider bg-canvas p-3.5 text-body-md text-ink-primary">
+        <div className="rounded-[4px] border border-divider bg-canvas p-3 text-body-md text-ink-primary">
           <MathText text={currentQuestion.stem} />
         </div>
 
         {/* Options A-D */}
-        <div className="space-y-2" role="radiogroup" aria-label="Answer options">
+        <div className="space-y-1.5" role="radiogroup" aria-label="Answer options">
           {currentQuestion.options.map((optText, idx) => {
             const key = OPTION_KEYS[idx] ?? "A";
             const isSelected = selectedOption === key;
@@ -313,7 +313,7 @@ export function CbtRunner({
                 aria-checked={isSelected}
                 disabled={submitting}
                 onClick={() => handleSelectOption(key)}
-                className={`flex min-h-11 w-full items-start gap-3 rounded-[4px] border px-3.5 py-2.5 text-left text-body-md transition-colors duration-state-change ${
+                className={`flex min-h-10 w-full items-start gap-3 rounded-[4px] border px-3 py-2 text-left text-body-md transition-colors duration-state-change ${
                   isSelected
                     ? "border-brand-navy bg-row-hover font-semibold text-brand-navy"
                     : "border-divider bg-paper text-ink-primary hover:bg-row-hover"
@@ -329,7 +329,7 @@ export function CbtRunner({
         </div>
 
         {/* Required Confidence Calibration Selector */}
-        <div className="border-t border-divider pt-3">
+        <div className="border-t border-divider pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-label-lg font-semibold text-ink-primary">
               Confidence Calibration{" "}
@@ -344,7 +344,7 @@ export function CbtRunner({
             )}
           </div>
 
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
             <button
               type="button"
               disabled={submitting}
