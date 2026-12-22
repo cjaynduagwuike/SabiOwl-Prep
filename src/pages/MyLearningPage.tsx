@@ -2,6 +2,9 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { StudySlider } from "../components/StudySlider";
+import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
+import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
+import { rpcGetCourseIntelligence, rpcGetCourseProgress } from "../lib/rpc";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
@@ -9,6 +12,7 @@ import type { AttemptMode } from "../types/database";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 type HistoryItem = { id: string; course_id: string; mode: AttemptMode; score: number | null; total: number | null; submitted_at: string | null };
+type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
 
 const PRACTICE_MODE_LABELS: Record<AttemptMode, string> = {
   free_sample: "Free Sample Diagnostic",
@@ -41,6 +45,8 @@ export function MyLearningPage() {
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [courseStatuses, setCourseStatuses] = useState<Record<string, CourseStatus>>({});
+  const [courseStatusError, setCourseStatusError] = useState<string | null>(null);
   const budget = budgetHours ?? profile?.weekly_budget_hours ?? 6;
   const allocated = selectedCourses.reduce((sum, course) => sum + (allocations[course.id] ?? 0), 0);
   const remaining = Math.round((budget - allocated) * 10) / 10;
@@ -56,6 +62,26 @@ export function MyLearningPage() {
       return [course.id, typeof stored === "number" && Number.isFinite(stored) ? stored : fallback] as const;
     })));
   }, [user?.id, selectedCourses, profile?.weekly_budget_hours]);
+
+  useEffect(() => {
+    if (!user?.id || selectedCourses.length === 0) return;
+    let cancelled = false;
+    setCourseStatusError(null);
+    void Promise.all(selectedCourses.map(async (course) => {
+      const [weeks, progress, intel] = await Promise.all([
+        supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
+        rpcGetCourseProgress(course.id),
+        rpcGetCourseIntelligence(course.id),
+      ]);
+      if (weeks.error) throw weeks.error;
+      return [course.id, computeCourseCardMetrics(weeks.data ?? [], progress, intel, getViewedStepWeeks(user.id, course.id))] as const;
+    })).then((entries) => {
+      if (!cancelled) setCourseStatuses(Object.fromEntries(entries));
+    }).catch((cause: unknown) => {
+      if (!cancelled) setCourseStatusError(cause instanceof Error ? cause.message : "Course progress could not be loaded.");
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, selectedCourses]);
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
@@ -193,221 +219,106 @@ export function MyLearningPage() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      <header className="border-b border-divider pb-5 lg:col-span-12">
-        <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-          <MaterialIcon name="school" className="text-[17px]" />
-          Account & preferences
-        </p>
-        <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-          My Learning
-        </h1>
-        <p className="mt-2 text-body-md text-ink-secondary">
-          Your profile, study plan, course progress, and practice history.
-        </p>
+    <div className="min-w-0 space-y-4 overflow-x-hidden pb-24">
+      <header className="border-b border-divider pb-4">
+        <p className="flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal"><MaterialIcon name="school" className="text-[17px]" />Account & preferences</p>
+        <h1 className="mt-1 display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">My Learning</h1>
+        <p className="mt-1 text-body-sm text-ink-secondary">Your courses, practice, and study plan in one place.</p>
       </header>
 
-      <section
-        className="border-b border-divider pb-5 lg:col-span-5"
-        aria-labelledby="profile-photo-heading"
-      >
-        <h2
-          id="profile-photo-heading"
-          className="text-headline-md font-bold text-ink-primary"
-        >
-          Profile photo
-        </h2>
-        <div className="mt-3 flex flex-wrap items-center gap-4">
-          <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full border border-divider bg-brand-navy text-title-md font-bold text-on-brand-navy">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt="Profile"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              initials
-            )}
+      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-label="Profile and academic details">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border border-divider bg-brand-navy text-title-md font-bold text-on-brand-navy">
+            {avatarUrl ? <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" /> : initials}
           </span>
-
-          {isAnonymous ? (
-            <div className="space-y-2"><p className="text-body-sm text-ink-muted">Sign in with Google or email to upload a custom profile photo.</p><button type="button" onClick={() => void signOut().then(() => navigate("/login")).catch((cause: unknown) => setAvatarError(cause instanceof Error ? cause.message : "Could not open sign in."))} className="inline-flex min-h-10 items-center rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Sign in</button></div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover">
-                <MaterialIcon name="upload" className="text-[16px]" />
-                {uploadingAvatar ? "Uploading…" : "Upload photo"}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  disabled={uploadingAvatar}
-                  onChange={(event) => void handleAvatarUpload(event)}
-                  className="sr-only"
-                />
-              </label>
-
-              {profile?.avatar_url && (
-                <button
-                  type="button"
-                  disabled={uploadingAvatar}
-                  onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex min-h-9 items-center gap-1 rounded border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-ink-secondary hover:bg-row-hover disabled:opacity-50"
-                >
-                  Remove
-                </button>
-              )}
+          <div className="min-w-0 flex-1">
+            <p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Profile & Academic</p>
+            <div className="mt-1 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-primary">
+              <span className="min-w-0 break-words"><span className="text-ink-muted">Institution</span> · {profile?.institution?.name ?? "Not set"}</span>
+              <span className="min-w-0 break-words"><span className="text-ink-muted">Department</span> · {profile?.department?.name ?? "Not set"}</span>
+              <span><span className="text-ink-muted">Level</span> · {profile?.level == null ? "Not set" : `${profile.level}L`}</span>
             </div>
-          )}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {isAnonymous ? <button type="button" onClick={() => void signOut().then(() => navigate("/login")).catch((cause: unknown) => setAvatarError(cause instanceof Error ? cause.message : "Could not open sign in."))} className="inline-flex min-h-11 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Sign in to sync</button> : <>
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
+                <MaterialIcon name="upload" className="text-[16px]" />{uploadingAvatar ? "Uploading…" : "Upload photo"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingAvatar} onChange={(event) => void handleAvatarUpload(event)} className="sr-only" />
+              </label>
+              {profile?.avatar_url && <button type="button" disabled={uploadingAvatar} onClick={() => void handleRemoveAvatar()} className="inline-flex min-h-10 items-center rounded border border-divider px-3 py-2 text-label-sm font-semibold text-ink-secondary hover:bg-row-hover disabled:opacity-50">Remove</button>}
+            </>}
+          </div>
         </div>
-        {avatarMessage && (
-          <p className="mt-2 text-body-sm text-brand-teal" role="status">
-            {avatarMessage}
-          </p>
-        )}
-        {avatarError && (
-          <p className="mt-2 text-body-sm text-alert-crimson" role="alert">
-            {avatarError}
-          </p>
-        )}
+        {avatarMessage && <p className="mt-2 text-body-sm text-brand-teal" role="status">{avatarMessage}</p>}
+        {avatarError && <p className="mt-2 text-body-sm text-alert-crimson" role="alert">{avatarError}</p>}
       </section>
 
-      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-7" aria-labelledby="study-plan-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Weekly study plan</h2><p className="mt-1 text-body-sm text-ink-secondary">Set your total study time and allocate it across your selected courses.</p></div>
-          <span className="rounded bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">{allocated.toFixed(1)} / {budget.toFixed(1)} hrs allocated</span>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 lg:col-span-7">
+          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="course-progress-heading">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="course-progress-heading" className="text-headline-md font-bold text-ink-primary">Course Progress</h2>
+              {selectedCourses.length > 1 && <label className="min-w-0 text-label-sm font-semibold text-ink-secondary">Active course <select value={activeCourse?.id ?? ""} onChange={(event) => handleCourseChange(event.target.value)} className="ml-2 min-h-10 max-w-full rounded border border-divider bg-paper px-2 text-ink-primary">{selectedCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
+            </div>
+            {courseStatusError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{courseStatusError}</p>}
+            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is available for this academic context yet.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
+              const status = courseStatuses[course.id];
+              const isActive = activeCourse?.id === course.id;
+              return <article key={course.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-label-sm font-bold text-brand-teal">{course.code}</span>{isActive && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active</span>}</div><h3 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h3></div>
+                  <span className="shrink-0 font-mono text-title-md font-bold tabular-nums text-brand-navy">{status?.readinessPct == null ? "—" : `${Math.round(status.readinessPct)}%`}</span>
+                </div>
+                <p className="mt-1 text-body-sm text-ink-secondary">Readiness · {status ? `${status.coveredWeeks} of ${status.totalWeeks} weeks completed` : "Loading progress…"}</p>
+                {status && status.totalWeeks > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} weeks completed`} aria-valuenow={status.coveredWeeks} aria-valuemin={0} aria-valuemax={status.totalWeeks}><div className="h-full rounded-full bg-brand-teal" style={{ width: `${(status.coveredWeeks / status.totalWeeks) * 100}%` }} /></div>}
+                <Link to={`/course/${encodeURIComponent(course.code)}/guided`} className="mt-2 inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline underline-offset-2">Continue Learning →</Link>
+              </article>;
+            })}</div>}
+          </section>
+
+          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
+            <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent Practice History</h2>
+            <p className="mt-1 text-body-sm text-ink-secondary">Review your completed attempts and next steps.</p>
+            {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
+            {history.length === 0 && !historyError ? <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p> : <div className="mt-3 divide-y divide-divider">{history.map((item) => {
+              const course = selectedCourses.find((entry) => entry.id === item.course_id);
+              if (!course) return null;
+              const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Score unavailable";
+              return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-w-0 min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span className="min-w-0"><strong className="block break-words text-ink-primary">{course.code} · {PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><span className="shrink-0 font-semibold text-brand-navy">Review →</span></Link>;
+            })}</div>}
+          </section>
         </div>
-        <label htmlFor="global-weekly-budget" className="mt-4 flex justify-between gap-3 text-label-sm font-semibold text-ink-primary"><span>Global weekly budget</span><span>{budget.toFixed(1)} hours</span></label>
-        <StudySlider id="global-weekly-budget" min={1} max={40} step={0.5} value={budget} onChange={setBudgetHours} />
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-body-sm"><span className={remaining < 0 ? "text-alert-crimson" : "text-ink-secondary"}>{remaining < 0 ? `${Math.abs(remaining).toFixed(1)} hours over budget` : `${remaining.toFixed(1)} hours unallocated`}</span>{!isAnonymous && <button type="button" disabled={savingBudget || budget === profile?.weekly_budget_hours} onClick={() => void saveBudget()} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy disabled:opacity-50">{savingBudget ? "Saving…" : "Save budget"}</button>}</div>
-        {isAnonymous && <p className="mt-2 text-body-sm text-ink-muted">Sign in to save the global budget to your profile. Course allocations stay in this browser.</p>}
-        {budgetMessage && <p role="status" className="mt-2 text-body-sm text-badge-ink">{budgetMessage}</p>}
-        {budgetError && <p role="alert" className="mt-2 text-body-sm text-alert-crimson">{budgetError}</p>}
-        <div className="mt-5 space-y-4 border-t border-divider pt-4">
-          <h3 className="text-title-md font-bold text-ink-primary">Course hour allocation</h3>
-          {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id}><label htmlFor={`hours-${course.id}`} className="flex justify-between gap-2 text-body-sm font-semibold"><span>{course.code} · {course.title}</span><span>{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><StudySlider id={`hours-${course.id}`} min={0} max={budget} step={0.5} value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(value) => changeAllocation(course.id, value)} /></div>)}
-          <p className="text-body-sm text-ink-muted">Course allocations are saved in this browser.</p>
-        </div>
-      </section>
 
-      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-7" aria-labelledby="learning-history-heading">
-        <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent practice history</h2>
-        <p className="mt-1 text-body-sm text-ink-secondary">Return to a completed attempt to review your answers and next steps.</p>
-        {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
-        {history.length === 0 && !historyError ? <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p> : <div className="mt-3 divide-y divide-divider">{history.map((item) => {
-          const course = selectedCourses.find((entry) => entry.id === item.course_id);
-          if (!course) return null;
-          const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Review available";
-          return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span><strong className="text-ink-primary">{course.code} · {PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><MaterialIcon name="arrow_forward" className="text-[17px] text-brand-navy" /></Link>;
-        })}</div>}
-      </section>
+        <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-5" aria-labelledby="study-plan-heading">
+          <h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Study Plan & Preferences</h2>
+          <p className="mt-1 text-body-sm text-ink-secondary">Set weekly hours and allocate time across your courses.</p>
+          <div className="mt-4 rounded-lg bg-canvas p-3">
+            <label htmlFor="global-weekly-budget" className="flex flex-wrap justify-between gap-2 text-label-sm font-semibold text-ink-primary"><span>Weekly study budget</span><strong className="tabular-nums text-brand-navy">{budget.toFixed(1)} hours</strong></label>
+            <div className="min-w-0"><StudySlider id="global-weekly-budget" min={1} max={40} step={0.5} value={budget} onChange={setBudgetHours} /></div>
+            <div className="flex flex-wrap gap-2" aria-label="Adjust weekly study budget">
+              <button type="button" disabled={budget <= 1} onClick={() => setBudgetHours(Math.max(1, budget - 0.5))} className="min-h-11 flex-1 rounded border border-divider bg-paper px-2 text-label-sm font-semibold text-brand-navy disabled:opacity-40">−0.5 hr</button>
+              <button type="button" disabled={budget >= 40} onClick={() => setBudgetHours(Math.min(40, budget + 0.5))} className="min-h-11 flex-1 rounded border border-divider bg-paper px-2 text-label-sm font-semibold text-brand-navy disabled:opacity-40">+0.5 hr</button>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Weekly study budget presets">{[3, 6, 10, 15].map((hours) => <button key={hours} type="button" aria-pressed={budget === hours} onClick={() => setBudgetHours(hours)} className={`min-h-9 rounded-full border px-3 text-label-sm font-semibold ${budget === hours ? "border-brand-navy bg-row-hover text-brand-navy" : "border-divider bg-paper text-ink-secondary"}`}>{hours} hrs</button>)}</div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-body-sm"><span className={remaining < 0 ? "text-alert-crimson" : "text-ink-secondary"}>{allocated.toFixed(1)} / {budget.toFixed(1)} hrs allocated · {remaining < 0 ? `${Math.abs(remaining).toFixed(1)} over` : `${remaining.toFixed(1)} left`}</span>{!isAnonymous && <button type="button" disabled={savingBudget || budget === profile?.weekly_budget_hours} onClick={() => void saveBudget()} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy disabled:opacity-50">{savingBudget ? "Saving…" : "Save budget"}</button>}</div>
+          {isAnonymous && <p className="mt-2 text-body-sm text-ink-muted">Sign in to save the budget to your profile. Course allocations stay in this browser.</p>}
+          {budgetMessage && <p role="status" className="mt-2 text-body-sm text-badge-ink">{budgetMessage}</p>}
+          {budgetError && <p role="alert" className="mt-2 text-body-sm text-alert-crimson">{budgetError}</p>}
+          <div className="mt-5 space-y-3 border-t border-divider pt-4">
+            <h3 className="text-title-md font-bold text-ink-primary">Course hour allocation</h3>
+            {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id} className="min-w-0"><label htmlFor={`hours-${course.id}`} className="flex min-w-0 flex-wrap justify-between gap-1 text-body-sm font-semibold"><span className="min-w-0 break-words">{course.code} · {course.title}</span><span className="shrink-0">{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><StudySlider id={`hours-${course.id}`} min={0} max={budget} step={0.5} value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(value) => changeAllocation(course.id, value)} /></div>)}
+            <p className="text-body-sm text-ink-muted">Course allocations are saved in this browser.</p>
+          </div>
+          <div className="mt-5 border-t border-divider pt-4">
+            <h3 className="text-title-md font-bold text-ink-primary">Study preferences</h3>
+            <p className="mt-2 text-body-sm text-ink-secondary">Study pace · <span className="font-semibold capitalize text-ink-primary">{profile?.study_pace ?? "Not set"}</span></p>
+            <Link to="/onboarding" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"><MaterialIcon name="tune" className="text-[18px]" />Edit Study Preferences</Link>
+          </div>
+        </section>
+      </div>
 
-      <section className="min-w-0 lg:col-span-5" aria-labelledby="active-course-heading">
-        <h2
-          id="active-course-heading"
-          className="text-headline-md font-bold text-ink-primary"
-        >
-          Active course
-        </h2>
-        {loading ? (
-          <p className="mt-3 text-body-sm text-ink-secondary" role="status">
-            Loading your course catalog…
-          </p>
-        ) : selectedCourses.length === 0 ? (
-          <p className="mt-3 border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
-            No course is available for this academic context yet.
-          </p>
-        ) : (
-          <label className="mt-3 block">
-            <span className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
-              Choose from your selected courses
-            </span>
-            <select
-              value={activeCourse?.id ?? ""}
-              onChange={(event) => handleCourseChange(event.target.value)}
-              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
-            >
-              {selectedCourses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.code} · {course.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {activeCourse && (
-          <Link
-            to={`/course/${encodeURIComponent(activeCourse.code)}/blueprint`}
-            className="mt-3 inline-flex items-center gap-2 text-label-sm font-semibold text-brand-navy underline underline-offset-2"
-          >
-            Open {activeCourse.code} Blueprint Reader
-            <MaterialIcon name="arrow_forward" className="text-[17px]" />
-          </Link>
-        )}
-      </section>
-
-      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-12">
-        <h2 className="text-headline-md font-bold text-ink-primary">
-          Study preferences
-        </h2>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-2 [&_dt]:text-label-sm [&_dt]:uppercase [&_dt]:tracking-wide [&_dd]:mt-2 [&_dd]:text-body-md [&_dd]:font-semibold">
-          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
-            <dt className="font-semibold text-ink-muted">Institution</dt>
-            <dd className="text-ink-primary">
-              {profile?.institution?.name ?? "Not set"}
-            </dd>
-          </div>
-          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
-            <dt className="font-semibold text-ink-muted">Department</dt>
-            <dd className="text-ink-primary">
-              {profile?.department?.name ?? "Not set"}
-            </dd>
-          </div>
-          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
-            <dt className="font-semibold text-ink-muted">Level</dt>
-            <dd className="text-ink-primary">
-              {profile?.level === null || profile?.level === undefined
-                ? "Not set"
-                : `${profile.level}L`}
-            </dd>
-          </div>
-          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
-            <dt className="font-semibold text-ink-muted">Study pace</dt>
-            <dd className="capitalize text-ink-primary">
-              {profile?.study_pace ?? "Not set"}
-            </dd>
-          </div>
-          <div className="rounded-lg border border-divider bg-canvas p-4 text-body-sm">
-            <dt className="font-semibold text-ink-muted">Weekly budget</dt>
-            <dd className="text-ink-primary">
-              {profile?.weekly_budget_hours ?? "Not set"} hours
-            </dd>
-          </div>
-        </dl>
-        <Link
-          to="/onboarding"
-          className="mt-3 inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy transition-colors duration-state-change hover:bg-row-hover"
-        >
-          <MaterialIcon name="tune" className="text-[18px]" />
-          Edit Study Preferences
-        </Link>
-      </section>
-
-
-      {error && (
-        <div
-          className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3"
-          role="alert"
-        >
-          <p className="text-body-sm text-alert-crimson">{error}</p>
-          <button
-            type="button"
-            className="mt-2 text-label-sm font-semibold text-alert-crimson underline"
-            onClick={clearError}
-          >
-            Dismiss error
-          </button>
-        </div>
-      )}
+      {error && <div className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3" role="alert"><p className="text-body-sm text-alert-crimson">{error}</p><button type="button" className="mt-2 text-label-sm font-semibold text-alert-crimson underline" onClick={clearError}>Dismiss error</button></div>}
     </div>
   );
 }

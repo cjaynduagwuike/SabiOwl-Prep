@@ -27,7 +27,7 @@ export function PersonalIntelligence({ weeks, topics, courseRoot }: { weeks: Wee
       </section>
     </div>
     <section>
-      <h3 className="text-title-md font-bold text-ink-primary">Highest-ROI Study Order</h3>
+      <h3 className="text-title-md font-bold text-ink-primary">Best topics to study first</h3>
       <p className="mt-1 text-body-sm text-ink-secondary">Ranked by study priority per minute, using your available progress and the course exam weight.</p>
       <ol className="mt-3 grid gap-3 md:grid-cols-2">{ranked.map((topic, index) => {
         const week = byWeek.get(topic.weekNumber);
@@ -36,7 +36,7 @@ export function PersonalIntelligence({ weeks, topics, courseRoot }: { weeks: Wee
         return <li key={topic.weekNumber} className="min-w-0 rounded-lg border border-divider bg-paper p-4">
           <div className="flex items-start justify-between gap-2"><div className="min-w-0 flex-1"><p className="text-label-sm font-bold text-brand-teal">#{index + 1} · WEEK {topic.weekNumber}</p><h4 className="text-body-md font-bold text-ink-primary">{topic.title}</h4></div>{week.difficulty_responses === 0 || week.cbt_attempts_count === 0 ? <span className="shrink-0 whitespace-nowrap rounded-full bg-badge-fill px-2 py-1 text-label-sm font-semibold text-badge-ink">Illustrative Estimate</span> : null}</div>
           <p className="mt-2 text-body-sm text-ink-secondary">Exam weight: {topic.weightPct.toFixed(1)}% · Your rating: {week.personal_rating === null ? "—" : `${week.personal_rating}/5`} · Your CBT accuracy: {week.personal_cbt_attempts_count > 0 && week.personal_cbt_failure_rate_pct !== null ? `${(100 - week.personal_cbt_failure_rate_pct).toFixed(1)}%` : "—"}</p>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-label-sm"><span title="Estimated exam weight points covered per hour of study." className="font-semibold text-brand-teal">{roi === null ? "Exam weight unavailable" : `Study ROI: ${roi.toFixed(1)} pts/hr`}</span><Link to={`${courseRoot}/week/${topic.weekNumber}`} state={{ weekOrigin: "blueprint" }} className="font-bold text-brand-navy underline">Study now →</Link></div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-label-sm"><span title="Estimated exam weight points covered per hour of study." className="font-semibold text-brand-teal">{roi === null ? "Exam weight unavailable" : `Exam weight per study hour: ${roi.toFixed(1)} pts`}</span><Link to={`${courseRoot}/week/${topic.weekNumber}`} state={{ weekOrigin: "blueprint" }} className="font-bold text-brand-navy underline">Study now →</Link></div>
         </li>;
       })}</ol>
       {ranked.length === 0 && <p className="mt-3 text-body-sm text-ink-secondary">Study order will appear when course topics are available.</p>}
