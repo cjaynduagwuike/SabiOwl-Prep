@@ -21,12 +21,8 @@ type RecognitionWindow = Window & {
 export interface TutorReply {
   answer_text: string;
   syllabus_anchor: string;
-  source: "gemini" | "grounded_fallback";
-}
-
-export interface TutorHistoryTurn {
-  question: string;
-  answer: string;
+  source: "gemini";
+  conversation_token: string;
 }
 
 export function useVoiceTutor() {
@@ -78,12 +74,21 @@ export function useVoiceTutor() {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; previous_turns: TutorHistoryTurn[]; }): Promise<TutorReply> {
+  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; conversation_token?: string; }): Promise<TutorReply> {
     setThinking(true);
     setError(null);
     try {
       const { data, error: invokeError } = await supabase.functions.invoke<TutorReply>("voice-tutor", { body: payload });
-      if (invokeError || !data) throw invokeError ?? new Error("Tutor response unavailable.");
+      if (invokeError) {
+        const context = (invokeError as { context?: unknown }).context;
+        if (context instanceof Response) {
+          const details = await context.clone().json().catch(() => null) as { error?: unknown } | null;
+          if (typeof details?.error === "string" && details.error.startsWith("This SabiOwl conversation")) throw new Error(details.error);
+        }
+        throw invokeError;
+      }
+      if (!data) throw new Error("Tutor response unavailable.");
+      if (data.source !== "gemini" || !data.answer_text?.trim() || !data.conversation_token) throw new Error("SabiOwl is unavailable right now.");
       return data;
     } finally {
       setThinking(false);

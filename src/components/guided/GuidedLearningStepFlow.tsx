@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkedExampleStep } from "../../types/database";
 import { rpcLogStumblePin, rpcRecordChalkCheck } from "../../lib/rpc";
 import { supabase } from "../../lib/supabase";
 import { MathText } from "../MathText";
 import { useVoiceTutor, type TutorReply } from "../../hooks/useVoiceTutor";
+import { useAuth } from "../../context/useAuth";
 
 interface Props {
   courseCode: string;
@@ -25,17 +26,21 @@ interface Props {
 }
 
 type CheckStatus = "submitted" | "self_checked" | "skipped" | null;
-type TutorTurn = { question: string; reply: TutorReply };
+type TutorTurn = { question: string; reply: Omit<TutorReply, "conversation_token"> };
+type TutorSession = { turns: TutorTurn[]; conversationToken: string | null };
+const MAX_STORED_TURNS = 50;
 
 function tutorLogKey(userId: string, courseId: string, weekNumber: number, exampleIndex: number, stepIndex: number) {
   return `sabiowl:tutor-log:${userId}:${courseId}:${weekNumber}:${exampleIndex}:${stepIndex}`;
 }
 
-function readTutorLog(key: string): TutorTurn[] {
+function readTutorSession(key: string): TutorSession {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]") as unknown;
-    return Array.isArray(saved) ? saved.filter((item): item is TutorTurn => typeof item?.question === "string" && typeof item?.reply?.answer_text === "string") : [];
-  } catch { return []; }
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "null") as TutorSession | null;
+    if (typeof saved?.conversationToken !== "string" || !Array.isArray(saved.turns)) return { turns: [], conversationToken: null };
+    const turns = saved.turns.filter((item): item is TutorTurn => typeof item?.question === "string" && typeof item?.reply?.answer_text === "string" && item.reply.source === "gemini").slice(-MAX_STORED_TURNS);
+    return { turns, conversationToken: turns.length > 0 ? saved.conversationToken : null };
+  } catch { return { turns: [], conversationToken: null }; }
 }
 
 export function GuidedLearningStepFlow({
@@ -55,14 +60,32 @@ export function GuidedLearningStepFlow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [tutorError, setTutorError] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const logKey = tutorLogKey(userId, courseId, weekNumber, exampleIndex, step.step_index);
-  const [turns, setTurns] = useState<TutorTurn[]>(() => readTutorLog(logKey));
+  const [tutorSession, setTutorSession] = useState<TutorSession>(() => readTutorSession(logKey));
+  const turns = tutorSession.turns;
+  const conversationVersionRef = useRef(0);
+  const requestInFlightRef = useRef(false);
+  const chatWindowRef = useRef<HTMLDivElement>(null);
+  const { user, profile } = useAuth();
+  const avatarUrl = profile?.avatar_url || (typeof user?.user_metadata?.avatar_url === "string"
+    ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : null);
+  const avatarInitial = (profile?.first_name || profile?.display_name || user?.email || "You").trim().charAt(0).toUpperCase();
   const voice = useVoiceTutor();
   const needsCheckpoint = Boolean(step.chalk_prompt) || isLastStep || stumbles > 5;
   const comparison = [step.explanation_text, principles.find((item) => item !== step.explanation_text)]
     .filter((item): item is string => Boolean(item));
 
-  useEffect(() => { sessionStorage.setItem(logKey, JSON.stringify(turns)); }, [logKey, turns]);
+  useEffect(() => {
+    if (!tutorSession.conversationToken) sessionStorage.removeItem(logKey);
+    else sessionStorage.setItem(logKey, JSON.stringify(tutorSession));
+  }, [logKey, tutorSession]);
+  useEffect(() => {
+    const window = chatWindowRef.current;
+    if (window) window.scrollTop = window.scrollHeight;
+  }, [turns, pendingQuestion]);
 
   useEffect(() => {
     if (!userId) return;
@@ -107,27 +130,46 @@ export function GuidedLearningStepFlow({
 
   async function askTutor() {
     const text = question.trim();
-    if (!text) return;
+    if (!text || requestInFlightRef.current) return;
+    requestInFlightRef.current = true;
     voice.stopSpeech();
     voice.stopListening();
-    if (!hasPinned) await pinStumble(text);
+    setTutorError(null);
+    setPendingQuestion(text);
+    setQuestion("");
+    const requestVersion = conversationVersionRef.current;
     try {
       const response = await voice.ask({
         course_id: courseId, week_number: weekNumber,
         example_index: exampleIndex, step_index: step.step_index, student_question: text,
-        previous_turns: turns.slice(-8).map((turn) => ({ question: turn.question.slice(0, 1000), answer: turn.reply.answer_text.slice(0, 2000) })),
+        conversation_token: tutorSession.conversationToken ?? undefined,
       });
-      setTurns((current) => [...current, { question: text, reply: response }]);
-      setQuestion("");
-    } catch {
-      const fallback: TutorReply = {
-        answer_text: step.explanation_text,
-        syllabus_anchor: `${courseCode} · Week ${weekNumber}`,
-        source: "grounded_fallback",
-      };
-      setTurns((current) => [...current, { question: text, reply: fallback }]);
-      setQuestion("");
+      if (requestVersion !== conversationVersionRef.current) return;
+      const { conversation_token, ...reply } = response;
+      setTutorSession((current) => ({ turns: [...current.turns, { question: text, reply }].slice(-MAX_STORED_TURNS), conversationToken: conversation_token }));
+    } catch (cause) {
+      if (requestVersion !== conversationVersionRef.current) return;
+      setQuestion(text);
+      setTutorError(cause instanceof Error && cause.message.startsWith("This SabiOwl conversation")
+        ? cause.message : "SabiOwl is unavailable right now. Please try again shortly.");
+    } finally {
+      if (requestVersion === conversationVersionRef.current) {
+        requestInFlightRef.current = false;
+        setPendingQuestion(null);
+      }
     }
+  }
+
+  function resetTutorConversation() {
+    conversationVersionRef.current += 1;
+    requestInFlightRef.current = false;
+    voice.stopSpeech();
+    voice.stopListening();
+    sessionStorage.removeItem(logKey);
+    setTutorSession({ turns: [], conversationToken: null });
+    setQuestion("");
+    setPendingQuestion(null);
+    setTutorError(null);
   }
 
   async function saveCheck(status: Exclude<CheckStatus, null>, nextChoice: typeof choice = choice) {
@@ -175,27 +217,43 @@ export function GuidedLearningStepFlow({
       <p className="mb-1 text-label-sm font-bold">Unpublished Demo Preview (Local Session Only)</p>
       <MathText text={localSessionPreviewNote} />
     </div>}
-    <div className="space-y-2 border-t border-divider pt-3">
-      <h3 className="text-body-sm font-bold text-brand-navy">Ask about this step</h3>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => voice.speak(step.explanation_text)} disabled={!voice.speechSupported}
-          className="min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy disabled:opacity-50">Read explanation aloud</button>
-        {voice.speaking && <button type="button" onClick={voice.stopSpeech} className="min-h-11 text-label-sm font-semibold text-ink-secondary underline">Stop audio</button>}
-        <button type="button" onClick={() => voice.listening ? voice.stopListening() : voice.listen(setQuestion)} disabled={!voice.recognitionSupported}
-          className="min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy disabled:opacity-50">
-          {voice.listening ? "Stop listening" : "Interrupt / Ask by Voice"}
-        </button>
+    <div className="overflow-hidden rounded-lg border border-divider" aria-label="SabiOwl tutor chat">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider bg-canvas px-3 py-2">
+        <h3 className="text-body-sm font-bold text-brand-navy">Conversation with SabiOwl</h3>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={resetTutorConversation} title="Clear this browser's chat and start a new SabiOwl conversation" disabled={turns.length === 0 && !pendingQuestion && !tutorSession.conversationToken} className="min-h-9 text-label-sm font-semibold text-ink-secondary underline disabled:opacity-50">Reset conversation</button>
+          <button type="button" onClick={() => voice.speak(step.explanation_text)} disabled={!voice.speechSupported} className="min-h-9 text-label-sm font-semibold text-brand-navy underline disabled:opacity-50">Read step aloud</button>
+          {voice.speaking && <button type="button" onClick={voice.stopSpeech} className="min-h-9 text-label-sm font-semibold text-ink-secondary underline">Stop audio</button>}
+        </div>
       </div>
-      <label className="block text-label-sm font-semibold text-ink-primary">Your question
-        <textarea rows={2} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Type a question about the current step" className="mt-1 block w-full rounded border border-divider bg-paper p-3 text-body-sm" />
-      </label>
-      <button type="button" onClick={() => void askTutor()} disabled={!question.trim() || voice.thinking}
-        className="min-h-11 w-full rounded bg-brand-navy px-4 text-label-sm font-semibold text-white disabled:opacity-50">
-        {voice.thinking ? "Thinking…" : "Ask about this step"}
-      </button>
-      {voice.error && <p role="status" className="text-label-sm text-ink-secondary">{voice.error}</p>}
-      {turns.length > 0 && <div className="space-y-3 border-t border-divider pt-3" aria-label="Tutor conversation"><h4 className="text-body-sm font-bold text-ink-primary">Conversation for this step</h4>{turns.map((turn, index) => <div key={index} className="space-y-2"><div className="ml-auto max-w-[90%] rounded-lg bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="text-label-sm font-bold">You</p><p>{turn.question}</p></div><div className="max-w-[95%] rounded-lg border-l-[3px] border-brand-teal bg-badge-fill p-3 text-body-sm text-badge-ink"><p className="mb-1 text-label-sm font-semibold">{turn.reply.syllabus_anchor} · {turn.reply.source === "gemini" ? "Tutor response" : "Syllabus explanation"}</p><p>{turn.reply.answer_text}</p><button type="button" onClick={() => voice.speak(turn.reply.answer_text)} disabled={!voice.speechSupported} className="mt-2 min-h-9 text-label-sm font-semibold underline disabled:opacity-50">Read answer aloud</button></div></div>)}</div>}
+      <div ref={chatWindowRef} role="log" aria-label="Conversation for this step" aria-live="polite" className="h-[360px] space-y-4 overflow-y-auto overscroll-contain bg-paper p-3 sm:h-[420px]">
+        {turns.length === 0 && !pendingQuestion && <p className="py-8 text-center text-body-sm text-ink-muted">Ask SabiOwl about this step. You can ask for an analogy or a different explanation.</p>}
+        {turns.map((turn, index) => <div key={index} className="space-y-3">
+          <div className="flex items-end justify-end gap-2">
+            <div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{turn.question}</p></div>
+            <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-navy text-label-sm font-bold text-white">{avatarUrl && !avatarFailed ? <img src={avatarUrl} alt="Your profile" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : avatarInitial}</span>
+          </div>
+          <div className="flex items-end gap-2">
+            <img src="/sabiowl-mark.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" />
+            <div className="max-w-[85%] break-words rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink"><p className="mb-0.5 text-label-sm font-bold">SabiOwl</p><p className="whitespace-pre-wrap">{turn.reply.answer_text}</p><button type="button" onClick={() => voice.speak(turn.reply.answer_text)} disabled={!voice.speechSupported} className="mt-1 min-h-8 text-label-sm font-semibold underline disabled:opacity-50">Read aloud</button></div>
+          </div>
+        </div>)}
+        {pendingQuestion && <div className="space-y-3">
+          <div className="flex items-end justify-end gap-2"><div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{pendingQuestion}</p></div><span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-navy text-label-sm font-bold text-white">{avatarUrl && !avatarFailed ? <img src={avatarUrl} alt="Your profile" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : avatarInitial}</span></div>
+          <div className="flex items-end gap-2"><img src="/sabiowl-mark.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" /><p className="rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink">SabiOwl is thinking…</p></div>
+        </div>}
+      </div>
+      <div className="space-y-2 border-t border-divider bg-paper p-3">
+        <label className="block text-label-sm font-semibold text-ink-primary">Your question
+          <textarea rows={2} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about this step" className="mt-1 block w-full rounded border border-divider bg-paper p-3 text-body-sm" />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => voice.listening ? voice.stopListening() : voice.listen(setQuestion)} disabled={!voice.recognitionSupported} className="min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy disabled:opacity-50">{voice.listening ? "Stop listening" : "Ask by voice"}</button>
+          <button type="button" onClick={() => void askTutor()} disabled={!question.trim() || pendingQuestion !== null || voice.thinking} className="min-h-11 flex-1 rounded bg-brand-navy px-4 text-label-sm font-semibold text-white disabled:opacity-50">{pendingQuestion ? "SabiOwl is thinking…" : "Ask SabiOwl about this question"}</button>
+        </div>
+        {voice.error && <p role="status" className="text-label-sm text-ink-secondary">{voice.error}</p>}
+        {tutorError && <p role="alert" className="text-label-sm font-semibold text-alert-crimson">{tutorError}</p>}
+      </div>
     </div>
     {needsCheckpoint && <div className="space-y-3 border-t border-divider pt-3">
       <h3 className="text-body-sm font-bold text-brand-navy">Explain It Back</h3>

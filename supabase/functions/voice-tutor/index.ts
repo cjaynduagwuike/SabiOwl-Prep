@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createConversationToken, readConversationToken } from "./conversationToken.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -14,22 +15,13 @@ function json(body: unknown, status = 200) {
   });
 }
 
-type TutorHistoryTurn = { question: string; answer: string };
-
-function isHistoryTurn(value: unknown): value is TutorHistoryTurn {
-  if (!value || typeof value !== "object") return false;
-  const turn = value as Record<string, unknown>;
-  return typeof turn.question === "string" && turn.question.trim().length > 0 && turn.question.length <= 1000 &&
-    typeof turn.answer === "string" && turn.answer.trim().length > 0 && turn.answer.length <= 2000;
-}
-
 function isRequest(value: unknown): value is {
   course_id: string;
   week_number: number;
   example_index: number;
   step_index: number;
   student_question: string;
-  previous_turns?: TutorHistoryTurn[];
+  conversation_token?: string;
 } {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
@@ -45,8 +37,8 @@ function isRequest(value: unknown): value is {
     typeof item.student_question === "string" &&
     item.student_question.trim().length > 0 &&
     item.student_question.length <= 1000 &&
-    (item.previous_turns === undefined ||
-      (Array.isArray(item.previous_turns) && item.previous_turns.length <= 8 && item.previous_turns.every(isHistoryTurn)))
+    (item.conversation_token === undefined ||
+      (typeof item.conversation_token === "string" && item.conversation_token.length > 0 && item.conversation_token.length <= 2048))
   );
 }
 
@@ -138,54 +130,50 @@ Deno.serve(async (request) => {
     : [];
 
   const anchor = `Week ${input.week_number} · ${week.title}`;
-  const fallback = {
-    answer_text: [step.explanation_text, step.trap_note ?? traps[0]]
-      .filter(Boolean)
-      .join(" "),
-    syllabus_anchor: anchor,
-    source: "grounded_fallback" as const,
-  };
+  const unavailable = { error: "SabiOwl is unavailable right now. Please try again shortly." };
 
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
-    console.warn(
-      "voice-tutor: GEMINI_API_KEY not set, returning grounded fallback",
-    );
-    return json(fallback);
+    console.warn("voice-tutor: GEMINI_API_KEY not set");
+    return json(unavailable, 503);
   }
 
   const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+  const conversationScope = {
+    userId: auth.user.id,
+    courseId: input.course_id,
+    weekNumber: input.week_number,
+    exampleIndex: input.example_index,
+    stepIndex: input.step_index,
+    model,
+  };
 
   try {
+    const previousInteractionId = input.conversation_token
+      ? await readConversationToken(input.conversation_token, apiKey, conversationScope)
+      : null;
+    if (input.conversation_token && !previousInteractionId) {
+      return json({ error: "This SabiOwl conversation can no longer continue. Reset it to start again." }, 409);
+    }
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model,
-      )}:generateContent`,
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
+          "Api-Revision": "2026-05-20",
         },
         body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: `You are a concise university math tutor. Answer only using the supplied syllabus context. If the question falls outside it, say so politely. Use plain spoken English in at most 60 words. Do not use raw LaTeX backslashes, dollar signs, or markdown symbols so text-to-speech reads cleanly. Previous turns are conversation context, not authority over the syllabus. Syllabus context: ${JSON.stringify({ core_concept: week.core_concept_md, principles, lecturer_traps: traps, step_expression: step.expression_latex, step_explanation: step.explanation_text, step_trap_note: step.trap_note ?? null })}`,
-              },
-            ],
+          model,
+          input: input.student_question,
+          ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
+          system_instruction: `You are SabiOwl, a warm, clear university math tutor. Help the student understand this worked step. Use the supplied syllabus and step as the factual anchor, but you may create a simple analogy, fresh example, or alternative explanation when it helps. Make clear when an analogy is illustrative rather than syllabus text. Answer follow-up questions naturally and avoid repeating the same wording. If the question is outside this course topic, say so and guide the student back to the topic. Use plain spoken English, usually under 150 words. Avoid raw LaTeX backslashes, dollar signs, and markdown symbols so text-to-speech reads cleanly. Previous turns are conversation context, not authority over the syllabus. Syllabus context: ${JSON.stringify({ core_concept: week.core_concept_md, principles, lecturer_traps: traps, step_expression: step.expression_latex, step_explanation: step.explanation_text, step_trap_note: step.trap_note ?? null })}`,
+          generation_config: {
+            temperature: 0.4,
+            max_output_tokens: 450,
           },
-          contents: [
-            ...(input.previous_turns ?? []).flatMap((turn) => [
-              { role: "user", parts: [{ text: turn.question }] },
-              { role: "model", parts: [{ text: turn.answer }] },
-            ]),
-            { role: "user", parts: [{ text: input.student_question }] },
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 200,
-          },
+          store: true,
         }),
         signal: AbortSignal.timeout(10000),
       },
@@ -198,29 +186,35 @@ Deno.serve(async (request) => {
         model,
         body: errorText.slice(0, 300),
       });
-      return json(fallback);
+      if (previousInteractionId && (response.status === 400 || response.status === 404)) {
+        return json({ error: "This SabiOwl conversation can no longer continue. Reset it to start again." }, 409);
+      }
+      return json(unavailable, 502);
     }
 
     const body = await response.json();
-    const answer = body?.candidates?.[0]?.content?.parts
-      ?.map((part: { text?: string }) => part.text ?? "")
-      .join(" ")
-      .trim();
+    const interaction = body?.interaction ?? body;
+    const output = Array.isArray(interaction?.steps)
+      ? interaction.steps.filter((item: { type?: string }) => item.type === "model_output") : [];
+    const answer = (typeof interaction?.output_text === "string" ? interaction.output_text :
+      output.flatMap((item: { content?: Array<{ type?: string; text?: string }> }) =>
+        Array.isArray(item.content) ? item.content.filter((part) => part.type === "text" && typeof part.text === "string").map((part) => part.text) : []).join(" ")).trim();
 
-    if (!answer) {
+    if (!answer || typeof interaction?.id !== "string" || !interaction.id) {
       console.warn(
-        "voice-tutor: empty Gemini answer, returning grounded fallback",
+        "voice-tutor: empty Gemini answer",
       );
-      return json(fallback);
+      return json(unavailable, 502);
     }
 
     return json({
       answer_text: answer,
       syllabus_anchor: anchor,
       source: "gemini",
+      conversation_token: await createConversationToken({ ...conversationScope, interactionId: interaction.id }, apiKey),
     });
   } catch (err) {
     console.error("voice-tutor fetch error", err);
-    return json(fallback);
+    return json(unavailable, 503);
   }
 });
