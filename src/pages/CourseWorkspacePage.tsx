@@ -9,8 +9,9 @@ import { VerifyStepFocusModal } from "../components/guided/VerifyStepFocusModal"
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { getViewedStepWeeks, markWeekStepViewed } from "../lib/progressSnapshotStore";
-import { buildStudyTopics, buildWeeklyStudyPlan } from "../lib/studyPlanner";
+import { buildStudyTopics } from "../lib/studyPlanner";
 import { getDepthTierForHours } from "../lib/adaptiveCompression";
+import { computeBlindSpotGap, computeGuidedLearningScore, computeTopicMastery, computeTopicPriorityScore } from "../lib/metrics";
 import {
   rpcGetCourseIntelligence,
   rpcGetCourseProgress,
@@ -98,6 +99,7 @@ export function CourseWorkspacePage() {
 
   useEffect(() => {
     setSelectedWeekNumber(weekParam > 0 ? weekParam : 0);
+    setGuidedWeekNumber(null);
     setSelectedExampleIndex(Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0);
     setActiveStepPosition(null);
     setWorkspaceTab(isWeekView ? "guided" : panelParam === "intelligence" ? "intelligence" : panelParam === "peer" ? "peer" : routeTab);
@@ -177,12 +179,40 @@ export function CourseWorkspacePage() {
         daysUntilExam: examDays,
       })
     : null;
-  const recommendedTopic = studyTopics
-    ? buildWeeklyStudyPlan(studyTopics.topics, weeklyHours, studyTopics.hasExamWeights).selected[0] ??
-      [...studyTopics.topics].sort((a, b) => b.priority / b.minutes - a.priority / a.minutes)[0]
-    : null;
-  const recommendedWeek = courseWeeks.find((item) => item.week_number === recommendedTopic?.weekNumber);
-  const guidedWeek = courseWeeks.find((item) => item.week_number === guidedWeekNumber) ?? recommendedWeek;
+  const missedByWeek = new Map((courseData?.progress.missed_by_week ?? []).map((item) => [item.week_number, item.missed_count]));
+  const hasExamWeights = intel?.weeks.some((item) => (item.weight_pct ?? 0) > 0) ?? false;
+  // Match the Dashboard's priority score and tie-breaker for this course.
+  const recommendedWeekNumber = intel && course
+    ? [...intel.weeks].map((item) => {
+        const verified = passedWeekNumbers.has(item.week_number);
+        const viewed = viewedWeekNumbers.has(item.week_number);
+        const failurePct = item.personal_cbt_attempts_count > 0 && item.personal_cbt_failure_rate_pct !== null
+          ? item.personal_cbt_failure_rate_pct : item.cbt_failure_rate_pct;
+        const accuracy = failurePct !== null ? Math.max(0, 1 - failurePct / 100) : null;
+        const normDiff = item.personal_normalized_difficulty ?? item.normalized_difficulty ?? null;
+        const mastery = computeTopicMastery(accuracy, computeGuidedLearningScore(verified, viewed), item.personal_cbt_attempts_count ?? 0);
+        const basePriority = computeTopicPriorityScore({
+          creditUnits: course.credit_units,
+          weightPct: hasExamWeights ? item.weight_pct ?? 0 : 100 / Math.max(1, intel.weeks.length),
+          mastery,
+          blindSpotGap: computeBlindSpotGap(accuracy, normDiff),
+          daysUntilExam: examDays,
+        });
+        const personalFailure = item.personal_cbt_attempts_count > 0 && item.personal_cbt_failure_rate_pct !== null ? item.personal_cbt_failure_rate_pct : null;
+        const cohortFailure = item.cbt_attempts_count > 0 && item.cbt_failure_rate_pct !== null ? item.cbt_failure_rate_pct : null;
+        const priority = personalFailure === null && cohortFailure !== null
+          ? basePriority * (1 + 0.5 * cohortFailure / 100)
+          : failurePct === null && normDiff !== null ? basePriority * (1 + 0.5 * normDiff) : basePriority;
+        return { weekNumber: item.week_number, priority, missedCount: missedByWeek.get(item.week_number) ?? 0 };
+      }).filter((item) => courseWeeks.some((weekItem) => weekItem.week_number === item.weekNumber))
+      .sort((a, b) => b.priority - a.priority || b.missedCount - a.missedCount || a.weekNumber - b.weekNumber)[0]?.weekNumber
+    : undefined;
+  const recommendedWeek = courseWeeks.find((item) => item.week_number === recommendedWeekNumber)
+    ?? courseWeeks.find((item) => item.week_number === [...(studyTopics?.topics ?? [])].sort((a, b) => b.priority - a.priority)[0]?.weekNumber);
+  const stateWeek = Number(state?.weekNumber ?? 0);
+  const explicitGuidedWeek = Number.isInteger(weekParam) && weekParam > 0 ? weekParam
+    : Number.isInteger(stateWeek) && stateWeek > 0 ? stateWeek : null;
+  const guidedWeek = courseWeeks.find((item) => item.week_number === (guidedWeekNumber ?? explicitGuidedWeek)) ?? recommendedWeek ?? sortedCourseWeeks[0];
   const guidedExample = guidedWeek ? parseWorkedExamples(guidedWeek.worked_examples_json)[0] : null;
   const guidedStep = guidedExample?.steps?.[0] ?? null;
   const guidedNextStep = guidedExample?.steps?.[1] ?? null;
@@ -364,7 +394,7 @@ export function CourseWorkspacePage() {
           </div>
           {guidedWeek && courseWeeks.length > 1 && <label className="block text-label-sm font-semibold text-ink-primary lg:col-span-2">Tutor topic
             <select value={guidedWeek.week_number} onChange={(event) => setGuidedWeekNumber(Number(event.target.value))} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary">
-              {courseWeeks.map((item) => <option key={item.id} value={item.week_number}>Week {item.week_number}: {item.title}</option>)}
+              {courseWeeks.map((item) => <option key={item.id} value={item.week_number}>Week {item.week_number}: {item.title}{item.week_number === recommendedWeek?.week_number ? " · Recommended" : ""}</option>)}
             </select>
           </label>}
           {course && guidedWeek && guidedStep && <div className="min-w-0"><GuidedLearningStepFlow
@@ -375,6 +405,9 @@ export function CourseWorkspacePage() {
             weekNumber={guidedWeek.week_number}
             exampleIndex={0}
             step={guidedStep}
+            problem={guidedExample?.problem ?? ""}
+            stepNumber={1}
+            totalSteps={guidedExample?.steps.length ?? 1}
             principles={guidedPrinciples}
             isLastStep={!guidedNextStep}
             hasPreviousStep={false}
@@ -464,6 +497,9 @@ export function CourseWorkspacePage() {
               weekNumber={activeWeek.week_number}
               exampleIndex={resolvedExampleIndex}
               step={targetStep}
+              problem={activeExample.problem}
+              stepNumber={(visiblePosition ?? 0) + 1}
+              totalSteps={steps.length}
               principles={principles}
               isLastStep={visiblePosition === steps.length - 1}
               hasPreviousStep={visiblePosition !== null && visiblePosition > 0}
