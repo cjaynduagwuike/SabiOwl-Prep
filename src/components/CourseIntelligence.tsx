@@ -28,7 +28,7 @@ function IntelligenceMatrix({ weeks, depthTier, onChooseWeek }: { weeks: IntelWe
           <line x1="45" y1="160" x2="295" y2="160" stroke="#94A3B8" strokeDasharray="4 4" />
           <text x="52" y="54" fontSize="10" fill="#B91C1C">Blind spots</text>
           <text x="187" y="54" fontSize="10" fill="#B45309">High friction</text>
-          <text x="52" y="273" fontSize="10" fill="#0F766E">Mastered</text>
+          <text x="52" y="273" fontSize="10" fill="#0F766E">Lower friction</text>
           <text x="185" y="273" fontSize="10" fill="#475569">Overestimated</text>
           <text x="170" y="319" textAnchor="middle" fontSize="11" fill="#475569">Perceived difficulty →</text>
           <text x="15" y="166" transform="rotate(-90 15 166)" textAnchor="middle" fontSize="11" fill="#475569">CBT failure rate →</text>
@@ -44,7 +44,7 @@ function IntelligenceMatrix({ weeks, depthTier, onChooseWeek }: { weeks: IntelWe
             const failure = effectiveFailureRatePct(week)!;
             const illustrative = week.difficulty_responses === 0 || week.cbt_attempts_count === 0;
             const quadrant = classifyIntelligenceQuadrant(week.normalized_difficulty!, failure);
-            return <g key={`cohort-${week.week_number}`}><title>Week {week.week_number} · {quadrant.replace("_", " ")} · difficulty {week.perceived_difficulty?.toFixed(1)}/5 ({difficultySourceLabel(week)}) · CBT failure {failure}% ({failureSourceLabel(week)})</title><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(failure)} r="6" fill={illustrative ? "white" : "#1E3A8A"} stroke="#1E3A8A" strokeWidth="2" /><text x={xFor(week.normalized_difficulty!) + labelOffset(week.week_number)[0]} y={yFor(failure) + labelOffset(week.week_number)[1]} fontSize="9" fill="#1E3A8A">W{week.week_number}</text></g>;
+            return <g key={`cohort-${week.week_number}`}><title>Week {week.week_number} · {illustrative ? "illustrative estimate" : `cohort ${quadrant.replace("mastered", "lower friction").replace("_", " ")}`} · difficulty {week.perceived_difficulty?.toFixed(1)}/5 ({difficultySourceLabel(week)}) · CBT failure {failure}% ({failureSourceLabel(week)})</title><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(failure)} r="6" fill={illustrative ? "white" : "#1E3A8A"} stroke="#1E3A8A" strokeWidth="2" /><text x={xFor(week.normalized_difficulty!) + labelOffset(week.week_number)[0]} y={yFor(failure) + labelOffset(week.week_number)[1]} fontSize="9" fill="#1E3A8A">W{week.week_number}</text></g>;
           })}
           {personalPoints.map((week) => <g key={`personal-${week.week_number}`}><title>Week {week.week_number} you: difficulty {week.personal_rating} of 5; {week.personal_cbt_failure_rate_pct}% CBT failure from {week.personal_cbt_attempts_count} responses</title><rect x={xFor(week.personal_normalized_difficulty!) - 5} y={yFor(week.personal_cbt_failure_rate_pct!) - 5} width="10" height="10" transform={`rotate(45 ${xFor(week.personal_normalized_difficulty!)} ${yFor(week.personal_cbt_failure_rate_pct!)})`} fill="#0D9488" stroke="white" strokeWidth="1.5" /><text x={xFor(week.personal_normalized_difficulty!) + 8} y={yFor(week.personal_cbt_failure_rate_pct!) + 13} fontSize="9" fill="#0F766E">W{week.week_number}</text></g>)}
         </svg>
@@ -60,12 +60,13 @@ function IntelligenceMatrix({ weeks, depthTier, onChooseWeek }: { weeks: IntelWe
           const baseMinutes = depthTier === "light" ? 30 : depthTier === "steady" ? 60 : 90;
           const difficulty = week.normalized_difficulty ?? 0.5;
           const estimatedMinutes = Math.max(10, Math.round(baseMinutes * (0.75 + 0.5 * difficulty)));
-          const marksPerHour = week.weight_pct / (estimatedMinutes / 60);
+          const marksPerHour = week.weight_pct > 0 ? week.weight_pct / (estimatedMinutes / 60) : null;
+          const pattern = classifyIntelligenceQuadrant(week.normalized_difficulty ?? 0, effectiveFailureRatePct(week) ?? 0).replace("mastered", "lower friction").replaceAll("_", " ");
           return <div key={week.week_number} className="min-w-0 space-y-2 rounded-lg border border-divider bg-paper p-4 text-body-sm sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-2"><p className="text-body-md font-bold text-ink-primary">Week {week.week_number}: {week.title}</p>{hasCohortMatrixPoint(week) && <span className="rounded-full bg-badge-fill px-2.5 py-1 text-label-sm font-bold capitalize text-badge-ink">{classifyIntelligenceQuadrant(week.normalized_difficulty!, effectiveFailureRatePct(week)!).replace("_", " ")}</span>}</div>
+          <div className="flex flex-wrap items-start justify-between gap-2"><p className="text-body-md font-bold text-ink-primary">Week {week.week_number}: {week.title}</p>{hasCohortMatrixPoint(week) && <span className="rounded-full bg-badge-fill px-2.5 py-1 text-label-sm font-bold capitalize text-badge-ink">{week.difficulty_responses === 0 || week.cbt_attempts_count === 0 ? "Illustrative estimate" : `Cohort pattern: ${pattern}`}</span>}</div>
           <p className="text-ink-secondary">Your rating: {week.personal_rating === null ? "No rating" : `${week.personal_rating}/5`} · {week.personal_cbt_attempts_count > 0 ? `${week.personal_cbt_failure_rate_pct}% missed in ${week.personal_cbt_attempts_count} answers` : "No graded CBT yet"}</p>
           <div className="grid gap-2 border-t border-divider pt-2 sm:grid-cols-2"><p className="text-ink-secondary">Cohort difficulty <strong className="block text-ink-primary">{week.perceived_difficulty?.toFixed(1) ?? "—"}/5</strong></p><p className="text-ink-secondary">CBT failure <strong className="block text-ink-primary">{effectiveFailureRatePct(week)?.toFixed(1) ?? "—"}%</strong></p></div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 rounded bg-canvas p-2 text-brand-teal"><span><strong>{marksPerHour.toFixed(1)}</strong> weight points/hour</span><span>About <strong>{estimatedMinutes} min</strong> to study</span></div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 rounded bg-canvas p-2 text-brand-teal">{marksPerHour !== null ? <span><strong>{marksPerHour.toFixed(1)}</strong> weight points/hour</span> : <span>Exam weight unavailable</span>}<span>About <strong>{estimatedMinutes} min</strong> to study</span></div>
         </div>;})}
       </div>
     </div>

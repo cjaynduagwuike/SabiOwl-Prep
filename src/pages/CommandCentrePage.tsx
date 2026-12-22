@@ -197,7 +197,7 @@ export function CommandCentrePage() {
         });
         const courseReadiness = computeCourseReadiness(
           topicMetrics.map((topic) => ({
-            weightPct: topic.week.weight_pct ?? 0,
+            weightPct: topic.weightPct,
             mastery: topic.mastery,
           })),
           progress.latest_score_pct,
@@ -210,7 +210,7 @@ export function CommandCentrePage() {
           courseReadiness,
           courseCoverage: computeCourseExamCoverage(
             topicMetrics.map((topic) => ({
-              weightPct: topic.week.weight_pct ?? 0,
+              weightPct: topic.weightPct,
               touched: topic.touched,
             })),
           ),

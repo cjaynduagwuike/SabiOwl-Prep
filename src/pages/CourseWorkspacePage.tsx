@@ -24,6 +24,14 @@ function parseWorkedExamples(json: unknown): WorkedExample[] {
   return json as WorkedExample[];
 }
 
+function weekOverview(week: BlueprintWeekRow): string[] {
+  const principles = Array.isArray(week.key_principles_json)
+    ? week.key_principles_json.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+  if (principles.length > 0) return principles.slice(0, 2);
+  return week.core_concept_md.split(/(?<=[.!?])\s+/).map((item) => item.trim()).filter(Boolean).slice(0, 2);
+}
+
 function readCourseHours(userId: string | undefined, courseId: string | undefined): number | null {
   if (!userId || !courseId) return null;
   try {
@@ -288,7 +296,6 @@ export function CourseWorkspacePage() {
 
       {isWeekView && <Link to={`${courseRoot}/guided`} className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">← Back to Guided Learning</Link>}
 
-      {isWeekView && activeWeek && course && <CourseIntelligence key={`${course.id}-week-${activeWeek.week_number}`} courseId={course.id} depthTier={depthTier} focusWeekNumber={activeWeek.week_number} />}
 
       {loading && (
         <div className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-muted">
@@ -306,6 +313,54 @@ export function CourseWorkspacePage() {
       )}
 
       {!isWeekView && workspaceTab === "guided" && planner}
+
+      {(isWeekView || workspaceTab === "blueprint") && courseWeeks.length > 0 && (
+        <section className="space-y-2 border-t border-divider pt-4">
+          <h2 className="text-headline-md font-bold text-ink-primary">
+            {isWeekView ? `Week ${activeWeek?.week_number} breakdown` : "Syllabus Blueprint"}
+          </h2>
+          <p className="text-body-sm text-ink-secondary">{isWeekView ? "Start with the core ideas, then work through an example when ready." : "See what each week covers, then open it for key principles, common traps, and worked examples."}</p>
+          {!isWeekView && <div className="grid gap-3 md:grid-cols-2">
+            {[...courseWeeks].sort((a, b) => a.week_number - b.week_number).map((w) => {
+              return (
+                <Link
+                  key={w.id}
+                  to={`${courseRoot}/week/${w.week_number}`}
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4 text-left transition-colors hover:border-brand-navy hover:bg-row-hover"
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Week {w.week_number}</p>
+                    <h3 className="text-title-md font-bold text-ink-primary">{w.title}</h3>
+                    <p className="pt-1 text-label-sm font-semibold text-ink-secondary">In this module you'll learn:</p>
+                    <ul className="list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{weekOverview(w).map((point, index) => <li key={`${w.id}-${index}`} className="truncate" title={point}><MathText text={point} /></li>)}</ul>
+                    <p className="text-label-sm font-semibold text-brand-teal">{studyTopics?.hasExamWeights ? (w.weight_pct ?? 0) > 0 ? `${w.weight_pct?.toFixed(1)}% exam weight` : "No exam weight assigned" : "Equal planning share · exam weight unavailable"}{studyTopics?.topics.find((topic) => topic.weekNumber === w.week_number) && <> <span aria-hidden="true">·</span> {studyTopics.topics.find((topic) => topic.weekNumber === w.week_number)?.minutes} min study estimate</>}</p>
+                  </div>
+                  <MaterialIcon
+                    name="chevron_right"
+                    className="text-ink-muted"
+                  />
+                </Link>
+              );
+            })}
+          </div>}
+          {isWeekView && activeWeek && (
+            <div className="border-l-[3px] border-brand-navy bg-row-hover p-4">
+              <h3 className="text-body-md font-bold text-ink-primary">Week {activeWeek.week_number} · {activeWeek.title}</h3>
+              <MathText text={depthTier === "crunch" ? activeWeek.full_summary_md : activeWeek.core_concept_md} className="mt-2 text-body-sm text-ink-secondary" />
+              {depthTier === "steady" && <MathText text={activeWeek.mild_summary_md} className="mt-2 text-body-sm text-ink-secondary" />}
+              {principles.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Key principles</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{principles.map((principle) => <li key={principle}><MathText text={principle} /></li>)}</ul></div>}
+              {traps.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Lecturer traps</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{traps.map((trap) => <li key={trap.trap}><strong>{trap.trap}:</strong> <MathText text={trap.detail} /></li>)}</ul></div>}
+              {activeExample && <div className="mt-4 border-t border-divider pt-3">
+                <p className="text-label-sm font-semibold text-ink-primary">Worked example · {activeExample.title}</p>
+                <MathText text={activeExample.problem} className="mt-1 text-body-sm text-ink-secondary" />
+                <button type="button" onClick={() => setActiveStepPosition(0)} className="mt-4 min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Work through the steps</button>
+              </div>}
+            </div>
+          )}
+        </section>
+      )}
+
+      {isWeekView && activeWeek && course && <details className="rounded-lg border border-divider bg-paper p-4"><summary className="cursor-pointer text-title-md font-bold text-brand-navy">Course Intelligence · Week {activeWeek.week_number}</summary><CourseIntelligence key={`${course.id}-week-${activeWeek.week_number}`} courseId={course.id} depthTier={depthTier} focusWeekNumber={activeWeek.week_number} /></details>}
 
       {isWeekView && course && activeWeek && (
         <section className="space-y-3" aria-label="Guided worked example">
@@ -344,50 +399,6 @@ export function CourseWorkspacePage() {
               onOpenVerifyModal={setVerifyCheckId}
             /> : <button type="button" onClick={() => setActiveStepPosition(0)} className="min-h-11 w-full rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Play worked example</button>}
           </> : <p className="text-body-sm text-ink-muted">No worked example is available for this week.</p>}
-        </section>
-      )}
-
-      {(isWeekView || workspaceTab === "blueprint") && courseWeeks.length > 0 && (
-        <section className="space-y-2 border-t border-divider pt-4">
-          <h2 className="text-headline-md font-bold text-ink-primary">
-            {isWeekView ? `Week ${activeWeek?.week_number} breakdown` : "Syllabus Blueprint"}
-          </h2>
-          <p className="text-body-sm text-ink-secondary">Explore the syllabus week by week. Open a week for its concepts, common traps, and worked examples.</p>
-          {!isWeekView && <div className="grid gap-3 md:grid-cols-2">
-            {[...courseWeeks].sort((a, b) => a.week_number - b.week_number).map((w) => {
-              return (
-                <Link
-                  key={w.id}
-                  to={`${courseRoot}/week/${w.week_number}`}
-                  className="flex min-w-0 items-center justify-between gap-4 rounded-lg border border-divider bg-paper p-4 text-left transition-colors hover:border-brand-navy hover:bg-row-hover sm:p-5"
-                >
-                  <div className="min-w-0 space-y-2">
-                    <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Week {w.week_number}</p>
-                    <h3 className="text-title-md font-bold text-ink-primary">{w.title}</h3>
-                    <p className="text-body-sm text-ink-secondary">{(w.weight_pct ?? 0).toFixed(1)}% exam weight <span aria-hidden="true">·</span> About {Math.max(10, Math.round((w.weight_pct ?? 0) * 2))} min</p>
-                  </div>
-                  <MaterialIcon
-                    name="chevron_right"
-                    className="text-ink-muted"
-                  />
-                </Link>
-              );
-            })}
-          </div>}
-          {isWeekView && activeWeek && (
-            <div className="border-l-[3px] border-brand-navy bg-row-hover p-4">
-              <h3 className="text-body-md font-bold text-ink-primary">Week {activeWeek.week_number} · {activeWeek.title}</h3>
-              <MathText text={depthTier === "crunch" ? activeWeek.full_summary_md : activeWeek.core_concept_md} className="mt-2 text-body-sm text-ink-secondary" />
-              {depthTier === "steady" && <MathText text={activeWeek.mild_summary_md} className="mt-2 text-body-sm text-ink-secondary" />}
-              {principles.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Key principles</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{principles.map((principle) => <li key={principle}><MathText text={principle} /></li>)}</ul></div>}
-              {traps.length > 0 && <div className="mt-3"><p className="text-label-sm font-semibold text-ink-primary">Lecturer traps</p><ul className="mt-1 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{traps.map((trap) => <li key={trap.trap}><strong>{trap.trap}:</strong> <MathText text={trap.detail} /></li>)}</ul></div>}
-              {activeExample && <div className="mt-4 border-t border-divider pt-3">
-                <p className="text-label-sm font-semibold text-ink-primary">Worked example · {activeExample.title}</p>
-                <MathText text={activeExample.problem} className="mt-1 text-body-sm text-ink-secondary" />
-                <button type="button" onClick={() => setActiveStepPosition(0)} className="mt-4 min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy">Work through the steps</button>
-              </div>}
-            </div>
-          )}
         </section>
       )}
 

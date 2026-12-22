@@ -25,6 +25,18 @@ interface Props {
 }
 
 type CheckStatus = "submitted" | "self_checked" | "skipped" | null;
+type TutorTurn = { question: string; reply: TutorReply };
+
+function tutorLogKey(userId: string, courseId: string, weekNumber: number, exampleIndex: number, stepIndex: number) {
+  return `sabiowl:tutor-log:${userId}:${courseId}:${weekNumber}:${exampleIndex}:${stepIndex}`;
+}
+
+function readTutorLog(key: string): TutorTurn[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]") as unknown;
+    return Array.isArray(saved) ? saved.filter((item): item is TutorTurn => typeof item?.question === "string" && typeof item?.reply?.answer_text === "string") : [];
+  } catch { return []; }
+}
 
 export function GuidedLearningStepFlow({
   courseCode, courseId, userId, weekNumber, exampleIndex, step, principles,
@@ -43,11 +55,14 @@ export function GuidedLearningStepFlow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
-  const [reply, setReply] = useState<TutorReply | null>(null);
+  const logKey = tutorLogKey(userId, courseId, weekNumber, exampleIndex, step.step_index);
+  const [turns, setTurns] = useState<TutorTurn[]>(() => readTutorLog(logKey));
   const voice = useVoiceTutor();
   const needsCheckpoint = Boolean(step.chalk_prompt) || isLastStep || stumbles > 5;
   const comparison = [step.explanation_text, principles.find((item) => item !== step.explanation_text)]
     .filter((item): item is string => Boolean(item));
+
+  useEffect(() => { sessionStorage.setItem(logKey, JSON.stringify(turns)); }, [logKey, turns]);
 
   useEffect(() => {
     if (!userId) return;
@@ -97,16 +112,20 @@ export function GuidedLearningStepFlow({
     voice.stopListening();
     if (!hasPinned) await pinStumble(text);
     try {
-      setReply(await voice.ask({
+      const response = await voice.ask({
         course_id: courseId, week_number: weekNumber,
         example_index: exampleIndex, step_index: step.step_index, student_question: text,
-      }));
+      });
+      setTurns((current) => [...current, { question: text, reply: response }]);
+      setQuestion("");
     } catch {
-      setReply({
+      const fallback: TutorReply = {
         answer_text: step.explanation_text,
         syllabus_anchor: `${courseCode} · Week ${weekNumber}`,
         source: "grounded_fallback",
-      });
+      };
+      setTurns((current) => [...current, { question: text, reply: fallback }]);
+      setQuestion("");
     }
   }
 
@@ -175,11 +194,7 @@ export function GuidedLearningStepFlow({
         {voice.thinking ? "Thinking…" : "Ask about this step"}
       </button>
       {voice.error && <p role="status" className="text-label-sm text-ink-secondary">{voice.error}</p>}
-      {reply && <div className="border-l-[3px] border-brand-teal bg-badge-fill p-3 text-body-sm text-badge-ink">
-        <p className="mb-1 text-label-sm font-semibold">{reply.syllabus_anchor} · {reply.source === "gemini" ? "Tutor response" : "Syllabus explanation"}</p>
-        <p>{reply.answer_text}</p>
-        <button type="button" onClick={() => voice.speak(reply.answer_text)} disabled={!voice.speechSupported} className="mt-2 min-h-11 text-label-sm font-semibold underline disabled:opacity-50">Read answer aloud</button>
-      </div>}
+      {turns.length > 0 && <div className="space-y-3 border-t border-divider pt-3" aria-label="Tutor conversation"><h4 className="text-body-sm font-bold text-ink-primary">Conversation for this step</h4>{turns.map((turn, index) => <div key={index} className="space-y-2"><div className="ml-auto max-w-[90%] rounded-lg bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="text-label-sm font-bold">You</p><p>{turn.question}</p></div><div className="max-w-[95%] rounded-lg border-l-[3px] border-brand-teal bg-badge-fill p-3 text-body-sm text-badge-ink"><p className="mb-1 text-label-sm font-semibold">{turn.reply.syllabus_anchor} · {turn.reply.source === "gemini" ? "Tutor response" : "Syllabus explanation"}</p><p>{turn.reply.answer_text}</p><button type="button" onClick={() => voice.speak(turn.reply.answer_text)} disabled={!voice.speechSupported} className="mt-2 min-h-9 text-label-sm font-semibold underline disabled:opacity-50">Read answer aloud</button></div></div>)}</div>}
     </div>
     {needsCheckpoint && <div className="space-y-3 border-t border-divider pt-3">
       <h3 className="text-body-sm font-bold text-brand-navy">Explain It Back</h3>
