@@ -24,7 +24,7 @@ export function InsightsCoursesPage() {
           <Link to="/my-learning" className="mt-4 inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Go to My Learning</Link>
         </section>
       ) : (
-        <section aria-label="Courses with insights" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section aria-label="Courses with insights" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {selectedCourses.map((course) => (
             <article key={course.id} className={`flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-5 ${activeCourse?.id === course.id ? "border-l-[3px] border-l-brand-navy" : ""}`}>
               <div>

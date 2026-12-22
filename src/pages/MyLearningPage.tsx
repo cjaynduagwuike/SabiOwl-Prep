@@ -183,8 +183,8 @@ export function MyLearningPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="border-b border-divider pb-5">
+    <div className="grid gap-6 lg:grid-cols-12">
+      <header className="border-b border-divider pb-5 lg:col-span-12">
         <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="school" className="text-[17px]" />
           Account & preferences
@@ -198,7 +198,7 @@ export function MyLearningPage() {
       </header>
 
       <section
-        className="border-b border-divider pb-5"
+        className="border-b border-divider pb-5 lg:col-span-5"
         aria-labelledby="profile-photo-heading"
       >
         <h2
@@ -261,7 +261,7 @@ export function MyLearningPage() {
         )}
       </section>
 
-      <section className="rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="study-plan-heading">
+      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-7" aria-labelledby="study-plan-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Weekly study plan</h2><p className="mt-1 text-body-sm text-ink-secondary">Set your total study time and allocate it across your selected courses.</p></div>
           <span className="rounded bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">{allocated.toFixed(1)} / {budget.toFixed(1)} hrs allocated</span>
@@ -279,7 +279,7 @@ export function MyLearningPage() {
         </div>
       </section>
 
-      <section className="rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
+      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-7" aria-labelledby="learning-history-heading">
         <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent practice history</h2>
         <p className="mt-1 text-body-sm text-ink-secondary">Return to a completed attempt to review your answers and next steps.</p>
         {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
@@ -291,7 +291,7 @@ export function MyLearningPage() {
         })}</div>}
       </section>
 
-      <section aria-labelledby="active-course-heading">
+      <section className="min-w-0 lg:col-span-5" aria-labelledby="active-course-heading">
         <h2
           id="active-course-heading"
           className="text-headline-md font-bold text-ink-primary"
@@ -335,7 +335,7 @@ export function MyLearningPage() {
         )}
       </section>
 
-      <section className="rounded-lg border border-divider bg-paper p-4 sm:p-5">
+      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-12">
         <h2 className="text-headline-md font-bold text-ink-primary">
           Study preferences
         </h2>

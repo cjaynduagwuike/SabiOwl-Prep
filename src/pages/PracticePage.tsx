@@ -519,7 +519,7 @@ export function PracticePage() {
         />
       )}
       {courseStateReady && phase.kind === "running" && (
-        <CbtRunner
+        <div className="max-w-[900px]"><CbtRunner
           attempt={phase.attempt}
           mode={phase.mode}
           submitting={submitting}
@@ -529,7 +529,7 @@ export function PracticePage() {
             setError(null);
             setPhase({ kind: "select" });
           }}
-        />
+        /></div>
       )}
       {courseStateReady && phase.kind === "review" && (() => {
         const hasWeakSpots =

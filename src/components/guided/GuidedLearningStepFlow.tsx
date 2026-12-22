@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import { MathText } from "../MathText";
 import { useVoiceTutor, type TutorReply } from "../../hooks/useVoiceTutor";
 import { useAuth } from "../../context/useAuth";
+import { pinSuggestion } from "../../lib/pinSuggestion";
 
 interface Props {
   courseCode: string;
@@ -30,7 +31,7 @@ type TutorTurn = { question: string; reply: Omit<TutorReply, "conversation_token
 type TutorSession = { turns: TutorTurn[]; conversationToken: string | null };
 const MAX_STORED_TURNS = 50;
 
-function TutorRichText({ text }: { text: string }) {
+export function TutorRichText({ text }: { text: string }) {
   const normalized = text.replace(/\\\(/g, "$").replace(/\\\)/g, "$").replace(/\\\[/g, "$$").replace(/\\\]/g, "$$");
   return <div className="space-y-2">{normalized.split(/\n{2,}/).map((block, index) => {
     const lines = block.trim().split("\n");
@@ -62,6 +63,8 @@ export function GuidedLearningStepFlow({
   const [reflection, setReflection] = useState("");
   const [stumbles, setStumbles] = useState(stumbleCount);
   const [hasPinned, setHasPinned] = useState(false);
+  const [suggestedPinReason, setSuggestedPinReason] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
   const [checkId, setCheckId] = useState<string | null>(null);
   const [reservedQuestionId, setReservedQuestionId] = useState<string | null>(null);
   const [checkStatus, setCheckStatus] = useState<CheckStatus>(null);
@@ -103,6 +106,9 @@ export function GuidedLearningStepFlow({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
+    void supabase.from("stumble_pins").select("id").eq("user_id", userId).eq("course_id", courseId)
+      .eq("week_number", weekNumber).eq("example_index", exampleIndex).eq("step_index", step.step_index)
+      .limit(1).then(({ data }) => { if (!cancelled) setHasPinned(Boolean(data?.length)); });
     supabase.from("chalk_checks")
       .select("id, reflection_text, self_check_status, verify_attempt_id, reserved_question_id, passed")
       .eq("user_id", userId).eq("course_id", courseId)
@@ -131,14 +137,16 @@ export function GuidedLearningStepFlow({
   }, [userId, courseId, weekNumber, exampleIndex, step.step_index, onOpenVerifyModal]);
 
   async function pinStumble(note: string | null = null) {
-    if (hasPinned) return;
+    if (hasPinned || pinBusy) return;
+    setPinBusy(true);
     try {
       const result = await rpcLogStumblePin(courseId, weekNumber, exampleIndex, step.step_index, note);
       setStumbles(result.stumble_count);
       setHasPinned(true);
+      setSuggestedPinReason(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not pin this step.");
-    }
+    } finally { setPinBusy(false); }
   }
 
   async function askTutor() {
@@ -163,6 +171,7 @@ export function GuidedLearningStepFlow({
       if (requestVersion !== conversationVersionRef.current) return;
       const { conversation_token, ...reply } = response;
       setTutorSession((current) => ({ turns: [...current.turns, { question: text, reply }].slice(-MAX_STORED_TURNS), conversationToken: conversation_token }));
+      if (!hasPinned) setSuggestedPinReason(pinSuggestion([...turns.map(turn => turn.question), text]));
     } catch (cause) {
       if (requestVersion !== conversationVersionRef.current) return;
       setQuestion(text);
@@ -188,6 +197,7 @@ export function GuidedLearningStepFlow({
     setPendingQuestion(null);
     setStreamedAnswer("");
     setTutorError(null);
+    setSuggestedPinReason(null);
   }
 
   async function saveCheck(status: Exclude<CheckStatus, null>, nextChoice: typeof choice = choice) {
@@ -216,11 +226,16 @@ export function GuidedLearningStepFlow({
         <p className="text-label-sm font-semibold text-brand-navy">Step {step.step_index}: {step.label || "Worked Step"}</p>
         <p className="text-label-sm text-ink-muted">Week {weekNumber} · {courseCode}</p>
       </div>
-      <button type="button" onClick={() => void pinStumble()} disabled={hasPinned}
+      <button type="button" onClick={() => void pinStumble()} disabled={hasPinned || pinBusy}
         className="min-h-11 rounded border border-accent-amber px-3 py-2 text-label-sm font-semibold text-accent-amber disabled:opacity-60">
         {hasPinned ? "Pinned" : "I'm Stuck Here"} ({stumbles})
       </button>
     </div>
+    {suggestedPinReason && !hasPinned && <div className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-ink-primary" role="group" aria-label="Suggested pin">
+      <p><strong>SabiOwl suggests pinning this step:</strong> {suggestedPinReason}</p>
+      <p className="mt-1">A pin is recorded only if you confirm.</p>
+      <div className="mt-2 flex gap-3"><button type="button" disabled={pinBusy} onClick={() => void pinStumble(suggestedPinReason)} className="min-h-10 rounded bg-brand-navy px-3 font-semibold text-white">Confirm pin</button><button type="button" onClick={() => setSuggestedPinReason(null)} className="min-h-10 font-semibold text-brand-navy underline">Dismiss</button></div>
+    </div>}
     {stumbles > 5 && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-2 text-label-sm text-accent-amber">Common sticking point · {stumbles} students pinned this step</p>}
     <div className="overflow-x-auto rounded border border-divider bg-canvas p-3 text-center"><MathText text={step.expression_latex} block /></div>
     {step.chalk_prompt && <p className="text-body-sm font-semibold text-ink-primary"><MathText text={step.chalk_prompt} /></p>}

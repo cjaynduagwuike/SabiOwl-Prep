@@ -343,8 +343,8 @@ export function CourseWorkspacePage() {
       )}
 
       {!isWeekView && workspaceTab === "guided" && (
-        <section className="space-y-4" aria-labelledby="guided-tutor-heading">
-          <div className="grid gap-4 rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:p-5">
+        <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]" aria-labelledby="guided-tutor-heading">
+          <div className="grid gap-4 rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:p-5 lg:col-span-2">
             <div>
               <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Guided Learning</p>
               <h2 id="guided-tutor-heading" className="mt-1 text-headline-md font-bold text-ink-primary">{panicMode ? "Choose a step with your tutor" : "Study with your tutor"}</h2>
@@ -352,12 +352,12 @@ export function CourseWorkspacePage() {
             </div>
             {tutorStartPath && <Link to={tutorStartPath} state={{ weekOrigin: "guided" }} className="inline-flex min-h-11 items-center justify-center rounded bg-brand-navy px-4 py-2 text-label-sm font-bold text-white">Open full week →</Link>}
           </div>
-          {guidedWeek && courseWeeks.length > 1 && <label className="block text-label-sm font-semibold text-ink-primary">Tutor topic
+          {guidedWeek && courseWeeks.length > 1 && <label className="block text-label-sm font-semibold text-ink-primary lg:col-span-2">Tutor topic
             <select value={guidedWeek.week_number} onChange={(event) => setGuidedWeekNumber(Number(event.target.value))} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary">
               {courseWeeks.map((item) => <option key={item.id} value={item.week_number}>Week {item.week_number}: {item.title}</option>)}
             </select>
           </label>}
-          {course && guidedWeek && guidedStep && <GuidedLearningStepFlow
+          {course && guidedWeek && guidedStep && <div className="min-w-0"><GuidedLearningStepFlow
             key={`${course.id}:guided:${guidedWeek.week_number}:0:${guidedStep.step_index}`}
             courseCode={course.code}
             courseId={course.id}
@@ -374,7 +374,7 @@ export function CourseWorkspacePage() {
             stumbleCount={guidedBounty?.stumble_count ?? 0}
             approvedNote={guidedBounty?.moderation_status === "approved" && guidedBounty.aha_translation_md ? { text: guidedBounty.aha_translation_md, isAdminVerified: Boolean(guidedBounty.reviewed_by) } : undefined}
             onOpenVerifyModal={setVerifyCheckId}
-          />}
+          /></div>}
           {guidedWeek && !guidedStep && <p className="rounded border border-divider bg-canvas p-4 text-body-sm text-ink-secondary">No tutor step is available for this week yet. Open the full week to review its syllabus.</p>}
           <details className="rounded-lg border border-divider bg-paper p-4"><summary className="cursor-pointer text-body-sm font-semibold text-brand-navy">View or adjust study plan</summary><div className="mt-4">{planner}</div></details>
         </section>

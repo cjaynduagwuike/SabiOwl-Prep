@@ -216,11 +216,13 @@ export async function rpcLogStumblePin(
     bounty_id: string | null;
     stumble_count: number;
     status: "open" | "resolved";
+    already_pinned: boolean;
   }>(
     data as {
       bounty_id: string | null;
       stumble_count: number;
       status: "open" | "resolved";
+      already_pinned: boolean;
     } | null,
     error,
   );

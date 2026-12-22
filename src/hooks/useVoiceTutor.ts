@@ -74,13 +74,13 @@ export function useVoiceTutor() {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; conversation_token?: string; }, onDelta: (text: string) => void): Promise<TutorReply> {
+  async function requestTutor(path: "voice-tutor" | "general-tutor", payload: { student_question: string; conversation_token?: string; course_id?: string; week_number?: number; example_index?: number; step_index?: number }, onDelta: (text: string) => void): Promise<TutorReply> {
     setThinking(true);
     setError(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) throw new Error("SabiOwl is unavailable right now.");
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/voice-tutor`, {
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify(payload),
@@ -120,10 +120,17 @@ export function useVoiceTutor() {
     }
   }
 
+  function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; conversation_token?: string }, onDelta: (text: string) => void) {
+    return requestTutor("voice-tutor", payload, onDelta);
+  }
+  function askGeneral(payload: { student_question: string; conversation_token?: string }, onDelta: (text: string) => void) {
+    return requestTutor("general-tutor", payload, onDelta);
+  }
+
   useEffect(() => () => {
     try { recognitionRef.current?.stop(); } catch { /* Already stopped. */ }
     if (speechSupported) window.speechSynthesis.cancel();
   }, [speechSupported]);
 
-  return { listening, speaking, thinking, error, recognitionSupported, speechSupported, listen, stopListening, speak, stopSpeech, ask };
+  return { listening, speaking, thinking, error, recognitionSupported, speechSupported, listen, stopListening, speak, stopSpeech, ask, askGeneral };
 }

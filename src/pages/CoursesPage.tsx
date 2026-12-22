@@ -129,7 +129,7 @@ export function CoursesPage() {
           <Link to="/my-learning" className="mt-4 inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Go to My Learning</Link>
         </section>
       ) : (
-        <section aria-label="Enrolled course grid" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section aria-label="Enrolled course grid" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} />)}
           {["PHY 101", "COS 101", "GST 111"].filter((code) => !selectedCourses.some((course) => course.code === code)).map((code) => (
             <article key={code} className="flex min-h-56 flex-col justify-between rounded-lg border border-divider bg-canvas p-5">

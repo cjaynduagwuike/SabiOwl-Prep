@@ -141,8 +141,8 @@ export function ModeSelector({
   ];
 
   return (
-    <div className="space-y-6">
-      <section aria-label="Practice modes" className="space-y-3">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+      <section aria-label="Practice modes" className="min-w-0 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-headline-md font-bold text-ink-primary">
             Select Practice Mode

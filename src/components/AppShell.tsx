@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { MaterialIcon } from "./MaterialIcon";
+import { GeneralTutor } from "./GeneralTutor";
 
 interface ShellLink {
   label: string;
@@ -106,17 +107,17 @@ function ShellLinkItem({
     <NavLink
       to={item.to}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center justify-center gap-1.5 rounded px-2 py-2 text-label-sm transition-colors duration-state-change md:justify-start md:px-2.5 md:text-label-lg ${
+      className={`flex items-center justify-center gap-1.5 rounded px-2 py-2 text-label-sm transition-colors duration-state-change lg:justify-start lg:px-2.5 lg:text-label-lg ${
         active
           ? compact
-            ? "font-semibold text-brand-navy md:border-b-[3px] md:border-brand-navy"
+            ? "font-semibold text-brand-navy lg:border-b-[3px] lg:border-brand-navy"
             : "border-b-[3px] border-brand-navy text-brand-navy"
           : "text-ink-secondary hover:bg-row-hover hover:text-ink-primary"
-      } ${compact ? "min-w-0 flex-1 flex-col gap-0.5 px-0.5 py-1.5 text-[10px] md:flex-none md:flex-row md:px-2.5 md:py-2 md:text-label-lg" : ""}`}
+      } ${compact ? "min-w-0 flex-1 flex-col gap-0.5 px-0.5 py-1.5 text-[10px] lg:flex-none lg:flex-row lg:px-2.5 lg:py-2 lg:text-label-lg" : ""}`}
     >
       <MaterialIcon
         name={item.icon}
-        className={compact ? "text-[19px] md:hidden" : "text-[18px]"}
+        className={compact ? "text-[19px] lg:hidden" : "text-[18px]"}
       />
       <span
         className={
@@ -218,7 +219,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen overflow-x-hidden bg-canvas text-ink-primary">
       <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
-        <div className="mx-auto flex h-full max-w-[1240px] items-center gap-3 px-4 md:px-6">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center gap-3 px-4 md:px-6">
           <Link
             to="/dashboard"
             className="flex min-w-0 shrink-0 items-center gap-2"
@@ -239,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <nav
             aria-label="Primary Navigation"
-            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 md:flex"
+            className="hidden min-w-0 flex-1 items-center justify-start gap-0.5 pl-4 lg:flex"
           >
             {shellLinks.map((item) => (
               <ShellLinkItem key={item.label} item={item} compact={false} />
@@ -402,15 +403,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="min-h-screen min-w-0 pb-24 md:pb-0" id="main-content">
-        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" || location.pathname === "/courses" ? "max-w-[1240px]" : "max-w-[720px]"}`}>
+      <main className="min-h-screen min-w-0 pb-24 lg:pb-0" id="main-content">
+        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1240px]" : "max-w-[1440px]"}`}>
           {children}
         </div>
       </main>
 
+      <GeneralTutor key={user?.id} />
+
       <nav
         aria-label="Mobile Navigation"
-        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-divider bg-paper px-1 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-divider bg-paper px-1 lg:hidden"
       >
         {shellLinks.map((item) => (
           <ShellLinkItem key={item.label} item={item} compact />
