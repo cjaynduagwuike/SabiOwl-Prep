@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
-import { CourseIntelligence } from "../components/CourseIntelligence";
+import { PersonalDiagnostics } from "../components/PersonalDiagnostics";
 import { type RecentAttemptSummary } from "../components/practice/ModeSelector";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
@@ -15,7 +15,7 @@ import {
   isCourseColdStart,
 } from "../lib/metrics";
 import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
-import { getDepthTierForHours } from "../lib/adaptiveCompression";
+import { getOpenWeakSpotItems, type WeakSpotItem } from "../lib/weakSpotItems";
 import {
   rpcGetCourseIntelligence,
   rpcGetCourseProgress,
@@ -30,6 +30,7 @@ interface TopicInsightRow {
   masteryPct: number;
   missedCount: number;
   attemptsCount: number;
+  accuracyPct: number | null;
   studyMinutes: number;
   hasVerified: boolean;
 }
@@ -41,6 +42,7 @@ interface InsightsSnapshot {
   latestFullMockPct: number | null;
   topics: TopicInsightRow[];
   recentAttempts: RecentAttemptSummary[];
+  weakSpotItems: WeakSpotItem[];
 }
 
 const MODE_LABELS: Record<RecentAttemptSummary["mode"], string> = {
@@ -53,7 +55,7 @@ const MODE_LABELS: Record<RecentAttemptSummary["mode"], string> = {
 
 export function InsightsPage() {
   const { code = "MTH 101" } = useParams();
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const { availableCourses, activeCourse } = useCourses();
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
@@ -83,6 +85,7 @@ export function InsightsPage() {
     Promise.all([
       rpcGetCourseProgress(courseId),
       rpcGetCourseIntelligence(courseId),
+      getOpenWeakSpotItems(userId, courseId),
       supabase
         .from("attempts")
         .select("id, mode, status, score, total, submitted_at")
@@ -93,8 +96,9 @@ export function InsightsPage() {
         .order("submitted_at", { ascending: false })
         .limit(5),
     ])
-      .then(([progress, intel, attemptsRes]) => {
+      .then(([progress, intel, weakSpotItems, attemptsRes]) => {
         if (cancelled) return;
+        if (attemptsRes.error) throw attemptsRes.error;
 
         const viewedWeeks = new Set(getViewedStepWeeks(userId, courseId));
         const passedWeeks = new Set(progress.passed_chalk_weeks ?? []);
@@ -140,6 +144,7 @@ export function InsightsPage() {
               touched,
               missedCount: missedMap.get(week.week_number) ?? 0,
               attemptsCount,
+              accuracyPct: personalFailurePct === null ? null : Math.round(100 - personalFailurePct),
               studyMinutes: estimateTopicStudyMinutes(30, mastery),
               hasVerified,
             };
@@ -167,6 +172,7 @@ export function InsightsPage() {
           latestFullMockPct: progress.latest_score_pct,
           topics: computed,
           recentAttempts: (attemptsRes.data ?? []) as RecentAttemptSummary[],
+          weakSpotItems,
         });
         setLoadError(null);
       })
@@ -191,8 +197,7 @@ export function InsightsPage() {
   const loading = Boolean(
     course?.id && user?.id && !courseSnapshot && !courseLoadError,
   );
-  const totalMissed =
-    courseSnapshot?.topics.reduce((sum, t) => sum + t.missedCount, 0) ?? 0;
+  const totalMissed = courseSnapshot?.weakSpotItems.length ?? 0;
   const coldStart = Boolean(
     courseSnapshot &&
       isCourseColdStart(
@@ -341,65 +346,11 @@ export function InsightsPage() {
             <h2 id="diagnostic-summary-heading" className="text-headline-md font-bold text-ink-primary">Diagnostic summary</h2>
             <p className="mt-2 text-body-sm text-ink-secondary">{courseSnapshot.recentAttempts.length} recent practice {courseSnapshot.recentAttempts.length === 1 ? "attempt" : "attempts"} · {totalMissed} missed items to revisit · {courseSnapshot.latestFullMockPct === null ? "No full mock score yet" : `Latest full mock ${courseSnapshot.latestFullMockPct}%`}</p>
           </section>
-          <CourseIntelligence key={courseSnapshot.courseId} courseId={courseSnapshot.courseId} depthTier={getDepthTierForHours(profile?.weekly_budget_hours ?? 2)} />
+          <PersonalDiagnostics topics={courseSnapshot.topics} weakSpotItems={courseSnapshot.weakSpotItems} encodedCode={encodedCode} />
 
-          {/* Topic Mastery & Weak-Spot Breakdown */}
-          <section className="space-y-3">
-            <h2 className="text-headline-md font-bold text-ink-primary">
-              Topic Mastery & Weak-Spot Breakdown
-            </h2>
-            <div className="divide-y divide-divider rounded-[6px] border border-divider bg-paper md:hidden">
-              {courseSnapshot.topics.map((topic) => {
-                return (
-                  <div
-                    key={topic.weekNumber}
-                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-mono-sm font-bold text-brand-navy">
-                          Week {topic.weekNumber}
-                        </span>
-                        <span className="text-label-lg font-semibold text-ink-primary">
-                          {topic.title}
-                        </span>
-                      </div>
-
-                      <p className="font-mono text-mono-sm text-ink-muted">
-                        Exam weight: {topic.weightPct.toFixed(1)}% · Mastery:{" "}
-                        {topic.masteryPct}% · Missed: {topic.missedCount} · Est.{" "}
-                        {topic.studyMinutes} min
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        to={`/course/${encodedCode}/week/${topic.weekNumber}`}
-                        className="inline-flex items-center gap-1 rounded-[4px] border border-brand-navy bg-paper px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"
-                      >
-                        <MaterialIcon name="menu_book" className="text-[14px]" />
-                        Guided Learning
-                      </Link>
-                      {topic.missedCount > 0 && (
-                        <Link
-                          to={`/course/${encodedCode}/cbt?mode=weak_spot`}
-                          className="inline-flex items-center gap-1 rounded-[4px] border border-alert-crimson-border bg-alert-crimson-bg px-2.5 py-1 text-label-sm font-semibold text-alert-crimson hover:bg-row-hover"
-                        >
-                          <MaterialIcon name="target" className="text-[14px]" />
-                          Drill Weak Spot
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="hidden overflow-x-auto rounded-[6px] border border-divider bg-paper md:block">
-              <table className="w-full text-left text-body-sm">
-                <thead className="border-b border-divider bg-canvas text-ink-secondary"><tr><th scope="col" className="px-4 py-3">Topic</th><th scope="col" className="px-4 py-3">Exam weight</th><th scope="col" className="px-4 py-3">Mastery</th><th scope="col" className="px-4 py-3">Missed</th><th scope="col" className="px-4 py-3">Next step</th></tr></thead>
-                <tbody className="divide-y divide-divider">{courseSnapshot.topics.map((topic) => <tr key={topic.weekNumber}><th scope="row" className="px-4 py-3 font-semibold text-ink-primary">Week {topic.weekNumber}: {topic.title}</th><td className="px-4 py-3">{topic.weightPct.toFixed(1)}%</td><td className="px-4 py-3">{topic.masteryPct}%</td><td className="px-4 py-3">{topic.missedCount}</td><td className="px-4 py-3"><Link to={`/course/${encodedCode}/week/${topic.weekNumber}`} className="font-semibold text-brand-navy underline">Guided Learning</Link></td></tr>)}</tbody>
-              </table>
-            </div>
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4" aria-label="Cohort comparison shortcut">
+            <div><h2 className="text-title-md font-bold text-ink-primary">Compare with your cohort</h2><p className="mt-1 text-body-sm text-ink-secondary">See topic ratings, CBT failure patterns, stumble counts, and peer study notes.</p></div>
+            <Link to={`/course/${encodedCode}/blueprint?panel=peer`} className="inline-flex min-h-10 items-center text-label-sm font-bold text-brand-navy underline">Compare with Cohort →</Link>
           </section>
 
           {/* Recent Attempt History */}

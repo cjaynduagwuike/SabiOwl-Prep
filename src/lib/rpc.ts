@@ -106,6 +106,14 @@ export async function rpcStartAttempt(courseId: string, mode: AttemptMode) {
   );
 }
 
+export async function rpcStartWeakSpotItem(courseId: string, questionId: string) {
+  const { data, error } = await callRpc("start_weak_spot_item", {
+    p_course_id: courseId,
+    p_question_id: questionId,
+  });
+  return handleRpcResponse<StartAttemptResult>(data as StartAttemptResult | null, error);
+}
+
 export async function rpcSaveAnswer(
   attemptId: string,
   questionId: string,

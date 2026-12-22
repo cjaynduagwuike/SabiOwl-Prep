@@ -11,6 +11,7 @@ import {
 interface CbtRunnerProps {
   attempt: StartAttemptResult;
   mode: AttemptMode;
+  focusQuestionId?: string;
   submitting: boolean;
   submitError: string | null;
   onSubmit: (attemptId: string) => void;
@@ -39,13 +40,15 @@ function formatCountdown(totalSeconds: number): string {
 export function CbtRunner({
   attempt,
   mode,
+  focusQuestionId,
   submitting,
   submitError,
   onSubmit,
   onExit,
 }: CbtRunnerProps) {
   const questions = attempt.questions;
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(() => Math.max(0, questions.findIndex((question) => question.id === focusQuestionId)));
+  const focusedItemMissing = Boolean(focusQuestionId && !questions.some((question) => question.id === focusQuestionId));
   const [answers, setAnswers] = useState<Record<string, OptionKey>>({});
   const [confidences, setConfidences] = useState<
     Record<string, ConfidenceLevel>
@@ -226,6 +229,7 @@ export function CbtRunner({
 
   return (
     <div className="space-y-4">
+      {focusedItemMissing && <p role="status" className="rounded border border-divider bg-canvas p-3 text-body-sm text-ink-secondary">That item was not included in this drill set. You can continue with the available weak spots.</p>}
       {/* Top Runner Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-divider bg-paper px-4 py-2.5">
         <div>

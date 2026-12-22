@@ -27,6 +27,7 @@ import {
   rpcGetCourseIntelligence,
   rpcGetCourseProgress,
   rpcStartAttempt,
+  rpcStartWeakSpotItem,
   rpcSubmitAttempt,
   type AttemptMode,
   type AttemptReviewRow,
@@ -36,7 +37,7 @@ import { supabase } from "../lib/supabase";
 
 type PracticePhase =
   | { kind: "select" }
-  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult }
+  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult; focusQuestionId?: string }
   | {
       kind: "review";
       mode: AttemptMode | "sample_history";
@@ -367,6 +368,7 @@ export function PracticePage() {
 
     const reviewId = searchParams.get("review");
     const modeParam = searchParams.get("mode");
+    const focusQuestionId = modeParam === "weak_spot" ? searchParams.get("question") ?? undefined : undefined;
 
     if (reviewId) {
       handledQueryRef.current = queryKey;
@@ -409,11 +411,15 @@ export function PracticePage() {
       handledQueryRef.current = queryKey;
       setError(null);
       setStartingMode(modeParam);
-      void rpcStartAttempt(courseId, modeParam)
+      void (focusQuestionId ? rpcStartWeakSpotItem(courseId, focusQuestionId).catch((cause: unknown) => {
+        const message = cause instanceof Error ? cause.message : "";
+        if (message.includes("start_weak_spot_item") || message.includes("Could not find the function")) return rpcStartAttempt(courseId, "weak_spot");
+        throw cause;
+      }) : rpcStartAttempt(courseId, modeParam))
         .then((attempt) => {
           if (cancelled) return;
           setReadinessSnapshot(null);
-          setPhase({ kind: "running", mode: modeParam, attempt });
+          setPhase({ kind: "running", mode: modeParam, attempt, focusQuestionId });
           setSearchParams({}, { replace: true });
         })
         .catch((err: unknown) => {
@@ -524,6 +530,7 @@ export function PracticePage() {
         <div className="max-w-[900px]"><CbtRunner
           attempt={phase.attempt}
           mode={phase.mode}
+          focusQuestionId={phase.focusQuestionId}
           submitting={submitting}
           submitError={error}
           onSubmit={(attemptId) => void handleSubmitAttempt(attemptId)}
