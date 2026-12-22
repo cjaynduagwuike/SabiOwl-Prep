@@ -19,7 +19,7 @@ export function WhyThisTopicCard({ courseCode, topicName, weekNumber, stepNumber
   const [budget, setBudget] = useState(() => budgets.reduce<number>((closest, candidate) => Math.abs(candidate - durationMinutes) < Math.abs(closest - durationMinutes) ? candidate : closest, 30));
   const label = durationLabel(budget);
 
-  return <article className="flex h-full min-w-0 flex-col rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-5 sm:p-6">
+  return <article className="flex h-full min-w-0 flex-col rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-center gap-3">
         <img src="/sabiowl-wave.svg" alt="" className="h-10 w-10 rounded bg-canvas object-contain" />
@@ -27,11 +27,10 @@ export function WhyThisTopicCard({ courseCode, topicName, weekNumber, stepNumber
       </div>
       <span className="rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-bold text-badge-ink">{missedCount > 0 ? `${missedCount} missed ${missedCount === 1 ? "item" : "items"}` : "Priority topic"}</span>
     </div>
-    <p className="mt-5 text-label-sm font-semibold text-brand-navy">{courseCode} · Week {weekNumber}</p>
+    <p className="mt-3 text-label-sm font-semibold text-brand-navy">{courseCode} · Week {weekNumber}</p>
     <h3 className="mt-1 text-title-md font-bold text-ink-primary sm:text-headline-md">{topicName}</h3>
-    <div className="mt-4 rounded-lg bg-canvas p-3"><p className="text-label-sm font-bold text-brand-navy">Why this topic</p><p className="mt-1 text-body-sm leading-relaxed text-ink-secondary">{reason}</p></div>
-    <fieldset className="mt-4"><legend className="mb-2 text-label-sm font-semibold text-ink-secondary">Time available</legend><div className="flex flex-wrap gap-2">{budgets.map((minutes) => <button key={minutes} type="button" aria-pressed={budget === minutes} onClick={() => setBudget(minutes)} className={`min-h-9 rounded-full border px-3 text-label-sm font-semibold ${budget === minutes ? "border-brand-navy bg-brand-navy text-white" : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"}`}>{durationLabel(minutes)}</button>)}</div></fieldset>
-    <p className="mt-3 text-body-sm text-ink-secondary">Set aside {label} for this guided step.</p>
-    <Link to={`/course/${encodeURIComponent(courseCode)}/week/${weekNumber}?step=${stepNumber}`} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded bg-brand-navy px-4 py-2.5 text-label-sm font-bold text-white hover:bg-brand-navy-hover">Practise this step · {label}<MaterialIcon name="arrow_forward" className="text-[18px]" /></Link>
+    <div className="mt-3 rounded-lg bg-canvas p-2.5"><p className="text-label-sm font-bold text-brand-navy">Why this topic</p><p className="mt-1 text-body-sm leading-relaxed text-ink-secondary">{reason}</p></div>
+    <fieldset className="mt-3"><legend className="mb-1 text-label-sm font-semibold text-ink-secondary">Time available</legend><div className="flex flex-wrap gap-2">{budgets.map((minutes) => <button key={minutes} type="button" aria-pressed={budget === minutes} onClick={() => setBudget(minutes)} className={`min-h-9 rounded-full border px-3 text-label-sm font-semibold ${budget === minutes ? "border-brand-navy bg-brand-navy text-white" : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"}`}>{durationLabel(minutes)}</button>)}</div></fieldset>
+    <Link to={`/course/${encodeURIComponent(courseCode)}/week/${weekNumber}?step=${stepNumber}`} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded bg-brand-navy px-4 py-2.5 text-label-sm font-bold text-white hover:bg-brand-navy-hover">Start {label} Focus →<MaterialIcon name="arrow_forward" className="text-[18px]" /></Link>
   </article>;
 }
