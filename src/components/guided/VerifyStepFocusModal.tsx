@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MathText } from "../MathText";
+import { stripOptionPrefix } from "../../lib/optionText";
 import {
   rpcSaveAnswer,
   rpcStartVerifyStep,
@@ -188,7 +189,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                   >
                     <span className="min-w-0 break-words">
                       <strong className="font-mono">{key}.</strong>{" "}
-                      <MathText text={optText} />
+                      <MathText text={stripOptionPrefix(optText, key)} />
                     </span>
                   </button>
                 );

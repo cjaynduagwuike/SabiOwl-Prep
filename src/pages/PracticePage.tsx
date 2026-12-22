@@ -13,6 +13,7 @@ import {
 } from "../components/practice/ModeSelector";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
+import { useHideFloatingTutor } from "../context/FloatingTutorContext";
 import { syncDailyReadinessBaseline } from "../lib/dailyDeltaSync";
 import {
   computeCourseReadiness,
@@ -88,6 +89,7 @@ export function PracticePage() {
     (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
 
   const [phase, setPhase] = useState<PracticePhase>({ kind: "select" });
+  useHideFloatingTutor(phase.kind === "running");
   const [publishedQuestionCount, setPublishedQuestionCount] = useState<
     number | null
   >(null);

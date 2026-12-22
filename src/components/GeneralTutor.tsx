@@ -14,7 +14,7 @@ function readSession(key: string): Session {
   } catch { return { turns: [], token: null }; }
 }
 
-export function GeneralTutor() {
+export function GeneralTutor({ hidden = false }: { hidden?: boolean }) {
   const { user, profile } = useAuth();
   const key = `sabiowl:general:${user?.id ?? "guest"}`;
   const [open, setOpen] = useState(false);
@@ -42,6 +42,7 @@ export function GeneralTutor() {
   useEffect(() => { if (session.token) sessionStorage.setItem(key, JSON.stringify(session)); else sessionStorage.removeItem(key); }, [key, session]);
   useEffect(() => { if (open) log.current?.scrollTo({ top: log.current.scrollHeight }); }, [open, session.turns, pending, answer]);
   useEffect(() => { if (open) close.current?.focus(); }, [open]);
+  useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
   useEffect(() => {
     if (!open) return;
     const closeOnOutsidePress = (event: PointerEvent) => {
@@ -78,6 +79,7 @@ export function GeneralTutor() {
     } finally { if (requestVersion === version.current) { setPending(null); setAnswer(""); } }
   }
 
+  if (hidden) return null;
   return <>
     <button ref={launcher} type="button" aria-expanded={open} aria-controls="general-tutor-panel" onClick={() => setOpen(value => !value)}
       className="fixed bottom-20 right-4 z-50 min-h-11 rounded-full border border-brand-teal bg-brand-navy px-4 py-2 text-label-sm font-bold text-white shadow-lg lg:bottom-5 lg:right-6">

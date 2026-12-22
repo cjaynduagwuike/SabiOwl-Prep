@@ -45,4 +45,22 @@ describe("MathText tokenizer", () => {
       { kind: "text", value: " be given." },
     ]);
   });
+
+  it("keeps English spacing while isolating bare expressions", () => {
+    expect(tokenizeMathSegments("Arithmetic Progression (AP) nth term: x^2 + 8x + k = 0" )).toEqual([
+      { kind: "text", value: "Arithmetic Progression (AP) nth term: " },
+      { kind: "inline", value: "x^2 + 8x + k = 0" },
+    ]);
+    expect(tokenizeMathSegments("The value is 2^n today.")).toEqual([
+      { kind: "text", value: "The value is " },
+      { kind: "inline", value: "2^n" },
+      { kind: "text", value: " today." },
+    ]);
+  });
+
+  it("does not send a delimited English sentence to KaTeX", () => {
+    expect(tokenizeMathSegments("$Arithmetic Progression (AP) nth term:$")).toEqual([
+      { kind: "text", value: "$Arithmetic Progression (AP) nth term:$" },
+    ]);
+  });
 });

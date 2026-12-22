@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
+import { CourseNotificationButton } from "../components/CourseNotificationButton";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
@@ -134,7 +135,7 @@ export function CoursesPage() {
           {["PHY 101", "COS 101", "GST 111"].filter((code) => !selectedCourses.some((course) => course.code === code)).map((code) => (
             <article key={code} className="flex min-h-56 flex-col justify-between rounded-lg border border-divider bg-canvas p-5">
               <div><span className="rounded-full border border-divider px-2.5 py-1 text-label-sm font-semibold text-ink-muted">Coming Soon</span><h2 className="mt-4 text-title-md font-bold text-ink-secondary">{code}</h2><p className="mt-1 text-body-sm text-ink-muted">Course workspace is being prepared.</p></div>
-              <span className="mt-4 text-label-sm font-semibold text-ink-muted">Syllabus and guided learning to follow</span>
+              <div><span className="block text-label-sm font-semibold text-ink-muted">Syllabus and guided learning to follow</span><CourseNotificationButton code={code} /></div>
             </article>
           ))}
         </section>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../MaterialIcon";
 import { MathText } from "../MathText";
+import { stripOptionPrefix } from "../../lib/optionText";
 import type { AttemptReviewRow } from "../../lib/rpc";
 
 type BucketKey =
@@ -187,7 +188,7 @@ export function AttemptReviewList({
                         className={`rounded-[4px] border px-3 py-2 text-body-sm ${optClass}`}
                       >
                         <span className="font-mono font-bold">{key}.</span>{" "}
-                        <MathText text={optText} />
+                        <MathText text={stripOptionPrefix(optText, key)} />
                       </div>
                     );
                   })}

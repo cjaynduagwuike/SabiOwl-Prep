@@ -11,6 +11,7 @@ import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { MaterialIcon } from "./MaterialIcon";
 import { GeneralTutor } from "./GeneralTutor";
+import { FloatingTutorProvider } from "../context/FloatingTutorContext";
 
 interface ShellLink {
   label: string;
@@ -155,6 +156,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMessage, setMenuMessage] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [tutorHiddenByPage, setTutorHiddenByPage] = useState(false);
 
   const creatorView = location.pathname === "/creator";
   const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101");
@@ -403,13 +405,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="min-h-screen min-w-0 pb-24 lg:pb-0" id="main-content">
+      <main className="min-h-screen min-w-0 pb-24" id="main-content">
         <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1240px]" : "max-w-[1440px]"}`}>
-          {children}
+          <FloatingTutorProvider onHiddenChange={setTutorHiddenByPage}>{children}</FloatingTutorProvider>
         </div>
       </main>
 
-      <GeneralTutor key={user?.id} />
+      <GeneralTutor key={user?.id} hidden={/\/course\/[^/]+\/guided\/?$/.test(location.pathname) || tutorHiddenByPage} />
 
       <nav
         aria-label="Mobile Navigation"

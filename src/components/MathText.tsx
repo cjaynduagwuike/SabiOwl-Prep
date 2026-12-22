@@ -16,9 +16,6 @@ const KATEX_MACROS: Record<string, string> = {
   "\\dd": "\\,\\mathrm{d}",
 };
 
-const LATEX_DETECTION_RE =
-  /(\$\$[\s\S]+?\$\$|\\begin\{(?:aligned|align\*?|cases|matrix|pmatrix|bmatrix)\}|\\(?:frac|sqrt|sum|int|lim|cdot|times|div|pm|leq|geq|neq|approx|infty|alpha|beta|theta|pi|lambda|Delta|to|rightarrow|left|right|R|N|Z|Q|C|dd)\b|[A-Za-z0-9]_[A-Za-z0-9{]|[A-Za-z0-9]\^[A-Za-z0-9{])/;
-
 function normalizeLatex(latex: string): string {
   return latex
     .replace(/\\begin\{align\*?\}/g, "\\begin{aligned}")
@@ -26,16 +23,6 @@ function normalizeLatex(latex: string): string {
     .replace(/>=/g, "\\ge ")
     .replace(/=>/g, "\\Rightarrow ")
     .replace(/ for all real x/g, "\\text{ for all real }x");
-}
-
-const PROSE_MATH_RE = /(y = a\(x - h\)\^2 \+ k|y = \(x - 3\)\^2 \+ 1|x\^2 - a\^2 = 0|x\^2 - 9 = 0|\(x - r\)\^2 = 0|\(x - p\)\(x - q\) = 0|x = [a-z0-9±]+|y = [a-z0-9]+|a > 0)/g;
-
-function renderProseMath(text: string, keyPrefix: string) {
-  return text.split(PROSE_MATH_RE).map((part, index) => {
-    if (!part || !new RegExp(`^(?:${PROSE_MATH_RE.source})$`).test(part)) return <span key={`${keyPrefix}-${index}`}>{renderBoldText(part, `${keyPrefix}-${index}`)}</span>;
-    const html = renderKatexHtml(part.replaceAll("±", "\\pm "), false);
-    return html ? <span key={`${keyPrefix}-${index}`} dangerouslySetInnerHTML={{ __html: html }} /> : <span key={`${keyPrefix}-${index}`}>{part}</span>;
-  });
 }
 
 function renderKatexHtml(latex: string, displayMode: boolean): string | null {
@@ -73,7 +60,8 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
   if (!text) return null;
 
   // Standalone expression (e.g., Guided Learning expression_latex)
-  if (block && !text.includes("$")) {
+  const hasPlainSentence = !text.includes("\\") && /\b[A-Za-z]{3,}\s+[A-Za-z]{3,}\b/.test(text);
+  if (block && !text.includes("$") && !hasPlainSentence) {
     const html = renderKatexHtml(text, true);
     if (html) {
       return (
@@ -87,25 +75,6 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
   }
 
   const segments = tokenizeMathSegments(text);
-  if (
-    segments.length === 1 &&
-    segments[0]?.kind === "text" &&
-    LATEX_DETECTION_RE.test(text)
-  ) {
-    const hasPlainSentence = /\s[a-z]{4,}\s/.test(text) && !text.includes("\\");
-    if (!hasPlainSentence) {
-      const html = renderKatexHtml(text, block);
-      if (html) {
-        return (
-          <span
-            className={className}
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-        );
-      }
-    }
-  }
-
   return (
     <span className={className}>
       {segments.map((segment, idx) => {
@@ -134,7 +103,7 @@ export function MathText({ text, block = false, className = "" }: MathTextProps)
         }
         return (
           <span key={`txt-${idx}`}>
-            {renderProseMath(segment.value, `seg-${idx}`)}
+            {renderBoldText(segment.value, `seg-${idx}`)}
           </span>
         );
       })}

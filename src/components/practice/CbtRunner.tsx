@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MaterialIcon } from "../MaterialIcon";
 import { MathText } from "../MathText";
+import { stripOptionPrefix } from "../../lib/optionText";
 import {
   rpcSaveAnswer,
   type AttemptMode,
@@ -316,7 +317,7 @@ export function CbtRunner({
                 <span className="font-mono text-mono-code font-bold">
                   {key}.
                 </span>
-                <MathText text={optText} />
+                <MathText text={stripOptionPrefix(optText, key)} />
               </button>
             );
           })}

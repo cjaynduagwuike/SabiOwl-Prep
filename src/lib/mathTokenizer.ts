@@ -3,11 +3,29 @@ export type MathSegment =
   | { kind: "inline"; value: string }
   | { kind: "display"; value: string };
 
+// Match compact expressions only. Prose surrounding an expression stays in text nodes.
+const BARE_MATH_RE = /\b(?:[A-Za-z0-9]+(?:\^[A-Za-z0-9{}]+|_[A-Za-z0-9{}]+))(?:\s*[+\-*/=]\s*[A-Za-z0-9()^_{}]+)*|\b[A-Za-z0-9()^_{}]+\s*=\s*[A-Za-z0-9()^_{}]+(?:\s*[+\-*/]\s*[A-Za-z0-9()^_{}]+)*/g;
+
+function pushTextWithBareMath(value: string, segments: MathSegment[]) {
+  let start = 0;
+  for (const match of value.matchAll(BARE_MATH_RE)) {
+    const index = match.index;
+    if (index > start) segments.push({ kind: "text", value: value.slice(start, index) });
+    segments.push({ kind: "inline", value: match[0] });
+    start = index + match[0].length;
+  }
+  if (start < value.length) segments.push({ kind: "text", value: value.slice(start) });
+}
+
 function looksLikeCurrencySpan(inner: string): boolean {
   if (!/^\d/.test(inner)) return false;
   const hasMathSyntax = /[\\^_=+\-*/<>]|\\[a-zA-Z]+/.test(inner);
   const hasProseWord = /\s+[a-zA-Z]{2,}/.test(inner);
   return hasProseWord && !hasMathSyntax;
+}
+
+function looksLikeProse(inner: string): boolean {
+  return !inner.includes("\\") && /\b[A-Za-z]{3,}\s+[A-Za-z]{3,}\b/.test(inner);
 }
 
 export function tokenizeMathSegments(text: string): MathSegment[] {
@@ -17,7 +35,7 @@ export function tokenizeMathSegments(text: string): MathSegment[] {
 
   const flushText = () => {
     if (textBuffer) {
-      segments.push({ kind: "text", value: textBuffer });
+      pushTextWithBareMath(textBuffer, segments);
       textBuffer = "";
     }
   };
@@ -75,7 +93,8 @@ export function tokenizeMathSegments(text: string): MathSegment[] {
           !inner.includes("\n") &&
           !/^\s/.test(inner) &&
           !/\s$/.test(inner) &&
-          !looksLikeCurrencySpan(inner);
+          !looksLikeCurrencySpan(inner) &&
+          !looksLikeProse(inner);
 
         if (validDelimiters) {
           flushText();

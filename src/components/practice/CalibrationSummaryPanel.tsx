@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../MaterialIcon";
 import { computeCalibrationDiagnostic } from "../../lib/metrics";
+import { getCalibrationStatus } from "../../lib/calibrationStatus";
 import type { AttemptMode, AttemptReviewRow } from "../../lib/rpc";
 
 export interface PostAttemptReadinessSnapshot {
@@ -47,6 +48,7 @@ export function CalibrationSummaryPanel({
   const scorePct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
 
   const calibration = computeCalibrationDiagnostic(reviewRows);
+  const calibrationStatus = getCalibrationStatus(total > 0 ? calibration.kappa : null);
 
   const firstConfidentMistakeWeek =
     reviewRows.find((r) => !r.is_correct && !r.is_guessing)?.week_number ?? null;
@@ -90,7 +92,7 @@ export function CalibrationSummaryPanel({
               </p>
             </div>
 
-            <div className="border-l border-divider pl-5 text-right">
+            <div className="border-l border-divider pl-5 text-right" title={`${calibrationStatus.label}: ${calibrationStatus.tooltip}`}>
               <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
                 Confidence Match
               </p>
