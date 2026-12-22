@@ -66,14 +66,14 @@ export function GeneralTutor() {
     </button>
     {open && <section id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { setOpen(false); launcher.current?.focus(); } }}
       className="fixed bottom-36 right-3 z-50 flex h-[min(560px,calc(100dvh-10rem))] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border border-divider bg-paper shadow-xl lg:bottom-20 lg:right-6 lg:h-[min(580px,calc(100dvh-7rem))]">
-      <header className="flex items-center justify-between gap-2 border-b border-divider px-4 py-3">
-        <div><h2 className="font-bold text-brand-navy">SabiOwl</h2><p className="text-label-sm text-ink-secondary">Ask about your learning and practice</p></div>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-divider px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2"><img src="/sabiowl-wave.svg" alt="" className="h-10 w-10 shrink-0 object-contain" /><div><h2 className="font-bold text-brand-navy">SabiOwl</h2><p className="text-label-sm text-ink-secondary">Ask about your learning and practice</p></div></div>
         <div className="flex gap-3"><button type="button" onClick={reset} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">Reset</button><button ref={close} type="button" onClick={() => { setOpen(false); launcher.current?.focus(); }} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">Close</button></div>
       </header>
       <div ref={log} role="log" aria-label="General SabiOwl messages" aria-live="polite" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-body-sm">
         {session.turns.length === 0 && !pending && <p className="text-ink-secondary">Ask about your course results, missed questions, marked guesses, or what to study next.</p>}
         {session.turns.map((turn, index) => <div key={index} className="space-y-2"><p className="rounded bg-canvas p-2"><strong>You: </strong>{turn.question}</p><div className="rounded border-l-[3px] border-brand-teal bg-badge-fill p-2"><strong>SabiOwl</strong><TutorRichText text={turn.answer} /></div></div>)}
-        {pending && <div className="space-y-2"><p className="rounded bg-canvas p-2"><strong>You: </strong>{pending}</p><div className="rounded border-l-[3px] border-brand-teal bg-badge-fill p-2"><strong>SabiOwl</strong><TutorRichText text={answer || "Thinking…"} /></div></div>}
+        {pending && <div className="space-y-2"><p className="rounded bg-canvas p-2"><strong>You: </strong>{pending}</p>{answer ? <div className="rounded border-l-[3px] border-brand-teal bg-badge-fill p-2"><strong>SabiOwl</strong><TutorRichText text={answer} /></div> : <div role="status" className="inline-flex items-center gap-2 rounded-lg bg-badge-fill px-3 py-2 text-badge-ink"><img src="/sabiowl-wave.svg" alt="" className="h-7 w-7 shrink-0" /><span>SabiOwl is thinking…</span></div>}</div>}
       </div>
       <form onSubmit={event => { event.preventDefault(); void send(); }} className="border-t border-divider bg-paper p-3">
         {error && <p role="alert" className="mb-2 text-label-sm text-alert-crimson">{error}</p>}

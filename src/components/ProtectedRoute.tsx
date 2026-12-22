@@ -10,9 +10,10 @@ interface ProtectedRouteProps {
 function LoadingView() {
   return (
     <main className="grid min-h-screen place-items-center px-4">
-      <p className="text-body-md text-ink-secondary" role="status">
-        Loading your SabiOwl Prep account…
-      </p>
+      <div className="flex flex-col items-center gap-3" role="status">
+        <img src="/sabiowl-wave.svg" alt="" className="h-20 w-20 object-contain" />
+        <p className="text-body-md text-ink-secondary">Loading your SabiOwl Prep account…</p>
+      </div>
     </main>
   )
 }
