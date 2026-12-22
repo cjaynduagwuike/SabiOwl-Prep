@@ -21,11 +21,11 @@ interface ShellLink {
   isActive: (pathname: string, search: string) => boolean;
 }
 
-function getShellLinks(courseCode: string): ShellLink[] {
+function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[] {
   const encodedCode = encodeURIComponent(courseCode);
   const cbt = `/course/${encodedCode}/cbt`;
 
-  return [
+  const links: ShellLink[] = [
     {
       label: "Dashboard",
       shortLabel: "Dashboard",
@@ -67,6 +67,16 @@ function getShellLinks(courseCode: string): ShellLink[] {
       isActive: (pathname) => pathname === "/my-learning",
     },
   ];
+  if (showCreatorTab) {
+    links.push({
+      label: "Creator",
+      shortLabel: "Creator",
+      icon: "edit_square",
+      to: "/creator",
+      isActive: (pathname) => pathname === "/creator",
+    });
+  }
+  return links;
 }
 
 function getInitials(name: string | null, email: string | undefined): string {
@@ -159,7 +169,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [tutorHiddenByPage, setTutorHiddenByPage] = useState(false);
 
   const creatorView = location.pathname === "/creator";
-  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101");
+  const showCreatorTab = isAnonymous || isAdmin || user?.app_metadata.role === "creator";
+  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101", showCreatorTab);
   const name =
     profile?.first_name ||
     profile?.display_name ||

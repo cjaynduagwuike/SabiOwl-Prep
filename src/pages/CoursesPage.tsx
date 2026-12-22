@@ -43,21 +43,27 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
           </div>
         </div>
         {status && status.totalWeeks > 0 ? (
-          <div className="space-y-2">
-            <p className="text-body-sm text-ink-secondary">Syllabus Coverage: <strong className="text-ink-primary">{coverage}% ({status.coveredWeeks} of {status.totalWeeks} weeks)</strong></p>
-            <div className="h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} syllabus coverage`} aria-valuenow={coverage} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-brand-teal" style={{ width: `${coverage}%` }} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="min-w-0 rounded-md bg-canvas p-3">
+              <div className="flex items-center gap-2 text-body-sm text-ink-secondary"><MaterialIcon name="menu_book" className="shrink-0 text-[18px] text-brand-teal" /><span>Syllabus coverage</span></div>
+              <p className="mt-1 pl-[26px] text-body-sm"><strong className="text-ink-primary">{coverage}%</strong> <span className="text-ink-muted">· {status.coveredWeeks} of {status.totalWeeks} weeks</span></p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} syllabus coverage`} aria-valuenow={coverage} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full rounded-full bg-brand-teal" style={{ width: `${coverage}%` }} />
+              </div>
             </div>
-            <p className="text-body-sm text-ink-secondary">Exam Readiness: <strong className="text-ink-primary">{status.readinessPct === null ? "—" : `${Math.round(status.readinessPct)}%`}</strong></p>
+            <div className="min-w-0 rounded-md bg-row-hover p-3">
+              <div className="flex items-center gap-2 text-body-sm text-ink-secondary"><MaterialIcon name="monitoring" className="shrink-0 text-[18px] text-brand-navy" /><span>Exam readiness</span></div>
+              <p className="mt-1 pl-[26px] text-body-sm font-bold text-ink-primary">{status.readinessPct === null ? "—" : `${Math.round(status.readinessPct)}%`}</p>
+            </div>
           </div>
         ) : (
           <p className="text-body-sm text-ink-secondary">{available ? "Loading course progress…" : "Blueprint content is being prepared."}</p>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-ink-secondary">
-          <span>{course.credit_units} {course.credit_units === 1 ? "credit unit" : "credit units"}</span>
+          <span className="inline-flex items-center gap-1.5"><MaterialIcon name="school" className="text-[16px] text-brand-navy" />{course.credit_units} {course.credit_units === 1 ? "credit unit" : "credit units"}</span>
           {exam && <span className="inline-flex items-center gap-1"><MaterialIcon name="event" className="text-[16px]" />{exam}</span>}
         </div>
-        {status && status.totalWeeks > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-ink-muted"><span>{status.examWeightTotal === null ? "Exam weight mapping unavailable" : `${status.examWeightTotal.toFixed(0)}% total exam weight mapped`}</span><span title="Derived estimate from current topic mastery; actual study time may vary.">≈{(status.studyMinutesRemaining / 60).toFixed(1)} hrs study remaining <span className="italic">(estimated)</span></span></div>}
+        {status && status.totalWeeks > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-ink-muted"><span className="inline-flex items-center gap-1.5"><MaterialIcon name="pie_chart" className="text-[15px] text-brand-teal" />{status.examWeightTotal === null ? "Exam weight mapping unavailable" : `${status.examWeightTotal.toFixed(0)}% total exam weight mapped`}</span><span className="inline-flex items-center gap-1.5" title="Derived estimate from current topic mastery; actual study time may vary."><MaterialIcon name="schedule" className="text-[15px] text-brand-navy" />≈{(status.studyMinutesRemaining / 60).toFixed(1)} hrs study remaining <span className="italic">(estimated)</span></span></div>}
       </div>
       {available && (
         <div className="space-y-2 border-t border-divider pt-3">

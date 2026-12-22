@@ -13,10 +13,18 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const xFor = (difficulty: number) => 45 + clamp(difficulty) * 250;
 const yFor = (failurePct: number) => 285 - clamp(failurePct / 100) * 250;
 const labelOffset = (week: number) => ({ 2: [9, -11], 4: [9, 17], 8: [-23, -9], 9: [-23, 16] } as Record<number, [number, number]>)[week] ?? [7, -7];
+const MATRIX_AREAS = [
+  { name: "Blind spots", x: 52, y: 54, color: "#B91C1C", explanation: "Students rate these topics as easier, but many CBT answers are wrong. They may need a closer review." },
+  { name: "High friction", x: 187, y: 54, color: "#B45309", explanation: "Students find these topics difficult, and many CBT answers are wrong. Plan extra practice time." },
+  { name: "Lower friction", x: 52, y: 273, color: "#0F766E", explanation: "Students rate these topics as easier, and fewer CBT answers are wrong. Keep them fresh with light review." },
+  { name: "Overestimated", x: 185, y: 273, color: "#475569", explanation: "Students rate these topics as difficult, but fewer CBT answers are wrong. They may feel harder than the results suggest." },
+] as const;
+type MatrixAreaName = (typeof MATRIX_AREAS)[number]["name"];
 
 function IntelligenceMatrix({ weeks, intelligence, depthTier, courseRoot, onChooseWeek, view }: { weeks: IntelWeek[]; intelligence: CourseIntelligenceResponse; depthTier: "light" | "steady" | "crunch"; courseRoot: string; onChooseWeek: (weekNumber: number) => void; view: "chart" | "cards" }) {
   const [hoveredWeek, setHoveredWeek] = useState<number | null>(null);
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const [hoveredArea, setHoveredArea] = useState<MatrixAreaName | null>(null);
   const points = weeks.filter(isWeekIntelligenceUnlocked);
   const cohortPoints = points.filter(hasCohortMatrixPoint);
   const personalPoints = cohortPoints;
@@ -36,10 +44,7 @@ function IntelligenceMatrix({ weeks, intelligence, depthTier, courseRoot, onChoo
           <rect x="45" y="35" width="250" height="250" fill="#F3F8F9" stroke="#E2ECEF" />
           <line x1="170" y1="35" x2="170" y2="285" stroke="#94A3B8" strokeDasharray="4 4" />
           <line x1="45" y1="160" x2="295" y2="160" stroke="#94A3B8" strokeDasharray="4 4" />
-          <text x="52" y="54" fontSize="10" fill="#B91C1C">Blind spots</text>
-          <text x="187" y="54" fontSize="10" fill="#B45309">High friction</text>
-          <text x="52" y="273" fontSize="10" fill="#0F766E">Lower friction</text>
-          <text x="185" y="273" fontSize="10" fill="#475569">Overestimated</text>
+          {MATRIX_AREAS.map((area) => <text key={area.name} x={area.x} y={area.y} fontSize="10" fill={area.color} role="button" tabIndex={0} aria-label={`${area.name}: ${area.explanation}`} className="cursor-help" onMouseEnter={() => setHoveredArea(area.name)} onMouseLeave={() => setHoveredArea(null)} onFocus={() => setHoveredArea(area.name)} onBlur={() => setHoveredArea(null)}>{area.name}</text>)}
           <text x="170" y="319" textAnchor="middle" fontSize="11" fill="#475569">Perceived difficulty →</text>
           <text x="15" y="166" transform="rotate(-90 15 166)" textAnchor="middle" fontSize="11" fill="#475569">CBT failure rate →</text>
           <text x="45" y="300" fontSize="9" fill="#64748B">Low</text>
@@ -65,6 +70,12 @@ function IntelligenceMatrix({ weeks, intelligence, depthTier, courseRoot, onChoo
         </svg>
         {detail && <div role="status" className="absolute bottom-2 right-2 max-w-[225px] rounded border border-divider bg-paper p-2 text-label-sm text-ink-secondary shadow-lg"><p className="font-bold text-ink-primary">Week {detail.week_number}</p><p>Your rating: {detail.personal_rating}/5</p><p>Cohort difficulty: {detail.perceived_difficulty?.toFixed(1) ?? "—"}/5</p><p>CBT failure: {effectiveFailureRatePct(detail)?.toFixed(1) ?? "—"}%</p>{detail.personal_cbt_attempts_count === 0 && <p className="text-ink-muted">Your marker uses cohort failure until you complete CBT.</p>}<p className="text-ink-muted">{difficultySourceLabel(detail)} · {failureSourceLabel(detail)}</p></div>}
       </div>
+      {hoveredArea && <p role="tooltip" className="hidden rounded border border-divider bg-canvas px-3 py-2 text-body-sm text-ink-secondary shadow-sm md:block"><strong className="text-ink-primary">{hoveredArea}:</strong> {MATRIX_AREAS.find((area) => area.name === hoveredArea)?.explanation}</p>}
+      <details className="rounded border border-divider bg-canvas px-3 py-2 text-body-sm text-ink-secondary md:hidden">
+        <summary className="cursor-pointer font-semibold text-brand-navy">Don’t understand the matrix?</summary>
+        <p className="mt-2">Left to right shows how difficult students say a topic feels. Bottom to top shows how often CBT answers are wrong.</p>
+        <ul className="mt-2 space-y-2">{MATRIX_AREAS.map((area) => <li key={area.name}><strong className="text-ink-primary">{area.name}:</strong> {area.explanation}</li>)}</ul>
+      </details>
       {cohortPoints.length === 0 && personalPoints.length === 0 && <p className="text-body-sm text-ink-secondary">Rate a week to add its comparison to the graph.</p>}
       </div>}
       {view === "cards" && <><h3 className="text-title-md font-bold text-ink-primary">Cohort by week</h3>
