@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
+import { MetricHelp, MetricHelpTooltip, type MetricDefinition } from "../components/MetricHelp";
 import { PersonalDiagnostics } from "../components/PersonalDiagnostics";
 import { type RecentAttemptSummary } from "../components/practice/ModeSelector";
 import { useAuth } from "../context/useAuth";
@@ -53,6 +54,12 @@ const MODE_LABELS: Record<RecentAttemptSummary["mode"], string> = {
   topic_drill: "Topic Drill",
   sample_history: "Sample History",
 };
+
+const INSIGHT_METRIC_HELP = [
+  { label: "Course Readiness", description: "An estimate of how prepared you are for this course, based on topic mastery and your latest Full Mock score. Before a Full Mock, the estimate is capped at 85%." },
+  { label: "Exam Coverage", description: "The share of this course's exam weight linked to topics you have studied or practiced. It shows how much of the syllabus you have touched, not how well you know it." },
+  { label: "Open Weak Spots", description: "Questions you missed or left blank in completed practice attempts and can revisit in a Weak-Spot Drill." },
+] as const satisfies readonly MetricDefinition[];
 
 export function InsightsPage() {
   const { code = "MTH 101" } = useParams();
@@ -303,8 +310,9 @@ export function InsightsPage() {
       {courseSnapshot && (
         <>
           {/* Summary Strip */}
+          <div className="md:hidden"><MetricHelp metrics={INSIGHT_METRIC_HELP} /></div>
           <section className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-[6px] border border-divider border-l-[3px] border-l-brand-teal bg-paper p-4">
+            <div tabIndex={0} aria-describedby="insight-kpi-help-readiness" className="group relative cursor-help rounded-[6px] border border-divider border-l-[3px] border-l-brand-teal bg-paper p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-teal">
               <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
                 Course Readiness
               </p>
@@ -316,9 +324,10 @@ export function InsightsPage() {
                   ? "Capped at 85% until a Full Mock is completed"
                   : `Latest Full Mock: ${courseSnapshot.latestFullMockPct}%`}
               </p>
+              <MetricHelpTooltip id="insight-kpi-help-readiness" description={INSIGHT_METRIC_HELP[0].description} />
             </div>
 
-            <div className="rounded-[6px] border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4">
+            <div tabIndex={0} aria-describedby="insight-kpi-help-coverage" className="group relative cursor-help rounded-[6px] border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-teal">
               <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
                 Exam Coverage
               </p>
@@ -328,9 +337,10 @@ export function InsightsPage() {
               <p className="mt-1 text-body-sm text-ink-secondary">
                 Weighted syllabus topics touched
               </p>
+              <MetricHelpTooltip id="insight-kpi-help-coverage" description={INSIGHT_METRIC_HELP[1].description} />
             </div>
 
-            <div className="rounded-[6px] border border-divider border-l-[3px] border-l-alert-crimson bg-paper p-4">
+            <div tabIndex={0} aria-describedby="insight-kpi-help-weak-spots" className="group relative cursor-help rounded-[6px] border border-divider border-l-[3px] border-l-alert-crimson bg-paper p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-teal">
               <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
                 Open Weak Spots
               </p>
@@ -340,6 +350,7 @@ export function InsightsPage() {
               <p className="mt-1 text-body-sm text-ink-secondary">
                 Missed items ready to re-drill
               </p>
+              <MetricHelpTooltip id="insight-kpi-help-weak-spots" description={INSIGHT_METRIC_HELP[2].description} />
             </div>
           </section>
 
