@@ -66,6 +66,7 @@ export function GuidedLearningStepFlow({
   const logKey = tutorLogKey(userId, courseId, weekNumber, exampleIndex, step.step_index);
   const [tutorSession, setTutorSession] = useState<TutorSession>(() => readTutorSession(logKey));
   const turns = tutorSession.turns;
+  const hasConversation = turns.length > 0 || pendingQuestion !== null;
   const conversationVersionRef = useRef(0);
   const requestInFlightRef = useRef(false);
   const chatWindowRef = useRef<HTMLDivElement>(null);
@@ -219,15 +220,14 @@ export function GuidedLearningStepFlow({
     </div>}
     <div className="overflow-hidden rounded-lg border border-divider" aria-label="SabiOwl tutor chat">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider bg-canvas px-3 py-2">
-        <h3 className="text-body-sm font-bold text-brand-navy">Conversation with SabiOwl</h3>
+        <h3 className="text-body-sm font-bold text-brand-navy">{hasConversation ? "Conversation with SabiOwl" : "Ask SabiOwl about this step"}</h3>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={resetTutorConversation} title="Clear this browser's chat and start a new SabiOwl conversation" disabled={turns.length === 0 && !pendingQuestion && !tutorSession.conversationToken} className="min-h-9 text-label-sm font-semibold text-ink-secondary underline disabled:opacity-50">Reset conversation</button>
+          {hasConversation && <button type="button" onClick={resetTutorConversation} title="Clear this browser's chat and start a new SabiOwl conversation" className="min-h-9 text-label-sm font-semibold text-ink-secondary underline">Reset conversation</button>}
           <button type="button" onClick={() => voice.speak(step.explanation_text)} disabled={!voice.speechSupported} className="min-h-9 text-label-sm font-semibold text-brand-navy underline disabled:opacity-50">Read step aloud</button>
           {voice.speaking && <button type="button" onClick={voice.stopSpeech} className="min-h-9 text-label-sm font-semibold text-ink-secondary underline">Stop audio</button>}
         </div>
       </div>
-      <div ref={chatWindowRef} role="log" aria-label="Conversation for this step" aria-live="polite" className="h-[360px] space-y-4 overflow-y-auto overscroll-contain bg-paper p-3 sm:h-[420px]">
-        {turns.length === 0 && !pendingQuestion && <p className="py-8 text-center text-body-sm text-ink-muted">Ask SabiOwl about this step. You can ask for an analogy or a different explanation.</p>}
+      {hasConversation && <div ref={chatWindowRef} role="log" aria-label="Conversation for this step" aria-live="polite" className="h-[360px] space-y-4 overflow-y-auto overscroll-contain bg-paper p-3 sm:h-[420px]">
         {turns.map((turn, index) => <div key={index} className="space-y-3">
           <div className="flex items-end justify-end gap-2">
             <div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{turn.question}</p></div>
@@ -242,7 +242,7 @@ export function GuidedLearningStepFlow({
           <div className="flex items-end justify-end gap-2"><div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{pendingQuestion}</p></div><span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-navy text-label-sm font-bold text-white">{avatarUrl && !avatarFailed ? <img src={avatarUrl} alt="Your profile" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : avatarInitial}</span></div>
           <div className="flex items-end gap-2"><img src="/sabiowl-mark.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" /><p className="rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink">SabiOwl is thinking…</p></div>
         </div>}
-      </div>
+      </div>}
       <div className="space-y-2 border-t border-divider bg-paper p-3">
         <label className="block text-label-sm font-semibold text-ink-primary">Your question
           <textarea rows={2} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about this step" className="mt-1 block w-full rounded border border-divider bg-paper p-3 text-body-sm" />
