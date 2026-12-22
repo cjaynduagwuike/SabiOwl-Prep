@@ -24,7 +24,8 @@ export type AttemptMode =
   | "free_sample"
   | "full_mock"
   | "weak_spot"
-  | "trap_ambush";
+  | "trap_ambush"
+  | "topic_drill";
 
 export interface StartAttemptResult {
   attempt_id: string;
@@ -104,6 +105,14 @@ export async function rpcStartAttempt(courseId: string, mode: AttemptMode) {
     data as StartAttemptResult | null,
     error,
   );
+}
+
+export async function rpcStartTopicDrill(courseId: string, weekNumber: number) {
+  const { data, error } = await callRpc("start_topic_drill", {
+    p_course_id: courseId,
+    p_week_number: weekNumber,
+  });
+  return handleRpcResponse<StartAttemptResult>(data as StartAttemptResult | null, error);
 }
 
 export async function rpcStartWeakSpotItem(courseId: string, questionId: string) {

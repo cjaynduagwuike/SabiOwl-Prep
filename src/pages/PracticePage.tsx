@@ -27,6 +27,7 @@ import {
   rpcGetCourseIntelligence,
   rpcGetCourseProgress,
   rpcStartAttempt,
+  rpcStartTopicDrill,
   rpcStartWeakSpotItem,
   rpcSubmitAttempt,
   type AttemptMode,
@@ -98,6 +99,7 @@ export function PracticePage() {
   const [recentAttempts, setRecentAttempts] = useState<RecentAttemptSummary[]>(
     [],
   );
+  const [topicWeeks, setTopicWeeks] = useState<{ week_number: number; title: string }[]>([]);
   const [startingMode, setStartingMode] = useState<AttemptMode | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [drillingWeakSpots, setDrillingWeakSpots] = useState(false);
@@ -122,6 +124,7 @@ export function PracticePage() {
     setPublishedQuestionCount(null);
     setWeakSpotCount(null);
     setRecentAttempts([]);
+    setTopicWeeks([]);
     setStartingMode(null);
     setSubmitting(false);
     setDrillingWeakSpots(false);
@@ -190,6 +193,22 @@ export function PracticePage() {
       cancelled = true;
     };
   }, [course?.id, course?.last_exam_week, loadCoursePracticeMeta, user?.id]);
+
+  useEffect(() => {
+    if (!course?.id) return;
+    const courseId = course.id;
+    let cancelled = false;
+    void supabase.from("blueprint_weeks").select("week_number, title")
+      .eq("course_id", courseId).eq("is_published", true)
+      .lte("week_number", course.last_exam_week ?? 10)
+      .order("week_number")
+      .then(({ data, error: weeksError }) => {
+        if (cancelled) return;
+        if (weeksError) { setError(weeksError.message); return; }
+        setTopicWeeks((data ?? []) as { week_number: number; title: string }[]);
+      });
+    return () => { cancelled = true; };
+  }, [course?.id, course?.last_exam_week]);
 
   const recalculateReadiness = useCallback(
     async (reviewRows: AttemptReviewRow[]) => {
@@ -273,6 +292,22 @@ export function PracticePage() {
       if (currentCourseIdRef.current === course.id) {
         setError(formatRpcError(err, "Unable to start CBT session."));
       }
+    } finally {
+      if (currentCourseIdRef.current === course.id) setStartingMode(null);
+    }
+  };
+
+  const handleStartTopicDrill = async (weekNumber: number) => {
+    if (!course?.id) return;
+    setError(null);
+    setStartingMode("topic_drill");
+    setReadinessSnapshot(null);
+    try {
+      const attempt = await rpcStartTopicDrill(course.id, weekNumber);
+      if (currentCourseIdRef.current !== course.id) return;
+      setPhase({ kind: "running", mode: "topic_drill", attempt });
+    } catch (err: unknown) {
+      if (currentCourseIdRef.current === course.id) setError(formatRpcError(err, `Unable to start Week ${weekNumber} Topic Drill.`));
     } finally {
       if (currentCourseIdRef.current === course.id) setStartingMode(null);
     }
@@ -377,6 +412,7 @@ export function PracticePage() {
         modeParam === "full_mock" ||
         modeParam === "weak_spot" ||
         modeParam === "trap_ambush" ||
+        modeParam === "topic_drill" ||
         modeParam === "sample_history"
           ? modeParam
           : "free_sample";
@@ -461,18 +497,18 @@ export function PracticePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className={phase.kind === "select" ? "space-y-4" : "space-y-6"}>
       <nav aria-label="Practice progression" className="grid grid-cols-2 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[640px] sm:grid-cols-4">
         {(["Setup", "Active drill", "Step check", "Review"] as const).map((stage, index) => {
           const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 3;
           const missedWeek = phase.kind === "review" ? phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number : null;
           if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/week/${missedWeek}`} target="_blank" rel="noopener noreferrer" title={`Open Week ${missedWeek} guided steps in a new tab`} className="rounded bg-row-hover px-1 py-2 text-brand-navy underline">Step check · W{missedWeek}</Link>;
           const hint = index === 2 ? "Open a missed question in Review to find its guided step." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
-          return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 py-2 ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
+          return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 ${phase.kind === "select" ? "py-1.5" : "py-2"} ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
         })}
       </nav>
-      <header className="border-b border-divider pb-5">
-        <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
+      <header className={`border-b border-divider ${phase.kind === "select" ? "pb-3" : "pb-5"}`}>
+        <p className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
           CBT Arena
         </p>
@@ -520,7 +556,9 @@ export function PracticePage() {
           mockMinutes={course?.mock_minutes ?? 90}
           startingMode={startingMode}
           recentAttempts={recentAttempts}
+          topicWeeks={topicWeeks}
           onStartMode={(mode) => void handleStartMode(mode)}
+          onStartTopicDrill={(weekNumber) => void handleStartTopicDrill(weekNumber)}
           onOpenReview={(attemptId, mode) =>
             void handleOpenReview(attemptId, mode)
           }

@@ -28,6 +28,7 @@ const MODE_TITLES: Record<AttemptMode, string> = {
   full_mock: "Full Timed Mock",
   weak_spot: "Weak-Spot Drill",
   trap_ambush: "Trap Ambush Drill",
+  topic_drill: "Topic Drill",
 };
 
 function formatCountdown(totalSeconds: number): string {
@@ -61,7 +62,7 @@ export function CbtRunner({
   const [confirmIncompleteSubmit, setConfirmIncompleteSubmit] = useState(false);
   const [focusView, setFocusView] = useState(false);
 
-  const isTimedMode = mode === "free_sample" || mode === "full_mock";
+  const isTimedMode = mode === "free_sample" || mode === "full_mock" || mode === "topic_drill";
 
   const deadlineMs = useMemo(
     () => new Date(attempt.deadline_at).getTime(),

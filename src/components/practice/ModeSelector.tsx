@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { MaterialIcon } from "../MaterialIcon";
 import type { AttemptMode } from "../../lib/rpc";
 import type { AttemptStatus } from "../../types/database";
@@ -18,7 +19,9 @@ interface ModeSelectorProps {
   mockMinutes: number;
   startingMode: AttemptMode | null;
   recentAttempts: RecentAttemptSummary[];
+  topicWeeks: { week_number: number; title: string }[];
   onStartMode: (mode: AttemptMode) => void;
+  onStartTopicDrill: (weekNumber: number) => void;
   onOpenReview: (attemptId: string, mode: AttemptMode | "sample_history") => void;
 }
 
@@ -29,8 +32,22 @@ const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
   full_mock: "Full Timed Mock",
   weak_spot: "Weak-Spot Drill",
   trap_ambush: "Trap Ambush Drill",
+  topic_drill: "Topic Drill",
   sample_history: "Sample History",
 };
+
+function formatSubmittedAt(value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const today = new Date();
+  const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+  if (sameDay(date, today)) return `Today, ${time}`;
+  if (sameDay(date, yesterday)) return `Yesterday, ${time}`;
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+}
 
 export function ModeSelector({
   courseCode,
@@ -39,9 +56,13 @@ export function ModeSelector({
   mockMinutes,
   startingMode,
   recentAttempts,
+  topicWeeks,
   onStartMode,
+  onStartTopicDrill,
   onOpenReview,
 }: ModeSelectorProps) {
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const topicWeek = topicWeeks.find((week) => week.week_number === selectedWeek) ?? topicWeeks[0];
   const isFullMockUnlocked =
     publishedQuestionCount !== null &&
     publishedQuestionCount >= FULL_MOCK_MIN_QUESTIONS;
@@ -154,13 +175,13 @@ export function ModeSelector({
           )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-stretch gap-3 sm:grid-cols-2">
           {modes.map((item) => {
             const isStarting = startingMode === item.mode;
             return (
               <div
                 key={item.mode}
-                className={`flex flex-col justify-between rounded-[6px] border border-divider border-l-[3px] ${item.accentClass} bg-paper p-4`}
+                className={`flex h-full flex-col justify-between rounded-[6px] border border-divider border-l-[3px] ${item.accentClass} bg-paper p-4`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -240,6 +261,16 @@ export function ModeSelector({
             );
           })}
         </div>
+        <div className="flex flex-wrap items-end gap-3 rounded-[6px] border border-divider bg-paper p-3" aria-label="Quick Topic Drill">
+          <label htmlFor="topic-drill-week" className="min-w-[190px] flex-1 text-label-sm font-semibold text-ink-primary">Quick Topic Drill
+            <select id="topic-drill-week" value={topicWeek?.week_number ?? ""} onChange={(event) => setSelectedWeek(Number(event.target.value))} disabled={topicWeeks.length === 0} className="mt-1 block min-h-10 w-full rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary disabled:opacity-50">
+              {topicWeeks.length === 0 && <option value="">No published weeks yet</option>}
+              {topicWeeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}: {week.title}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={() => topicWeek && onStartTopicDrill(topicWeek.week_number)} disabled={!topicWeek || startingMode !== null} className="min-h-10 rounded bg-brand-navy px-4 text-label-sm font-semibold text-white hover:bg-brand-navy-hover disabled:opacity-50">Start Topic Drill →</button>
+          <p className="w-full text-label-sm text-ink-muted">Up to 5 questions from your selected week.</p>
+        </div>
       </section>
 
       {recentAttempts.length > 0 && (
@@ -253,6 +284,7 @@ export function ModeSelector({
                 attempt.score !== null && attempt.total !== null && attempt.total > 0
                   ? `${attempt.score}/${attempt.total} (${Math.round((attempt.score / attempt.total) * 100)}%)`
                   : "Graded";
+              const submittedAtText = formatSubmittedAt(attempt.submitted_at);
               return (
                 <button
                   key={attempt.id}
@@ -265,7 +297,7 @@ export function ModeSelector({
                       {MODE_LABELS[attempt.mode] ?? attempt.mode}
                     </p>
                     <p className="font-mono text-mono-sm text-ink-muted">
-                      {scoreText} · {attempt.status}
+                      {scoreText} · {attempt.status}{submittedAtText ? ` · ${submittedAtText}` : ""}
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-label-sm font-semibold text-brand-navy">

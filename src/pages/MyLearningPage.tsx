@@ -10,6 +10,16 @@ import type { AttemptMode } from "../types/database";
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 type HistoryItem = { id: string; course_id: string; mode: AttemptMode; score: number | null; total: number | null; submitted_at: string | null };
 
+const PRACTICE_MODE_LABELS: Record<AttemptMode, string> = {
+  free_sample: "Free Sample Diagnostic",
+  full_mock: "Full Timed Mock",
+  weak_spot: "Weak-Spot Drill",
+  trap_ambush: "Trap Ambush Drill",
+  topic_drill: "Topic Drill",
+  verify_step: "Step Check",
+  sample_history: "Sample History",
+};
+
 export function MyLearningPage() {
   const navigate = useNavigate();
   const { user, isAnonymous, profile, refreshProfile, signOut } = useAuth();
@@ -287,7 +297,7 @@ export function MyLearningPage() {
           const course = selectedCourses.find((entry) => entry.id === item.course_id);
           if (!course) return null;
           const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Review available";
-          return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span><strong className="text-ink-primary">{course.code} · {item.mode.replaceAll("_", " ")}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><MaterialIcon name="arrow_forward" className="text-[17px] text-brand-navy" /></Link>;
+          return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span><strong className="text-ink-primary">{course.code} · {PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><MaterialIcon name="arrow_forward" className="text-[17px] text-brand-navy" /></Link>;
         })}</div>}
       </section>
 

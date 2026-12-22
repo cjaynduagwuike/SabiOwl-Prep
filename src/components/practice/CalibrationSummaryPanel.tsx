@@ -28,6 +28,7 @@ const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
   full_mock: "Full Timed Mock",
   weak_spot: "Weak-Spot Drill",
   trap_ambush: "Trap Ambush Drill",
+  topic_drill: "Topic Drill",
   sample_history: "Sample History",
 };
 

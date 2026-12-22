@@ -16,6 +16,7 @@ export type AttemptMode =
   | "full_mock"
   | "weak_spot"
   | "trap_ambush"
+  | "topic_drill"
   | "verify_step"
   | "sample_history";
 
