@@ -115,6 +115,7 @@ export function GuidedLearningStepFlow({
       const response = await voice.ask({
         course_id: courseId, week_number: weekNumber,
         example_index: exampleIndex, step_index: step.step_index, student_question: text,
+        previous_turns: turns.slice(-8).map((turn) => ({ question: turn.question.slice(0, 1000), answer: turn.reply.answer_text.slice(0, 2000) })),
       });
       setTurns((current) => [...current, { question: text, reply: response }]);
       setQuestion("");
@@ -186,7 +187,7 @@ export function GuidedLearningStepFlow({
         </button>
       </div>
       <label className="block text-label-sm font-semibold text-ink-primary">Your question
-        <textarea rows={2} value={question} onChange={(event) => setQuestion(event.target.value)}
+        <textarea rows={2} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
           placeholder="Type a question about the current step" className="mt-1 block w-full rounded border border-divider bg-paper p-3 text-body-sm" />
       </label>
       <button type="button" onClick={() => void askTutor()} disabled={!question.trim() || voice.thinking}

@@ -24,6 +24,11 @@ export interface TutorReply {
   source: "gemini" | "grounded_fallback";
 }
 
+export interface TutorHistoryTurn {
+  question: string;
+  answer: string;
+}
+
 export function useVoiceTutor() {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -73,7 +78,7 @@ export function useVoiceTutor() {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; }): Promise<TutorReply> {
+  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; previous_turns: TutorHistoryTurn[]; }): Promise<TutorReply> {
     setThinking(true);
     setError(null);
     try {

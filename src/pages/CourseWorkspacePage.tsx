@@ -9,7 +9,7 @@ import { VerifyStepFocusModal } from "../components/guided/VerifyStepFocusModal"
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { getViewedStepWeeks, markWeekStepViewed } from "../lib/progressSnapshotStore";
-import { buildStudyTopics } from "../lib/studyPlanner";
+import { buildStudyTopics, buildWeeklyStudyPlan } from "../lib/studyPlanner";
 import { getDepthTierForHours } from "../lib/adaptiveCompression";
 import {
   rpcGetCourseIntelligence,
@@ -82,6 +82,7 @@ export function CourseWorkspacePage() {
   const [selectedExampleIndex, setSelectedExampleIndex] = useState(
     Number.isInteger(exampleParam) && exampleParam >= 0 ? exampleParam : 0,
   );
+  const [guidedWeekNumber, setGuidedWeekNumber] = useState<number | null>(null);
   const [activeStepPosition, setActiveStepPosition] = useState<number | null>(null);
   const [verifyCheckId, setVerifyCheckId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -170,6 +171,29 @@ export function CourseWorkspacePage() {
         daysUntilExam: examDays,
       })
     : null;
+  const recommendedTopic = studyTopics
+    ? buildWeeklyStudyPlan(studyTopics.topics, weeklyHours, studyTopics.hasExamWeights).selected[0] ??
+      [...studyTopics.topics].sort((a, b) => b.priority / b.minutes - a.priority / a.minutes)[0]
+    : null;
+  const recommendedWeek = courseWeeks.find((item) => item.week_number === recommendedTopic?.weekNumber);
+  const guidedWeek = courseWeeks.find((item) => item.week_number === guidedWeekNumber) ?? recommendedWeek;
+  const guidedExample = guidedWeek ? parseWorkedExamples(guidedWeek.worked_examples_json)[0] : null;
+  const guidedStep = guidedExample?.steps?.[0] ?? null;
+  const guidedNextStep = guidedExample?.steps?.[1] ?? null;
+  const guidedPrinciples = guidedWeek && Array.isArray(guidedWeek.key_principles_json)
+    ? guidedWeek.key_principles_json.filter((item): item is string => typeof item === "string") : [];
+  const guidedBounty = guidedWeek && guidedStep
+    ? intel?.stumble_bounties.find((item) => item.week_number === guidedWeek.week_number && item.example_index === 0 && item.step_index === guidedStep.step_index)
+    : null;
+  const tutorStartPath = guidedWeek
+    ? `${courseRoot}/week/${guidedWeek.week_number}${guidedStep ? `?step=${guidedStep.step_index}` : ""}`
+    : null;
+
+  useEffect(() => {
+    if (workspaceTab === "guided" && guidedWeek && guidedStep && user?.id && course?.id) {
+      markWeekStepViewed(user.id, course.id, guidedWeek.week_number);
+    }
+  }, [workspaceTab, guidedWeek, guidedStep, user?.id, course?.id]);
 
   async function syncWeeklyBudget() {
     if (!user?.id || selectedCourses.length > 1) return;
@@ -318,7 +342,43 @@ export function CourseWorkspacePage() {
         </p>
       )}
 
-      {!isWeekView && workspaceTab === "guided" && planner}
+      {!isWeekView && workspaceTab === "guided" && (
+        <section className="space-y-4" aria-labelledby="guided-tutor-heading">
+          <div className="grid gap-4 rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:p-5">
+            <div>
+              <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Guided Learning</p>
+              <h2 id="guided-tutor-heading" className="mt-1 text-headline-md font-bold text-ink-primary">{panicMode ? "Choose a step with your tutor" : "Study with your tutor"}</h2>
+              {guidedWeek ? <p className="mt-2 text-body-sm text-ink-secondary">{panicMode ? "Your overnight plan is open below. " : ""}Week {guidedWeek.week_number}: {guidedWeek.title}. Ask about the worked step below, then check your understanding.</p> : <p className="mt-2 text-body-sm text-ink-secondary">Your tutor will be ready when a published week is available.</p>}
+            </div>
+            {tutorStartPath && <Link to={tutorStartPath} state={{ weekOrigin: "guided" }} className="inline-flex min-h-11 items-center justify-center rounded bg-brand-navy px-4 py-2 text-label-sm font-bold text-white">Open full week →</Link>}
+          </div>
+          {guidedWeek && courseWeeks.length > 1 && <label className="block text-label-sm font-semibold text-ink-primary">Tutor topic
+            <select value={guidedWeek.week_number} onChange={(event) => setGuidedWeekNumber(Number(event.target.value))} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary">
+              {courseWeeks.map((item) => <option key={item.id} value={item.week_number}>Week {item.week_number}: {item.title}</option>)}
+            </select>
+          </label>}
+          {course && guidedWeek && guidedStep && <GuidedLearningStepFlow
+            key={`${course.id}:guided:${guidedWeek.week_number}:0:${guidedStep.step_index}`}
+            courseCode={course.code}
+            courseId={course.id}
+            userId={user?.id ?? ""}
+            weekNumber={guidedWeek.week_number}
+            exampleIndex={0}
+            step={guidedStep}
+            principles={guidedPrinciples}
+            isLastStep={!guidedNextStep}
+            hasPreviousStep={false}
+            onPreviousStep={() => {}}
+            hasNextStep={Boolean(guidedNextStep)}
+            onNextStep={() => navigate(`${courseRoot}/week/${guidedWeek.week_number}?step=${guidedNextStep?.step_index}`, { state: { weekOrigin: "guided" } })}
+            stumbleCount={guidedBounty?.stumble_count ?? 0}
+            approvedNote={guidedBounty?.moderation_status === "approved" && guidedBounty.aha_translation_md ? { text: guidedBounty.aha_translation_md, isAdminVerified: Boolean(guidedBounty.reviewed_by) } : undefined}
+            onOpenVerifyModal={setVerifyCheckId}
+          />}
+          {guidedWeek && !guidedStep && <p className="rounded border border-divider bg-canvas p-4 text-body-sm text-ink-secondary">No tutor step is available for this week yet. Open the full week to review its syllabus.</p>}
+          <details className="rounded-lg border border-divider bg-paper p-4"><summary className="cursor-pointer text-body-sm font-semibold text-brand-navy">View or adjust study plan</summary><div className="mt-4">{planner}</div></details>
+        </section>
+      )}
 
       {(isWeekView || workspaceTab === "blueprint") && courseWeeks.length > 0 && (
         <section className="space-y-2 border-t border-divider pt-4">
@@ -412,15 +472,6 @@ export function CourseWorkspacePage() {
       {!isWeekView && workspaceTab === "intelligence" && course && <CourseIntelligence key={course.id} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
         setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
       }} />}
-
-      {!isWeekView && !panicMode && workspaceTab === "guided" && course && (
-        <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="guided-section-heading">
-          <h2 id="guided-section-heading" className="text-headline-md font-bold text-ink-primary">Guided Learning</h2>
-          <p className="text-body-sm text-ink-secondary">Choose a week to open its full lesson and worked examples.</p>
-          <div className="grid gap-3 md:grid-cols-2">{courseWeeks.map((item) => <Link key={item.id} to={`${courseRoot}/week/${item.week_number}`} state={{ weekOrigin: "guided" }} className="rounded-lg border border-divider bg-paper p-4 hover:border-brand-navy hover:bg-row-hover"><span className="text-label-sm font-bold text-brand-teal">WEEK {item.week_number}</span><span className="mt-1 block text-body-md font-semibold text-ink-primary">{item.title}</span></Link>)}</div>
-          {courseWeeks.length === 0 && <p className="text-body-sm text-ink-muted">Guided lessons are not available for this course yet.</p>}
-        </section>
-      )}
 
       {!isWeekView && workspaceTab === "peer" && course && (
         <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="peer-section-heading">

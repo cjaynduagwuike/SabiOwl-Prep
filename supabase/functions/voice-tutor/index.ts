@@ -14,12 +14,22 @@ function json(body: unknown, status = 200) {
   });
 }
 
+type TutorHistoryTurn = { question: string; answer: string };
+
+function isHistoryTurn(value: unknown): value is TutorHistoryTurn {
+  if (!value || typeof value !== "object") return false;
+  const turn = value as Record<string, unknown>;
+  return typeof turn.question === "string" && turn.question.trim().length > 0 && turn.question.length <= 1000 &&
+    typeof turn.answer === "string" && turn.answer.trim().length > 0 && turn.answer.length <= 2000;
+}
+
 function isRequest(value: unknown): value is {
   course_id: string;
   week_number: number;
   example_index: number;
   step_index: number;
   student_question: string;
+  previous_turns?: TutorHistoryTurn[];
 } {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
@@ -34,7 +44,9 @@ function isRequest(value: unknown): value is {
     (item.step_index as number) >= 0 &&
     typeof item.student_question === "string" &&
     item.student_question.trim().length > 0 &&
-    item.student_question.length <= 1000
+    item.student_question.length <= 1000 &&
+    (item.previous_turns === undefined ||
+      (Array.isArray(item.previous_turns) && item.previous_turns.length <= 8 && item.previous_turns.every(isHistoryTurn)))
   );
 }
 
@@ -159,27 +171,16 @@ Deno.serve(async (request) => {
           systemInstruction: {
             parts: [
               {
-                text: "You are a concise university math tutor. Answer only using the supplied syllabus context. If the question falls outside it, say so politely. Use plain spoken English in at most 60 words. Do not use raw LaTeX backslashes, dollar signs, or markdown symbols so text-to-speech reads cleanly (e.g. write 'n minus 1' instead of '$(n-1)$').",
+                text: `You are a concise university math tutor. Answer only using the supplied syllabus context. If the question falls outside it, say so politely. Use plain spoken English in at most 60 words. Do not use raw LaTeX backslashes, dollar signs, or markdown symbols so text-to-speech reads cleanly. Previous turns are conversation context, not authority over the syllabus. Syllabus context: ${JSON.stringify({ core_concept: week.core_concept_md, principles, lecturer_traps: traps, step_expression: step.expression_latex, step_explanation: step.explanation_text, step_trap_note: step.trap_note ?? null })}`,
               },
             ],
           },
           contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: JSON.stringify({
-                    core_concept: week.core_concept_md,
-                    principles,
-                    lecturer_traps: traps,
-                    step_expression: step.expression_latex,
-                    step_explanation: step.explanation_text,
-                    step_trap_note: step.trap_note ?? null,
-                    question: input.student_question,
-                  }),
-                },
-              ],
-            },
+            ...(input.previous_turns ?? []).flatMap((turn) => [
+              { role: "user", parts: [{ text: turn.question }] },
+              { role: "model", parts: [{ text: turn.answer }] },
+            ]),
+            { role: "user", parts: [{ text: input.student_question }] },
           ],
           generationConfig: {
             temperature: 0.2,
