@@ -30,6 +30,17 @@ type TutorTurn = { question: string; reply: Omit<TutorReply, "conversation_token
 type TutorSession = { turns: TutorTurn[]; conversationToken: string | null };
 const MAX_STORED_TURNS = 50;
 
+function TutorRichText({ text }: { text: string }) {
+  const normalized = text.replace(/\\\(/g, "$").replace(/\\\)/g, "$").replace(/\\\[/g, "$$").replace(/\\\]/g, "$$");
+  return <div className="space-y-2">{normalized.split(/\n{2,}/).map((block, index) => {
+    const lines = block.trim().split("\n");
+    if (lines.every((line) => /^\s*[-*] /.test(line))) return <ul key={index} className="list-disc space-y-1 pl-5">{lines.map((line, lineIndex) => <li key={lineIndex}><MathText text={line.replace(/^\s*[-*] /, "")} /></li>)}</ul>;
+    if (lines.every((line) => /^\s*\d+\. /.test(line))) return <ol key={index} className="list-decimal space-y-1 pl-5">{lines.map((line, lineIndex) => <li key={lineIndex}><MathText text={line.replace(/^\s*\d+\. /, "")} /></li>)}</ol>;
+    if (/^#{1,3} /.test(block)) return <p key={index} className="font-semibold"><MathText text={block.replace(/^#{1,3} /, "")} /></p>;
+    return <p key={index} className="whitespace-pre-wrap"><MathText text={block} /></p>;
+  })}</div>;
+}
+
 function tutorLogKey(userId: string, courseId: string, weekNumber: number, exampleIndex: number, stepIndex: number) {
   return `sabiowl:tutor-log:${userId}:${courseId}:${weekNumber}:${exampleIndex}:${stepIndex}`;
 }
@@ -61,6 +72,7 @@ export function GuidedLearningStepFlow({
   const [error, setError] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [streamedAnswer, setStreamedAnswer] = useState("");
   const [tutorError, setTutorError] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const logKey = tutorLogKey(userId, courseId, weekNumber, exampleIndex, step.step_index);
@@ -137,6 +149,7 @@ export function GuidedLearningStepFlow({
     voice.stopListening();
     setTutorError(null);
     setPendingQuestion(text);
+    setStreamedAnswer("");
     setQuestion("");
     const requestVersion = conversationVersionRef.current;
     try {
@@ -144,6 +157,8 @@ export function GuidedLearningStepFlow({
         course_id: courseId, week_number: weekNumber,
         example_index: exampleIndex, step_index: step.step_index, student_question: text,
         conversation_token: tutorSession.conversationToken ?? undefined,
+      }, (delta) => {
+        if (requestVersion === conversationVersionRef.current) setStreamedAnswer((current) => current + delta);
       });
       if (requestVersion !== conversationVersionRef.current) return;
       const { conversation_token, ...reply } = response;
@@ -157,6 +172,7 @@ export function GuidedLearningStepFlow({
       if (requestVersion === conversationVersionRef.current) {
         requestInFlightRef.current = false;
         setPendingQuestion(null);
+        setStreamedAnswer("");
       }
     }
   }
@@ -170,6 +186,7 @@ export function GuidedLearningStepFlow({
     setTutorSession({ turns: [], conversationToken: null });
     setQuestion("");
     setPendingQuestion(null);
+    setStreamedAnswer("");
     setTutorError(null);
   }
 
@@ -235,12 +252,12 @@ export function GuidedLearningStepFlow({
           </div>
           <div className="flex items-end gap-2">
             <img src="/sabiowl-mark.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" />
-            <div className="max-w-[85%] break-words rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink"><p className="mb-0.5 text-label-sm font-bold">SabiOwl</p><p className="whitespace-pre-wrap">{turn.reply.answer_text}</p><button type="button" onClick={() => voice.speak(turn.reply.answer_text)} disabled={!voice.speechSupported} className="mt-1 min-h-8 text-label-sm font-semibold underline disabled:opacity-50">Read aloud</button></div>
+            <div className="max-w-[85%] break-words rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink"><p className="mb-0.5 text-label-sm font-bold">SabiOwl</p><TutorRichText text={turn.reply.answer_text} /><button type="button" onClick={() => voice.speak(turn.reply.answer_text)} disabled={!voice.speechSupported} className="mt-1 min-h-8 text-label-sm font-semibold underline disabled:opacity-50">Read aloud</button></div>
           </div>
         </div>)}
         {pendingQuestion && <div className="space-y-3">
           <div className="flex items-end justify-end gap-2"><div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-body-sm text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{pendingQuestion}</p></div><span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-navy text-label-sm font-bold text-white">{avatarUrl && !avatarFailed ? <img src={avatarUrl} alt="Your profile" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : avatarInitial}</span></div>
-          <div className="flex items-end gap-2"><img src="/sabiowl-mark.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" /><p className="rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink">SabiOwl is thinking…</p></div>
+          <div className="flex items-end gap-2"><img src="/sabiowl-mark.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" /><div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-body-sm text-badge-ink">{streamedAnswer ? <TutorRichText text={streamedAnswer} /> : "SabiOwl is thinking…"}</div></div>
         </div>}
       </div>}
       <div className="space-y-2 border-t border-divider bg-paper p-3">

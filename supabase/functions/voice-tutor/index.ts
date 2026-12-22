@@ -168,14 +168,15 @@ Deno.serve(async (request) => {
           model,
           input: input.student_question,
           ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
-          system_instruction: `You are SabiOwl, a warm, clear university math tutor. Help the student understand this worked step. Use the supplied syllabus and step as the factual anchor, but you may create a simple analogy, fresh example, or alternative explanation when it helps. Make clear when an analogy is illustrative rather than syllabus text. Answer follow-up questions naturally and avoid repeating the same wording. If the question is outside this course topic, say so and guide the student back to the topic. Use plain spoken English, usually under 150 words. Avoid raw LaTeX backslashes, dollar signs, and markdown symbols so text-to-speech reads cleanly. Previous turns are conversation context, not authority over the syllabus. Syllabus context: ${JSON.stringify({ core_concept: week.core_concept_md, principles, lecturer_traps: traps, step_expression: step.expression_latex, step_explanation: step.explanation_text, step_trap_note: step.trap_note ?? null })}`,
+          system_instruction: `You are SabiOwl, a warm, clear university math tutor. Help the student understand this worked step. Use the supplied syllabus and step as the factual anchor, but you may create a simple analogy, fresh example, or alternative explanation when it helps. Make clear when an analogy is illustrative rather than syllabus text. Answer follow-up questions naturally and avoid repeating the same wording. If the question is outside this course topic, say so and guide the student back to the topic. You may use concise Markdown and mathematical notation. Put inline LaTeX inside $...$ and display LaTeX inside $$...$$ so the app can render it. Usually answer in under 150 words. Previous turns are conversation context, not authority over the syllabus. Syllabus context: ${JSON.stringify({ core_concept: week.core_concept_md, principles, lecturer_traps: traps, step_expression: step.expression_latex, step_explanation: step.explanation_text, step_trap_note: step.trap_note ?? null })}`,
           generation_config: {
             temperature: 0.4,
             max_output_tokens: 450,
           },
           store: true,
+          stream: true,
         }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(30000),
       },
     );
 
@@ -192,27 +193,57 @@ Deno.serve(async (request) => {
       return json(unavailable, 502);
     }
 
-    const body = await response.json();
-    const interaction = body?.interaction ?? body;
-    const output = Array.isArray(interaction?.steps)
-      ? interaction.steps.filter((item: { type?: string }) => item.type === "model_output") : [];
-    const answer = (typeof interaction?.output_text === "string" ? interaction.output_text :
-      output.flatMap((item: { content?: Array<{ type?: string; text?: string }> }) =>
-        Array.isArray(item.content) ? item.content.filter((part) => part.type === "text" && typeof part.text === "string").map((part) => part.text) : []).join(" ")).trim();
-
-    if (!answer || typeof interaction?.id !== "string" || !interaction.id) {
-      console.warn(
-        "voice-tutor: empty Gemini answer",
-      );
-      return json(unavailable, 502);
-    }
-
-    return json({
-      answer_text: answer,
-      syllabus_anchor: anchor,
-      source: "gemini",
-      conversation_token: await createConversationToken({ ...conversationScope, interactionId: interaction.id }, apiKey),
+    if (!response.body) return json(unavailable, 502);
+    const upstream = response.body.getReader();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const decoder = new TextDecoder();
+        const streamEncoder = new TextEncoder();
+        let buffer = "";
+        let answer = "";
+        const outputIndexes = new Set<number>();
+        let completedId: string | null = null;
+        let providerFailed = false;
+        const send = (event: unknown) => controller.enqueue(streamEncoder.encode(`${JSON.stringify(event)}\n`));
+        const handleBlock = (block: string) => {
+          const data = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+          if (!data || data === "[DONE]") return;
+          let event: { event_type?: string; index?: number; step?: { type?: string }; delta?: { type?: string; text?: string }; interaction?: { id?: string } };
+          try { event = JSON.parse(data); } catch { return; }
+          if (event.event_type === "error") providerFailed = true;
+          if (event.event_type === "step.start" && event.step?.type === "model_output" && typeof event.index === "number") outputIndexes.add(event.index);
+          if (event.event_type === "step.delta" && typeof event.index === "number" && outputIndexes.has(event.index) && event.delta?.type === "text" && typeof event.delta.text === "string") {
+            answer += event.delta.text;
+            send({ type: "delta", text: event.delta.text });
+          }
+          if (event.event_type === "interaction.completed" && typeof event.interaction?.id === "string") completedId = event.interaction.id;
+        };
+        try {
+          while (true) {
+            const { done, value } = await upstream.read();
+            buffer = (buffer + decoder.decode(value ?? new Uint8Array(), { stream: !done })).replace(/\r\n/g, "\n");
+            let boundary = buffer.indexOf("\n\n");
+            while (boundary !== -1) {
+              handleBlock(buffer.slice(0, boundary));
+              buffer = buffer.slice(boundary + 2);
+              boundary = buffer.indexOf("\n\n");
+            }
+            if (done) break;
+          }
+          if (buffer.trim()) handleBlock(buffer);
+          if (providerFailed || !answer.trim() || !completedId) send({ type: "error", message: unavailable.error });
+          else send({ type: "done", answer_text: answer.trim(), syllabus_anchor: anchor, source: "gemini", conversation_token: await createConversationToken({ ...conversationScope, interactionId: completedId }, apiKey) });
+        } catch (error) {
+          console.error("voice-tutor stream error", error);
+          send({ type: "error", message: unavailable.error });
+        } finally {
+          upstream.releaseLock();
+          controller.close();
+        }
+      },
+      cancel() { void upstream.cancel(); },
     });
+    return new Response(stream, { headers: { ...cors, "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("voice-tutor fetch error", err);
     return json(unavailable, 503);

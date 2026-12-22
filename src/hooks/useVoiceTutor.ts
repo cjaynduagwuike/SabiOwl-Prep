@@ -74,22 +74,47 @@ export function useVoiceTutor() {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; conversation_token?: string; }): Promise<TutorReply> {
+  async function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; conversation_token?: string; }, onDelta: (text: string) => void): Promise<TutorReply> {
     setThinking(true);
     setError(null);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke<TutorReply>("voice-tutor", { body: payload });
-      if (invokeError) {
-        const context = (invokeError as { context?: unknown }).context;
-        if (context instanceof Response) {
-          const details = await context.clone().json().catch(() => null) as { error?: unknown } | null;
-          if (typeof details?.error === "string" && details.error.startsWith("This SabiOwl conversation")) throw new Error(details.error);
-        }
-        throw invokeError;
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error("SabiOwl is unavailable right now.");
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/voice-tutor`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const details = await response.json().catch(() => null) as { error?: unknown } | null;
+        throw new Error(typeof details?.error === "string" ? details.error : "SabiOwl is unavailable right now.");
       }
-      if (!data) throw new Error("Tutor response unavailable.");
-      if (data.source !== "gemini" || !data.answer_text?.trim() || !data.conversation_token) throw new Error("SabiOwl is unavailable right now.");
-      return data;
+      if (!response.body) throw new Error("SabiOwl is unavailable right now.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let finalReply: TutorReply | null = null;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+          let boundary = buffer.indexOf("\n");
+          while (boundary !== -1) {
+            const line = buffer.slice(0, boundary).trim();
+            buffer = buffer.slice(boundary + 1);
+            if (line) {
+              const event = JSON.parse(line) as { type: string; text?: string; message?: string } & Partial<TutorReply>;
+              if (event.type === "delta" && typeof event.text === "string") onDelta(event.text);
+              if (event.type === "error") throw new Error(event.message ?? "SabiOwl is unavailable right now.");
+              if (event.type === "done" && event.source === "gemini" && event.answer_text && event.conversation_token) finalReply = event as TutorReply;
+            }
+            boundary = buffer.indexOf("\n");
+          }
+          if (done) break;
+        }
+      } finally { reader.releaseLock(); }
+      if (!finalReply) throw new Error("SabiOwl is unavailable right now.");
+      return finalReply;
     } finally {
       setThinking(false);
     }
