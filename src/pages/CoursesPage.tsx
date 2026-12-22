@@ -2,18 +2,16 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { CourseNotificationButton } from "../components/CourseNotificationButton";
+import { COMING_SOON_COURSES } from "../lib/comingSoonCourses";
+import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
-import { rpcGetCourseProgress } from "../lib/rpc";
+import { rpcGetCourseIntelligence, rpcGetCourseProgress } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
 import type { Course } from "../types/database";
 
-type CourseStatus = {
-  totalWeeks: number;
-  completedWeeks: number;
-  latestScore: number | null;
-};
+type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
 
 function examLabel(date: string | null): string | null {
   if (!date) return null;
@@ -27,14 +25,14 @@ function examLabel(date: string | null): string | null {
 function CourseCard({ course, status, active }: { course: Course; status?: CourseStatus; active: boolean }) {
   const path = `/course/${encodeURIComponent(course.code)}/blueprint`;
   const available = status === undefined || status.totalWeeks > 0;
-  const progress = status?.totalWeeks
-    ? Math.round((status.completedWeeks / status.totalWeeks) * 100)
+  const coverage = status?.totalWeeks
+    ? Math.round((status.coveredWeeks / status.totalWeeks) * 100)
     : 0;
   const exam = examLabel(course.exam_date);
 
   return (
-    <article className={`flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-5 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
-      <div className="space-y-4">
+    <article className={`flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-paper p-4 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
+      <div className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -43,19 +41,14 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
             </div>
             <h2 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h2>
           </div>
-          {status?.latestScore !== null && status?.latestScore !== undefined && (
-            <span className="shrink-0 text-mono-metric font-bold text-brand-navy" aria-label={`Latest practice score ${status.latestScore}%`}>{Math.round(status.latestScore)}%</span>
-          )}
         </div>
         {status && status.totalWeeks > 0 ? (
-          <div>
-            <div className="mb-1.5 flex justify-between gap-2 text-body-sm text-ink-secondary">
-              <span>{status.completedWeeks} of {status.totalWeeks} weeks checked</span>
-              <span>{progress}%</span>
+          <div className="space-y-2">
+            <p className="text-body-sm text-ink-secondary">Syllabus Coverage: <strong className="text-ink-primary">{coverage}% ({status.coveredWeeks} of {status.totalWeeks} weeks)</strong></p>
+            <div className="h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} syllabus coverage`} aria-valuenow={coverage} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-brand-teal" style={{ width: `${coverage}%` }} />
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} guided progress`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-brand-teal" style={{ width: `${progress}%` }} />
-            </div>
+            <p className="text-body-sm text-ink-secondary">Exam Readiness: <strong className="text-ink-primary">{status.readinessPct === null ? "—" : `${Math.round(status.readinessPct)}%`}</strong></p>
           </div>
         ) : (
           <p className="text-body-sm text-ink-secondary">{available ? "Loading course progress…" : "Blueprint content is being prepared."}</p>
@@ -64,15 +57,19 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
           <span>{course.credit_units} {course.credit_units === 1 ? "credit unit" : "credit units"}</span>
           {exam && <span className="inline-flex items-center gap-1"><MaterialIcon name="event" className="text-[16px]" />{exam}</span>}
         </div>
+        {status && status.totalWeeks > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-ink-muted"><span>{status.examWeightTotal === null ? "Exam weight mapping unavailable" : `${status.examWeightTotal.toFixed(0)}% total exam weight mapped`}</span><span title="Derived estimate from current topic mastery; actual study time may vary.">≈{(status.studyMinutesRemaining / 60).toFixed(1)} hrs study remaining <span className="italic">(estimated)</span></span></div>}
       </div>
       {available && (
-        <div className="flex flex-wrap gap-2 border-t border-divider pt-3">
+        <div className="space-y-2 border-t border-divider pt-3">
+          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/week/${status.nextWeek.number}`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next up: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.totalWeeks > 0 ? <p className="text-body-sm text-ink-muted">All syllabus weeks covered</p> : null}
+          <div className="flex flex-wrap gap-2">
           <Link to={path} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
             Open Blueprint <MaterialIcon name="arrow_forward" className="text-[17px]" />
           </Link>
           <Link to={`/course/${encodeURIComponent(course.code)}/guided`} className="inline-flex min-h-10 items-center rounded border border-brand-navy bg-paper px-3.5 py-2 text-label-lg font-semibold text-brand-navy transition-colors hover:bg-row-hover">
             Guided Learning
           </Link>
+          </div>
         </div>
       )}
     </article>
@@ -81,36 +78,27 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
 
 export function CoursesPage() {
   const { user, profile } = useAuth();
-  const { selectedCourses, activeCourse, loading, error } = useCourses();
+  const { availableCourses, selectedCourses, activeCourse, loading, error } = useCourses();
   const [statuses, setStatuses] = useState<Record<string, CourseStatus>>({});
   const [statusError, setStatusError] = useState<string | null>(null);
-  const ids = selectedCourses.map((course) => course.id).join(",");
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
     setStatusError(null);
     void Promise.all(selectedCourses.map(async (course) => {
-      const [weeks, progress] = await Promise.all([
-        supabase.from("blueprint_weeks").select("week_number").eq("course_id", course.id),
+      const [weeks, progress, intel] = await Promise.all([
+        supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
         rpcGetCourseProgress(course.id),
+        rpcGetCourseIntelligence(course.id),
       ]);
       if (weeks.error) throw weeks.error;
-      const numbers = new Set((weeks.data ?? []).map((week) => week.week_number));
-      const checked = new Set([
-        ...getViewedStepWeeks(user.id, course.id),
-        ...(progress.passed_chalk_weeks ?? []),
-      ]);
-      return [course.id, {
-        totalWeeks: numbers.size,
-        completedWeeks: [...checked].filter((week) => numbers.has(week)).length,
-        latestScore: progress.latest_score_pct,
-      }] as const;
+      return [course.id, computeCourseCardMetrics(weeks.data ?? [], progress, intel, getViewedStepWeeks(user.id, course.id))] as const;
     }))
       .then((entries) => { if (!cancelled) setStatuses(Object.fromEntries(entries)); })
       .catch((cause: unknown) => { if (!cancelled) setStatusError(cause instanceof Error ? cause.message : "Course progress could not be loaded."); });
     return () => { cancelled = true; };
-  }, [ids, user?.id]);
+  }, [selectedCourses, user?.id]);
 
   return (
     <div className="space-y-6">
@@ -130,14 +118,16 @@ export function CoursesPage() {
           <Link to="/my-learning" className="mt-4 inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Go to My Learning</Link>
         </section>
       ) : (
-        <section aria-label="Enrolled course grid" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <section aria-label="Enrolled course grid" className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} />)}
-          {["PHY 101", "COS 101", "GST 111"].filter((code) => !selectedCourses.some((course) => course.code === code)).map((code) => (
-            <article key={code} className="flex min-h-56 flex-col justify-between rounded-lg border border-divider bg-canvas p-5">
-              <div><span className="rounded-full border border-divider px-2.5 py-1 text-label-sm font-semibold text-ink-muted">Coming Soon</span><h2 className="mt-4 text-title-md font-bold text-ink-secondary">{code}</h2><p className="mt-1 text-body-sm text-ink-muted">Course workspace is being prepared.</p></div>
-              <div><span className="block text-label-sm font-semibold text-ink-muted">Syllabus and guided learning to follow</span><CourseNotificationButton code={code} /></div>
+          {COMING_SOON_COURSES.filter(({ code }) => !selectedCourses.some((course) => course.code === code)).map((planned) => {
+            const catalogCourse = availableCourses.find((course) => course.code === planned.code);
+            return (
+            <article key={planned.code} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-canvas p-4">
+              <div><span className="rounded-full border border-divider px-2.5 py-1 text-label-sm font-semibold text-ink-muted">Coming Soon</span><h2 className="mt-2 text-title-md font-bold text-ink-secondary">{planned.code}</h2><p className="text-body-sm font-semibold text-ink-secondary">{catalogCourse?.title ?? planned.title}</p><p className="mt-1 text-label-sm text-ink-muted">{catalogCourse?.credit_units ?? planned.creditUnits} credit units{catalogCourse ? "" : " · planned catalog detail"}</p></div>
+              <div className="border-t border-divider pt-3"><p className="text-label-sm text-ink-muted">Syllabus and guided learning to follow</p><CourseNotificationButton code={planned.code} className="mt-2" /></div>
             </article>
-          ))}
+          );})}
         </section>
       )}
     </div>
