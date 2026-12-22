@@ -15,7 +15,7 @@ function readSession(key: string): Session {
 }
 
 export function GeneralTutor() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const key = `sabiowl:general:${user?.id ?? "guest"}`;
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState<Session>(() => readSession(key));
@@ -23,11 +23,20 @@ export function GeneralTutor() {
   const [pending, setPending] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const version = useRef(0);
   const log = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const voice = useVoiceTutor();
+  const avatarUrl = profile?.avatar_url || (typeof user?.user_metadata?.avatar_url === "string"
+    ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : null);
+  const avatarInitial = (profile?.first_name || profile?.display_name || user?.email || "You").trim().charAt(0).toUpperCase();
+
+  const studentAvatar = <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-navy text-label-sm font-bold text-white">
+    {avatarUrl && !avatarFailed ? <img src={avatarUrl} alt="Your profile" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : avatarInitial}
+  </span>;
+  const tutorAvatar = <img src="/sabiowl-wave.svg" alt="SabiOwl" className="h-8 w-8 shrink-0 rounded-full bg-canvas object-contain" />;
 
   useEffect(() => { if (session.token) sessionStorage.setItem(key, JSON.stringify(session)); else sessionStorage.removeItem(key); }, [key, session]);
   useEffect(() => { if (open) log.current?.scrollTo({ top: log.current.scrollHeight }); }, [open, session.turns, pending, answer]);
@@ -72,8 +81,14 @@ export function GeneralTutor() {
       </header>
       <div ref={log} role="log" aria-label="General SabiOwl messages" aria-live="polite" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-body-sm">
         {session.turns.length === 0 && !pending && <p className="text-ink-secondary">Ask about your course results, missed questions, marked guesses, or what to study next.</p>}
-        {session.turns.map((turn, index) => <div key={index} className="space-y-2"><p className="rounded bg-canvas p-2"><strong>You: </strong>{turn.question}</p><div className="rounded border-l-[3px] border-brand-teal bg-badge-fill p-2"><strong>SabiOwl</strong><TutorRichText text={turn.answer} /></div></div>)}
-        {pending && <div className="space-y-2"><p className="rounded bg-canvas p-2"><strong>You: </strong>{pending}</p>{answer ? <div className="rounded border-l-[3px] border-brand-teal bg-badge-fill p-2"><strong>SabiOwl</strong><TutorRichText text={answer} /></div> : <div role="status" className="inline-flex items-center gap-2 rounded-lg bg-badge-fill px-3 py-2 text-badge-ink"><img src="/sabiowl-wave.svg" alt="" className="h-7 w-7 shrink-0" /><span>SabiOwl is thinking…</span></div>}</div>}
+        {session.turns.map((turn, index) => <div key={index} className="space-y-3">
+          <div className="flex items-end justify-end gap-2"><div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{turn.question}</p></div>{studentAvatar}</div>
+          <div className="flex items-end gap-2">{tutorAvatar}<div className="max-w-[85%] break-words rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-badge-ink"><p className="mb-0.5 text-label-sm font-bold">SabiOwl</p><TutorRichText text={turn.answer} /></div></div>
+        </div>)}
+        {pending && <div className="space-y-3">
+          <div className="flex items-end justify-end gap-2"><div className="max-w-[85%] break-words rounded-2xl rounded-br-sm bg-brand-navy px-3 py-2 text-white"><p className="mb-0.5 text-label-sm font-bold">You</p><p className="whitespace-pre-wrap">{pending}</p></div>{studentAvatar}</div>
+          <div className="flex items-end gap-2">{tutorAvatar}{answer ? <div className="max-w-[85%] break-words rounded-2xl rounded-bl-sm bg-badge-fill px-3 py-2 text-badge-ink"><p className="mb-0.5 text-label-sm font-bold">SabiOwl</p><TutorRichText text={answer} /></div> : <div role="status" className="inline-flex items-center rounded-lg bg-badge-fill px-3 py-2 text-badge-ink">SabiOwl is thinking…</div>}</div>
+        </div>}
       </div>
       <form onSubmit={event => { event.preventDefault(); void send(); }} className="border-t border-divider bg-paper p-3">
         {error && <p role="alert" className="mb-2 text-label-sm text-alert-crimson">{error}</p>}
