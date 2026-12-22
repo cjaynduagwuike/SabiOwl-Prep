@@ -154,6 +154,12 @@ export function CourseWorkspacePage() {
   const courseData =
     loadedCourseData?.courseId === course?.id ? loadedCourseData : null;
   const courseWeeks = courseData?.weeks ?? [];
+  const passedWeekNumbers = new Set(courseData?.progress.passed_chalk_weeks ?? []);
+  const viewedWeekNumbers = new Set(course && user?.id ? getViewedStepWeeks(user.id, course.id) : []);
+  const sortedCourseWeeks = [...courseWeeks].sort((a, b) => a.week_number - b.week_number);
+  const resumeWeek = sortedCourseWeeks.find((item) => viewedWeekNumbers.has(item.week_number) && !passedWeekNumbers.has(item.week_number))
+    ?? sortedCourseWeeks.find((item) => !passedWeekNumbers.has(item.week_number))
+    ?? sortedCourseWeeks[0];
   const intel = courseData?.intel ?? null;
   const weeklyHours = localHours ?? Math.min(12, Math.max(0.5, readCourseHours(user?.id, course?.id) ?? profile?.weekly_budget_hours ?? 2));
   const depthTier = getDepthTierForHours(weeklyHours);
@@ -290,6 +296,10 @@ export function CourseWorkspacePage() {
   return (
     <div className="space-y-5">
       <header className="border-b border-divider pb-4">
+        {!isWeekView && workspaceTab === "blueprint" && <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-label-sm font-semibold">
+          <Link to="/courses" className="text-ink-secondary hover:text-brand-navy hover:underline">← Back to Courses</Link>
+          {resumeWeek && <Link to={`${courseRoot}/week/${resumeWeek.week_number}`} state={{ weekOrigin: "blueprint" }} className="text-brand-navy hover:underline">Resume Week {resumeWeek.week_number} →</Link>}
+        </div>}
         <p className="mb-1.5 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name={workspaceTab === "intelligence" ? "insights" : workspaceTab === "peer" ? "groups" : workspaceTab === "guided" ? "school" : "menu_book"} className="text-[17px]" />
           {workspaceTab === "intelligence" ? "Course Intelligence" : workspaceTab === "peer" ? "Peer Insights" : workspaceTab === "guided" ? "Guided Learning" : "Course Blueprint"}
@@ -387,25 +397,25 @@ export function CourseWorkspacePage() {
           </h2>
           <p className="text-body-sm text-ink-secondary">{isWeekView ? "Start with the core ideas, then work through an example when ready." : "See what each week covers, then open it for key principles, common traps, and worked examples."}</p>
           {!isWeekView && <div className="grid gap-3 md:grid-cols-2">
-            {[...courseWeeks].sort((a, b) => a.week_number - b.week_number).map((w) => {
+            {sortedCourseWeeks.map((w) => {
+              const weekStatus = passedWeekNumbers.has(w.week_number) ? "Completed" : viewedWeekNumbers.has(w.week_number) ? "In Progress" : "Not Started";
               return (
                 <Link
                   key={w.id}
                   to={`${courseRoot}/week/${w.week_number}`}
                   state={{ weekOrigin: "blueprint" }}
-                  className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4 text-left transition-colors hover:border-brand-navy hover:bg-row-hover"
+                  className="group flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-4 text-left shadow-sm transition-[border-color,box-shadow,background-color] hover:border-brand-navy hover:bg-row-hover hover:shadow-md focus-visible:border-brand-navy focus-visible:shadow-md"
                 >
-                  <div className="min-w-0 space-y-1.5">
-                    <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Week {w.week_number}</p>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Week {w.week_number}</p><span className="rounded border border-divider bg-canvas px-2 py-0.5 text-label-sm font-medium text-ink-muted">{weekStatus}</span></div>
                     <h3 className="text-title-md font-bold text-ink-primary">{w.title}</h3>
-                    <p className="pt-1 text-label-sm font-semibold text-ink-secondary">In this module you'll learn:</p>
-                    <ul className="list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{weekOverview(w).map((point, index) => <li key={`${w.id}-${index}`} className="truncate" title={point}><MathText text={point} /></li>)}</ul>
-                    <p className="text-label-sm font-semibold text-brand-teal">{studyTopics?.hasExamWeights ? (w.weight_pct ?? 0) > 0 ? `${w.weight_pct?.toFixed(1)}% exam weight` : "No exam weight assigned" : "Equal planning share · exam weight unavailable"}{studyTopics?.topics.find((topic) => topic.weekNumber === w.week_number) && <> <span aria-hidden="true">·</span> {studyTopics.topics.find((topic) => topic.weekNumber === w.week_number)?.minutes} min study estimate</>}</p>
+                    <p className="mt-3 text-label-sm font-semibold text-ink-secondary">In this module you'll learn:</p>
+                    <ul className="mt-2 space-y-2 text-body-sm text-ink-secondary">{weekOverview(w).map((point, index) => <li key={`${w.id}-${index}`} className="flex min-w-0 items-start gap-2" title={point}><span aria-hidden="true" className="shrink-0 font-bold text-brand-teal">•</span><span className="min-w-0 flex-1 line-clamp-1"><MathText text={point} /></span></li>)}</ul>
                   </div>
-                  <MaterialIcon
-                    name="chevron_right"
-                    className="text-ink-muted"
-                  />
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-divider pt-3">
+                    <p className="min-w-0 text-label-sm font-semibold text-brand-teal">{studyTopics?.hasExamWeights ? (w.weight_pct ?? 0) > 0 ? `${w.weight_pct?.toFixed(1)}% exam weight` : "No exam weight assigned" : "Equal planning share · exam weight unavailable"}{studyTopics?.topics.find((topic) => topic.weekNumber === w.week_number) && <> <span aria-hidden="true">·</span> {studyTopics.topics.find((topic) => topic.weekNumber === w.week_number)?.minutes} min study estimate</>}</p>
+                    <span className="ml-auto shrink-0 text-label-sm font-bold text-brand-navy group-hover:underline">Open module →</span>
+                  </div>
                 </Link>
               );
             })}

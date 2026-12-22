@@ -3,12 +3,15 @@ export type MathSegment =
   | { kind: "inline"; value: string }
   | { kind: "display"; value: string };
 
-// Match compact expressions only. Prose surrounding an expression stays in text nodes.
-const BARE_MATH_RE = /\b(?:[A-Za-z0-9]+(?:\^[A-Za-z0-9{}]+|_[A-Za-z0-9{}]+))(?:\s*[+\-*/=]\s*[A-Za-z0-9()^_{}]+)*|\b[A-Za-z0-9()^_{}]+\s*=\s*[A-Za-z0-9()^_{}]+(?:\s*[+\-*/]\s*[A-Za-z0-9()^_{}]+)*/g;
+// Keep identifiers short so prose such as "elements =" cannot become math.
+const MATH_ATOM = String.raw`(?:[A-Za-zα-ωΑ-Ω]{1,2}(?:_[A-Za-z0-9]+)?|log_[A-Za-z0-9]+|\d+|√\d+|\((?![^)]*[A-Za-z]{3,})[^()]*\))`;
+const MATH_TERM = String.raw`(?:${MATH_ATOM}(?:\^(?:[A-Za-z0-9]+|\([^()]*\)))?)+`;
+const BARE_MATH_RE = new RegExp(String.raw`(?<![A-Za-z0-9])(?![A-Za-z]{3,})${MATH_TERM}(?:\s*[+\-*/=<>·×±]\s*${MATH_TERM})*`, "g");
 
 function pushTextWithBareMath(value: string, segments: MathSegment[]) {
   let start = 0;
   for (const match of value.matchAll(BARE_MATH_RE)) {
+    if (!/[\^_=<>+\-*/·×±√]/.test(match[0])) continue;
     const index = match.index;
     if (index > start) segments.push({ kind: "text", value: value.slice(start, index) });
     segments.push({ kind: "inline", value: match[0] });

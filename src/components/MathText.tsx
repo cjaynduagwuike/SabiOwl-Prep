@@ -18,6 +18,8 @@ const KATEX_MACROS: Record<string, string> = {
 
 function normalizeLatex(latex: string): string {
   return latex
+    .replace(/\^\(([^()]*)\)/g, "^{$1}")
+    .replace(/_\(([^()]*)\)/g, "_{$1}")
     .replace(/\\begin\{align\*?\}/g, "\\begin{aligned}")
     .replace(/\\end\{align\*?\}/g, "\\end{aligned}")
     .replace(/>=/g, "\\ge ")

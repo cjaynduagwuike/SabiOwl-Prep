@@ -63,4 +63,18 @@ describe("MathText tokenizer", () => {
       { kind: "text", value: "$Arithmetic Progression (AP) nth term:$" },
     ]);
   });
+
+  it("keeps blueprint overview prose separate from formulas", () => {
+    expect(tokenizeMathSegments("Arithmetic Progression (AP) nth term: T_n = a + (n - 1)d.")).toEqual([
+      { kind: "text", value: "Arithmetic Progression (AP) nth term: " },
+      { kind: "inline", value: "T_n = a + (n - 1)d" },
+      { kind: "text", value: "." },
+    ]);
+    expect(tokenizeMathSegments("Total subsets of a set with n elements = 2^n (proper subsets = 2^n - 1).")
+      .filter((segment) => segment.kind === "inline").map((segment) => segment.value))
+      .toEqual(["2^n", "2^n - 1"]);
+    expect(tokenizeMathSegments("√9 = 3; √2 is irrational.")
+      .filter((segment) => segment.kind === "inline").map((segment) => segment.value))
+      .toEqual(["√9 = 3", "√2"]);
+  });
 });
