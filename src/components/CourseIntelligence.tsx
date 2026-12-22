@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { MathText } from "./MathText";
 import { rpcGetCourseIntelligence, rpcSubmitDifficultyRating, type CourseIntelligenceResponse } from "../lib/rpc";
-import { difficultySourceLabel, effectiveFailureRatePct, failureSourceLabel, hasCohortMatrixPoint, hasPersonalMatrixPoint, isWeekIntelligenceUnlocked } from "../lib/intelligenceGate";
+import { difficultySourceLabel, effectiveFailureRatePct, failureSourceLabel, hasCohortMatrixPoint, isWeekIntelligenceUnlocked } from "../lib/intelligenceGate";
 import { classifyIntelligenceQuadrant } from "../lib/metrics";
+import type { PlannedTopic } from "../lib/studyPlanner";
+import { PersonalIntelligence } from "./PersonalIntelligence";
 
 type IntelWeek = CourseIntelligenceResponse["weeks"][number];
 
@@ -10,19 +14,25 @@ const xFor = (difficulty: number) => 45 + clamp(difficulty) * 250;
 const yFor = (failurePct: number) => 285 - clamp(failurePct / 100) * 250;
 const labelOffset = (week: number) => ({ 2: [9, -11], 4: [9, 17], 8: [-23, -9], 9: [-23, 16] } as Record<number, [number, number]>)[week] ?? [7, -7];
 
-function IntelligenceMatrix({ weeks, depthTier, onChooseWeek }: { weeks: IntelWeek[]; depthTier: "light" | "steady" | "crunch"; onChooseWeek: (weekNumber: number) => void }) {
+function IntelligenceMatrix({ weeks, intelligence, depthTier, courseRoot, onChooseWeek, view }: { weeks: IntelWeek[]; intelligence: CourseIntelligenceResponse; depthTier: "light" | "steady" | "crunch"; courseRoot: string; onChooseWeek: (weekNumber: number) => void; view: "chart" | "cards" }) {
+  const [hoveredWeek, setHoveredWeek] = useState<number | null>(null);
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const points = weeks.filter(isWeekIntelligenceUnlocked);
   const cohortPoints = points.filter(hasCohortMatrixPoint);
-  const personalPoints = points.filter(hasPersonalMatrixPoint);
+  const personalPoints = cohortPoints;
+  const detail = cohortPoints.find((week) => week.week_number === (hoveredWeek ?? selectedWeek));
+  const selectWeek = (weekNumber: number) => setSelectedWeek((current) => current === weekNumber ? null : weekNumber);
   return (
     <div className="space-y-3">
+      {view === "chart" && <div className="rounded-lg border border-divider bg-paper p-3">
+      <h3 className="text-body-md font-bold text-ink-primary">CBT failure rate vs. perceived difficulty</h3>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-ink-secondary">
-        <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-navy" />Cohort</span>
-        <span><span className="mr-1 inline-block h-2.5 w-2.5 rotate-45 bg-brand-teal" />You</span>
+        <span><span className="mr-1 text-brand-navy">●</span>Cohort</span>
+        <span><span className="mr-1 text-brand-teal">◆</span>You</span>
         <span>Outlined dots include an illustrative estimate; filled dots use live data on both axes.</span>
       </div>
-      <div className="overflow-x-auto border border-divider bg-paper p-2">
-        <svg viewBox="0 0 340 340" role="img" aria-label="Course intelligence matrix comparing perceived difficulty and CBT failure rate" className="mx-auto w-full max-w-[440px]">
+      <div className="relative overflow-x-auto p-2">
+        <svg viewBox="0 0 340 340" role="img" aria-label="Course intelligence matrix comparing perceived difficulty and CBT failure rate" className="mx-auto w-full max-w-[310px]">
           <rect x="45" y="35" width="250" height="250" fill="#F3F8F9" stroke="#E2ECEF" />
           <line x1="170" y1="35" x2="170" y2="285" stroke="#94A3B8" strokeDasharray="4 4" />
           <line x1="45" y1="160" x2="295" y2="160" stroke="#94A3B8" strokeDasharray="4 4" />
@@ -38,23 +48,37 @@ function IntelligenceMatrix({ weeks, depthTier, onChooseWeek }: { weeks: IntelWe
             const hasCohort = cohortPoints.includes(week);
             const hasPersonal = personalPoints.includes(week);
             if (!hasCohort || !hasPersonal) return null;
-            return <line key={`link-${week.week_number}`} x1={xFor(week.normalized_difficulty!)} y1={yFor(effectiveFailureRatePct(week)!)} x2={xFor(week.personal_normalized_difficulty!)} y2={yFor(week.personal_cbt_failure_rate_pct!)} stroke="#0D9488" strokeWidth="1.5" strokeDasharray="3 3" />;
+            const personalFailure = week.personal_cbt_attempts_count > 0 && week.personal_cbt_failure_rate_pct !== null ? week.personal_cbt_failure_rate_pct : effectiveFailureRatePct(week)!;
+            return <line key={`link-${week.week_number}`} x1={xFor(week.normalized_difficulty!)} y1={yFor(effectiveFailureRatePct(week)!)} x2={xFor(week.personal_normalized_difficulty ?? week.normalized_difficulty!)} y2={yFor(personalFailure)} stroke="#0D9488" strokeWidth="1.5" strokeDasharray="3 3" />;
           })}
           {cohortPoints.map((week) => {
             const failure = effectiveFailureRatePct(week)!;
             const illustrative = week.difficulty_responses === 0 || week.cbt_attempts_count === 0;
             const quadrant = classifyIntelligenceQuadrant(week.normalized_difficulty!, failure);
-            return <g key={`cohort-${week.week_number}`}><title>Week {week.week_number} · {illustrative ? "illustrative estimate" : `cohort ${quadrant.replace("mastered", "lower friction").replace("_", " ")}`} · difficulty {week.perceived_difficulty?.toFixed(1)}/5 ({difficultySourceLabel(week)}) · CBT failure {failure}% ({failureSourceLabel(week)})</title><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(failure)} r="6" fill={illustrative ? "white" : "#1E3A8A"} stroke="#1E3A8A" strokeWidth="2" /><text x={xFor(week.normalized_difficulty!) + labelOffset(week.week_number)[0]} y={yFor(failure) + labelOffset(week.week_number)[1]} fontSize="9" fill="#1E3A8A">W{week.week_number}</text></g>;
+            return <g key={`cohort-${week.week_number}`} role="button" tabIndex={0} aria-label={`Week ${week.week_number} cohort comparison`} className="cursor-pointer" onMouseEnter={() => setHoveredWeek(week.week_number)} onMouseLeave={() => setHoveredWeek(null)} onFocus={() => setHoveredWeek(week.week_number)} onBlur={() => setHoveredWeek(null)} onClick={() => selectWeek(week.week_number)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectWeek(week.week_number); } }}><title>Week {week.week_number} · {illustrative ? "illustrative estimate" : `cohort ${quadrant.replace("mastered", "lower friction").replace("_", " ")}`} · difficulty {week.perceived_difficulty?.toFixed(1)}/5 ({difficultySourceLabel(week)}) · CBT failure {failure}% ({failureSourceLabel(week)})</title><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(failure)} r="11" fill="transparent" /><circle cx={xFor(week.normalized_difficulty!)} cy={yFor(failure)} r="6" fill={illustrative ? "white" : "#1E3A8A"} stroke="#1E3A8A" strokeWidth="2" /><text x={xFor(week.normalized_difficulty!) + labelOffset(week.week_number)[0]} y={yFor(failure) + labelOffset(week.week_number)[1]} fontSize="9" fill="#1E3A8A">W{week.week_number}</text></g>;
           })}
-          {personalPoints.map((week) => <g key={`personal-${week.week_number}`}><title>Week {week.week_number} you: difficulty {week.personal_rating} of 5; {week.personal_cbt_failure_rate_pct}% CBT failure from {week.personal_cbt_attempts_count} responses</title><rect x={xFor(week.personal_normalized_difficulty!) - 5} y={yFor(week.personal_cbt_failure_rate_pct!) - 5} width="10" height="10" transform={`rotate(45 ${xFor(week.personal_normalized_difficulty!)} ${yFor(week.personal_cbt_failure_rate_pct!)})`} fill="#0D9488" stroke="white" strokeWidth="1.5" /><text x={xFor(week.personal_normalized_difficulty!) + 8} y={yFor(week.personal_cbt_failure_rate_pct!) + 13} fontSize="9" fill="#0F766E">W{week.week_number}</text></g>)}
+          {personalPoints.map((week) => {
+            const personalFailure = week.personal_cbt_attempts_count > 0 && week.personal_cbt_failure_rate_pct !== null ? week.personal_cbt_failure_rate_pct : effectiveFailureRatePct(week)!;
+            const x = xFor(week.personal_normalized_difficulty ?? week.normalized_difficulty!);
+            const y = yFor(personalFailure);
+            return <g key={`personal-${week.week_number}`} role="button" tabIndex={0} aria-label={`Week ${week.week_number} your rating`} className="cursor-pointer" onMouseEnter={() => setHoveredWeek(week.week_number)} onMouseLeave={() => setHoveredWeek(null)} onFocus={() => setHoveredWeek(week.week_number)} onBlur={() => setHoveredWeek(null)} onClick={() => selectWeek(week.week_number)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectWeek(week.week_number); } }}><title>Week {week.week_number} you: difficulty {week.personal_rating} of 5; CBT failure {personalFailure}%</title><circle cx={x} cy={y} r="11" fill="transparent" /><rect x={x - 5} y={y - 5} width="10" height="10" transform={`rotate(45 ${x} ${y})`} fill="#0D9488" stroke="white" strokeWidth="1.5" /><text x={x + 8} y={y + 13} fontSize="9" fill="#0F766E">W{week.week_number}</text></g>;
+          })}
         </svg>
+        {detail && <div role="status" className="absolute bottom-2 right-2 max-w-[225px] rounded border border-divider bg-paper p-2 text-label-sm text-ink-secondary shadow-lg"><p className="font-bold text-ink-primary">Week {detail.week_number}</p><p>Your rating: {detail.personal_rating}/5</p><p>Cohort difficulty: {detail.perceived_difficulty?.toFixed(1) ?? "—"}/5</p><p>CBT failure: {effectiveFailureRatePct(detail)?.toFixed(1) ?? "—"}%</p>{detail.personal_cbt_attempts_count === 0 && <p className="text-ink-muted">Your marker uses cohort failure until you complete CBT.</p>}<p className="text-ink-muted">{difficultySourceLabel(detail)} · {failureSourceLabel(detail)}</p></div>}
       </div>
       {cohortPoints.length === 0 && personalPoints.length === 0 && <p className="text-body-sm text-ink-secondary">Rate a week to add its comparison to the graph.</p>}
+      </div>}
+      {view === "cards" && <><h3 className="text-title-md font-bold text-ink-primary">Cohort by week</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         {weeks.map((week) => {
+          const bounties = intelligence.stumble_bounties.filter((bounty) => bounty.week_number === week.week_number);
+          const stumbles = bounties.reduce((sum, bounty) => sum + bounty.stumble_count, 0);
+          const notes = bounties.filter((bounty) => bounty.moderation_status === "approved" && bounty.aha_translation_md).slice(0, 2);
           if (!isWeekIntelligenceUnlocked(week)) return <div key={week.week_number} className="rounded-lg border border-divider bg-canvas p-4 sm:p-5">
-            <p className="text-body-md font-bold text-ink-primary">Week {week.week_number}: {week.title}</p>
+            <div className="flex items-start justify-between gap-2"><p className="min-w-0 flex-1 text-body-md font-bold text-ink-primary">Week {week.week_number}: {week.title}</p></div>
             <p className="mt-2 text-body-sm text-ink-secondary">Rate this topic to reveal its difficulty comparison and study estimate.</p>
+            <p className="mt-2 text-body-sm text-ink-secondary">{stumbles} cohort stumble{stumbles === 1 ? "" : "s"}</p>
+            {notes.length > 0 && <div className="mt-2 space-y-2"><p className="text-body-sm font-semibold text-ink-primary">Peer study notes</p>{notes.map((note) => <p key={note.id} className="rounded bg-paper p-2 text-body-sm text-ink-secondary"><MathText text={note.aha_translation_md!} /></p>)}</div>}
             <button type="button" onClick={() => onChooseWeek(week.week_number)} className="mt-3 min-h-10 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">Rate Week {week.week_number}</button>
           </div>;
           const baseMinutes = depthTier === "light" ? 30 : depthTier === "steady" ? 60 : 90;
@@ -63,17 +87,20 @@ function IntelligenceMatrix({ weeks, depthTier, onChooseWeek }: { weeks: IntelWe
           const marksPerHour = week.weight_pct > 0 ? week.weight_pct / (estimatedMinutes / 60) : null;
           const pattern = classifyIntelligenceQuadrant(week.normalized_difficulty ?? 0, effectiveFailureRatePct(week) ?? 0).replace("mastered", "lower friction").replaceAll("_", " ");
           return <div key={week.week_number} className="min-w-0 space-y-2 rounded-lg border border-divider bg-paper p-4 text-body-sm sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-2"><p className="text-body-md font-bold text-ink-primary">Week {week.week_number}: {week.title}</p>{hasCohortMatrixPoint(week) && <span className="rounded-full bg-badge-fill px-2.5 py-1 text-label-sm font-bold capitalize text-badge-ink">{week.difficulty_responses === 0 || week.cbt_attempts_count === 0 ? "Illustrative estimate" : `Cohort pattern: ${pattern}`}</span>}</div>
+          <div className="flex items-start justify-between gap-2"><div className="min-w-0 flex-1"><p className="text-body-md font-bold text-ink-primary">Week {week.week_number}: {week.title}</p></div>{hasCohortMatrixPoint(week) && <span className="shrink-0 whitespace-nowrap rounded-full bg-badge-fill px-2.5 py-1 text-label-sm font-bold capitalize text-badge-ink">{week.difficulty_responses === 0 || week.cbt_attempts_count === 0 ? "Illustrative Estimate" : `Cohort: ${pattern}`}</span>}</div>
           <p className="text-ink-secondary">Your rating: {week.personal_rating === null ? "No rating" : `${week.personal_rating}/5`} · {week.personal_cbt_attempts_count > 0 ? `${week.personal_cbt_failure_rate_pct}% missed in ${week.personal_cbt_attempts_count} answers` : "No graded CBT yet"}</p>
           <div className="grid gap-2 border-t border-divider pt-2 sm:grid-cols-2"><p className="text-ink-secondary">Cohort difficulty <strong className="block text-ink-primary">{week.perceived_difficulty?.toFixed(1) ?? "—"}/5</strong></p><p className="text-ink-secondary">CBT failure <strong className="block text-ink-primary">{effectiveFailureRatePct(week)?.toFixed(1) ?? "—"}%</strong></p></div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 rounded bg-canvas p-2 text-brand-teal">{marksPerHour !== null ? <span><strong>{marksPerHour.toFixed(1)}</strong> weight points/hour</span> : <span>Exam weight unavailable</span>}<span>About <strong>{estimatedMinutes} min</strong> to study</span></div>
+          <p className="text-ink-secondary">{stumbles} cohort stumble{stumbles === 1 ? "" : "s"}</p>
+          {notes.length > 0 && <div className="space-y-2"><p className="font-semibold text-ink-primary">Peer study notes</p>{notes.map((note) => <p key={note.id} className="rounded bg-canvas p-2 text-ink-secondary"><MathText text={note.aha_translation_md!} /></p>)}</div>}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded bg-canvas p-2 text-brand-teal"><span title="Estimated exam weight points covered per hour of study.">{marksPerHour !== null ? <strong>Study ROI: {marksPerHour.toFixed(1)} pts/hr</strong> : "Exam weight unavailable"}</span><span>About <strong>{estimatedMinutes} min</strong> to study</span><Link to={`${courseRoot}/week/${week.week_number}`} state={{ weekOrigin: "blueprint" }} className="ml-auto font-bold text-brand-navy underline">Study topic →</Link></div>
         </div>;})}
       </div>
+      </>}
     </div>
   );
 }
 
-export function CourseIntelligence({ courseId, depthTier = "steady", focusWeekNumber, onRated }: { courseId: string; depthTier?: "light" | "steady" | "crunch"; focusWeekNumber?: number; onRated?: (intelligence: CourseIntelligenceResponse) => void }) {
+export function CourseIntelligence({ courseId, courseRoot = "", mode = "peer", depthTier = "steady", focusWeekNumber, topics = [], onRated }: { courseId: string; courseRoot?: string; mode?: "intelligence" | "peer"; depthTier?: "light" | "steady" | "crunch"; focusWeekNumber?: number; topics?: PlannedTopic[]; onRated?: (intelligence: CourseIntelligenceResponse) => void }) {
   const [state, setState] = useState<{ courseId: string; intelligence: CourseIntelligenceResponse } | null>(null);
   const [loadError, setLoadError] = useState<{ courseId: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -138,9 +165,9 @@ export function CourseIntelligence({ courseId, depthTier = "steady", focusWeekNu
     }
   }
 
-  return <section className="space-y-3 border-t border-divider pt-5" aria-labelledby="intelligence-heading">
+  return <section className="space-y-4 border-t border-divider pt-4" aria-labelledby="intelligence-heading">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 id="intelligence-heading" className="text-title-md font-bold text-ink-primary">Course Intelligence</h2><p className="mt-1 text-body-sm text-ink-secondary">See where difficulty ratings and CBT results diverge.</p></div>
+      <div><h2 id="intelligence-heading" className="text-title-md font-bold text-ink-primary">{mode === "peer" ? "Cohort comparison" : "Personal exam strategy"}</h2><p className="mt-1 text-body-sm text-ink-secondary">{mode === "peer" ? "Compare your experience with cohort ratings, CBT results, and study notes." : "Plan study time around exam weight and your personal readiness gaps."}</p></div>
       <div className="text-right">
         <button type="button" onClick={() => void refresh()} disabled={refreshing || saving} className="min-h-11 rounded border border-brand-navy px-3 text-label-sm font-semibold text-brand-navy disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh results"}</button>
         {refreshedAt && <p className="mt-1 text-label-sm text-ink-muted" role="status">Updated {new Date(refreshedAt).toLocaleTimeString()}</p>}
@@ -148,8 +175,8 @@ export function CourseIntelligence({ courseId, depthTier = "steady", focusWeekNu
     </div>
     {loading && !intelligence && <p className="text-body-sm text-ink-muted">Loading course intelligence…</p>}
     {error && <p role="alert" className="border-l-[3px] border-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
-    {intelligence && unrated.length > 0 && <div id="week-rating" className="space-y-3 rounded-lg border border-divider bg-paper p-4">
-      <p className="text-body-sm font-semibold text-ink-primary">Rate {focusWeekNumber ? `Week ${focusWeekNumber}` : "a topic"} to reveal its course intelligence.</p>
+    {intelligence && mode === "peer" && <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,0.9fr)_minmax(0,1.1fr)]"><div id="week-rating" className="min-w-0 space-y-3 rounded-lg border border-divider bg-paper p-4">
+      <p className="text-body-sm font-semibold text-ink-primary">Rate {focusWeekNumber ? `Week ${focusWeekNumber}` : "a topic"}</p>
       <p className="text-body-sm text-ink-secondary">Choose how difficult it felt before seeing other students’ ratings. Skip topics you have not covered.</p>
       {activeWeek ? <>
         <label className="block text-label-sm font-semibold text-ink-primary">Topic
@@ -159,9 +186,9 @@ export function CourseIntelligence({ courseId, depthTier = "steady", focusWeekNu
         </label>
         <fieldset disabled={saving} className="space-y-2"><legend className="text-label-sm font-semibold text-ink-primary">How difficult was this topic?</legend><div className="flex flex-wrap gap-2">{[1, 2, 3, 4, 5].map((rating) => <button key={rating} type="button" onClick={() => void rate(rating)} className="min-h-11 min-w-11 rounded-[6px] border border-brand-navy bg-paper px-3 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">{rating}</button>)}</div><p className="text-label-sm text-ink-muted">1 = easy · 5 = very difficult</p></fieldset>
         {focusWeekNumber === undefined && <button type="button" onClick={() => { setSkippedWeeks((current) => [...current, activeWeek.week_number]); setWeekNumber(null); }} className="min-h-11 text-label-sm font-semibold text-ink-secondary underline">Haven’t covered this yet</button>}
-      </> : <p className="text-body-sm text-ink-secondary">You skipped every topic. Select a topic you have studied when you are ready to rate it.</p>}
-      {unrated.length === 0 && <button type="button" onClick={() => setSkippedWeeks([])} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show topics again</button>}
-    </div>}
-    {intelligence && (focusWeekNumber === undefined || weeks.some(isWeekIntelligenceUnlocked)) && <IntelligenceMatrix weeks={weeks} depthTier={depthTier} onChooseWeek={(number) => { setSkippedWeeks((current) => current.filter((item) => item !== number)); setWeekNumber(number); document.getElementById("week-rating")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />}
+      </> : <><p className="text-body-sm text-ink-secondary">{unrated.length === 0 && weeks.some((week) => !isWeekIntelligenceUnlocked(week)) ? "You skipped every topic." : "All available topics are rated."}</p>{weeks.some((week) => !isWeekIntelligenceUnlocked(week)) && <button type="button" onClick={() => setSkippedWeeks([])} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show topics again</button>}</>}
+    </div><IntelligenceMatrix weeks={weeks} intelligence={intelligence} depthTier={depthTier} courseRoot={courseRoot} view="chart" onChooseWeek={() => {}} /></div>}
+    {intelligence && mode === "peer" && <IntelligenceMatrix weeks={weeks} intelligence={intelligence} depthTier={depthTier} courseRoot={courseRoot} view="cards" onChooseWeek={(number) => { setSkippedWeeks((current) => current.filter((item) => item !== number)); setWeekNumber(number); document.getElementById("week-rating")?.scrollIntoView({ behavior: "smooth", block: "center" }); }} />}
+    {intelligence && mode === "intelligence" && <PersonalIntelligence weeks={weeks} topics={topics} courseRoot={courseRoot} />}
   </section>;
 }

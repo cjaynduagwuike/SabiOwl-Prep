@@ -437,7 +437,7 @@ export function CourseWorkspacePage() {
         </section>
       )}
 
-      {isWeekView && activeWeek && course && <details className="rounded-lg border border-divider bg-paper p-4"><summary className="cursor-pointer text-title-md font-bold text-brand-navy">Course Intelligence · Week {activeWeek.week_number}</summary><CourseIntelligence key={`${course.id}-week-${activeWeek.week_number}`} courseId={course.id} depthTier={depthTier} focusWeekNumber={activeWeek.week_number} /></details>}
+      {isWeekView && activeWeek && course && <details className="rounded-lg border border-divider bg-paper p-4"><summary className="cursor-pointer text-title-md font-bold text-brand-navy">Course Intelligence · Week {activeWeek.week_number}</summary><CourseIntelligence key={`${course.id}-week-${activeWeek.week_number}`} courseId={course.id} courseRoot={courseRoot} depthTier={depthTier} focusWeekNumber={activeWeek.week_number} /></details>}
 
       {isWeekView && course && activeWeek && (
         <section className="space-y-3" aria-label="Guided worked example">
@@ -479,18 +479,14 @@ export function CourseWorkspacePage() {
         </section>
       )}
 
-      {!isWeekView && workspaceTab === "intelligence" && course && <CourseIntelligence key={course.id} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
+      {!isWeekView && workspaceTab === "intelligence" && course && <CourseIntelligence key={`${course.id}-intelligence`} courseId={course.id} courseRoot={courseRoot} mode="intelligence" topics={studyTopics?.topics ?? []} depthTier={depthTier} onRated={(updated) => {
         setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
       }} />}
 
       {!isWeekView && workspaceTab === "peer" && course && (
-        <section className="space-y-3 border-t border-divider pt-4" aria-labelledby="peer-section-heading">
-          <h2 id="peer-section-heading" className="text-headline-md font-bold text-ink-primary">Peer Insights</h2>
-          <p className="text-body-sm text-ink-secondary">Compare your ratings and practice results with the cohort.</p>
-          <CourseIntelligence key={`${course.id}-peer`} courseId={course.id} depthTier={depthTier} onRated={(updated) => {
+          <CourseIntelligence key={`${course.id}-peer`} courseId={course.id} courseRoot={courseRoot} mode="peer" depthTier={depthTier} onRated={(updated) => {
             setLoadedCourseData((current) => current?.courseId === course.id ? { ...current, intel: updated } : current);
           }} />
-        </section>
       )}
 
       <div className="flex flex-wrap gap-3 pt-2">
