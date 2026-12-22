@@ -61,7 +61,8 @@ export function GeneralTutor() {
   return <>
     <button ref={launcher} type="button" aria-expanded={open} aria-controls="general-tutor-panel" onClick={() => setOpen(value => !value)}
       className="fixed bottom-20 right-4 z-50 min-h-11 rounded-full border border-brand-teal bg-brand-navy px-4 py-2 text-label-sm font-bold text-white shadow-lg lg:bottom-5 lg:right-6">
-      Ask SabiOwl
+      <img src="/sabiowl-wave.svg" alt="" aria-hidden="true" className="mr-2 inline-block h-7 w-7 align-middle" />
+      <span className="align-middle">Ask SabiOwl</span>
     </button>
     {open && <section id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { setOpen(false); launcher.current?.focus(); } }}
       className="fixed bottom-36 right-3 z-50 flex h-[min(560px,calc(100dvh-10rem))] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border border-divider bg-paper shadow-xl lg:bottom-20 lg:right-6 lg:h-[min(580px,calc(100dvh-7rem))]">
