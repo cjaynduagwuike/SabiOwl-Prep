@@ -69,6 +69,48 @@ export type CourseRow = {
   mock_minutes: number;
 };
 
+export type AcademicTermRow = {
+  id: string;
+  institution_id: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  school_timezone: string;
+  created_at: string;
+};
+
+export type TermWeekRow = {
+  term_id: string;
+  week_number: number;
+  starts_on: string;
+  ends_on: string;
+  week_kind: 'learning' | 'revision';
+};
+
+export type AssessmentRow = {
+  id: string;
+  term_id: string;
+  institution_id: string;
+  kind: 'mid_semester' | 'end_of_semester';
+  name: string;
+  scheduled_on: string | null;
+  recommended_week_number: number | null;
+  deadline_on: string | null;
+  default_question_count: number;
+  short_question_count: number;
+  duration_minutes: number;
+  primary_question_pct: number;
+  created_at: string;
+};
+
+export type AssessmentWeekScopeRow = {
+  assessment_id: string;
+  institution_id: string;
+  course_id: string;
+  week_number: number;
+  question_pool: 'primary' | 'review';
+};
+
 export type DepartmentCourseRow = {
   department_id: string;
   course_id: string;
@@ -217,6 +259,10 @@ export type Database = {
   public: {
     Tables: {
       institutions: TableDefinition<InstitutionRow>;
+      academic_terms: TableDefinition<AcademicTermRow>;
+      term_weeks: TableDefinition<TermWeekRow>;
+      assessments: TableDefinition<AssessmentRow>;
+      assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
       departments: TableDefinition<DepartmentRow>;
       courses: TableDefinition<CourseRow>;
       department_courses: TableDefinition<DepartmentCourseRow>;

@@ -4,6 +4,7 @@ import { MaterialIcon } from "../components/MaterialIcon";
 import { MathText } from "../components/MathText";
 import { CourseNotificationButton } from "../components/CourseNotificationButton";
 import { COMING_SOON_COURSES } from "../lib/comingSoonCourses";
+import { currentSchoolWeek, fetchSchoolCalendar, schoolToday, type SchoolCalendar } from "../lib/academicCalendar";
 import { KpiStrip } from "../components/command/KpiStrip";
 import { WhyThisTopicCard } from "../components/command/WhyThisTopicCard";
 import { useAuth } from "../context/useAuth";
@@ -72,6 +73,7 @@ export function CommandCentrePage() {
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [metricsKey, setMetricsKey] = useState<string | null>(null);
   const [coldStart, setColdStart] = useState(false);
+  const [calendar, setCalendar] = useState<SchoolCalendar | null>(null);
   const selectedCourseIds =
     selectedCourses.length > 0
       ? selectedCourses.map((course) => course.id)
@@ -81,6 +83,16 @@ export function CommandCentrePage() {
   const currentMetricsKey = activeCourse
     ? `${activeCourse.id}:${[...selectedCourseIds].sort().join(",")}`
     : null;
+
+  useEffect(() => {
+    const institutionId = profile?.institution_id;
+    if (!institutionId) return;
+    let cancelled = false;
+    void fetchSchoolCalendar(institutionId)
+      .then((value) => { if (!cancelled) setCalendar(value); })
+      .catch(() => { if (!cancelled) setCalendar(null); });
+    return () => { cancelled = true; };
+  }, [profile?.institution_id]);
 
   useEffect(() => {
     if (!user?.id || !activeCourse?.id) return;
@@ -381,7 +393,17 @@ export function CommandCentrePage() {
         {activeCourse && <span className="rounded-full border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-ink-secondary">{activeCourse.code} · {profile?.level ? `${profile.level}L` : "Course view"}</span>}
       </header>
 
-      {metricsForActiveCourse && coldStart && activeCourse && <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-badge-border bg-badge-fill p-3"><p className="text-body-sm text-badge-ink"><strong>A fresh start with {activeCourse.code}.</strong> Take a short diagnostic to build your standing.</p><Link to={`/course/${encodeURIComponent(activeCourse.code)}/cbt?mode=free_sample`} className="inline-flex min-h-9 items-center rounded bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-white">Start Free Sample</Link></section>}
+      {calendar && <section className="rounded-lg border border-divider bg-paper p-4" aria-label="School calendar">
+        <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">{calendar.term.name} · School calendar</p>
+        <p className="mt-1 text-body-sm text-ink-primary">{(() => {
+          const week = currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone));
+          return week ? `Week ${week}${calendar.weeks.find((item) => item.week_number === week)?.week_kind === 'revision' ? ' · Revision' : ''}` : 'Term is not in session today';
+        })()}</p>
+        <div className="mt-3 flex flex-wrap gap-3 text-body-sm text-ink-secondary">{calendar.assessments.map((assessment) => <p key={assessment.id} className="rounded border border-divider px-3 py-2"><strong className="text-ink-primary">{assessment.name}</strong> · Recommended Week {assessment.recommended_week_number ?? '—'} · {assessment.deadline_on ? `Deadline ${assessment.deadline_on}` : 'School deadline to be announced'}</p>)}</div>
+        <p className="mt-2 text-label-sm text-ink-muted">School assessments can be taken at your own pace before their published deadlines.</p>
+      </section>}
+
+      {metricsForActiveCourse && coldStart && activeCourse && <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-badge-border bg-badge-fill p-3"><p className="text-body-sm text-badge-ink"><strong>A fresh start with {activeCourse.code}.</strong> Start learning now; the short diagnostic is optional.</p><div className="flex flex-wrap gap-2"><Link to={`/course/${encodeURIComponent(activeCourse.code)}/week/1`} className="inline-flex min-h-9 items-center rounded bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-white">Start Week 1</Link><Link to={`/course/${encodeURIComponent(activeCourse.code)}/cbt?mode=free_sample`} className="inline-flex min-h-9 items-center rounded border border-brand-navy px-3 py-1.5 text-label-sm font-semibold text-brand-navy">Optional Diagnostic</Link></div></section>}
 
       <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12" aria-label="Recommended focus and up next">
         <div className="min-w-0 lg:col-span-8">{metricsForActiveCourse && recommended ? <WhyThisTopicCard key={`${recommended.courseCode}:${recommended.weekNumber}`} courseCode={recommended.courseCode} topicName={recommended.topicName} weekNumber={recommended.weekNumber} stepNumber={recommended.stepNumber} missedCount={recommended.missedCount} reason={recommended.reason} durationMinutes={recommended.durationMinutes} /> : <div className="grid h-full min-h-56 place-items-center rounded-lg border border-divider bg-paper p-5 text-body-sm text-ink-secondary">{activeMetricsLoading ? "Calculating your recommended step…" : "Choose a course to build your next step."}</div>}</div>
