@@ -2,10 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { AttemptReviewList } from "../components/practice/AttemptReviewList";
-import {
-  CalibrationSummaryPanel,
-  type PostAttemptReadinessSnapshot,
-} from "../components/practice/CalibrationSummaryPanel";
+import { CalibrationSummaryPanel } from "../components/practice/CalibrationSummaryPanel";
 import { CbtRunner } from "../components/practice/CbtRunner";
 import {
   ModeSelector,
@@ -14,18 +11,8 @@ import {
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { useHideFloatingTutor } from "../context/FloatingTutorContext";
-import { syncDailyReadinessBaseline } from "../lib/dailyDeltaSync";
-import {
-  computeCourseReadiness,
-  computeGuidedLearningScore,
-  computeRecencyAccuracy,
-  computeTopicMastery,
-} from "../lib/metrics";
-import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
 import {
   rpcGetAttemptReview,
-  rpcGetCourseIntelligence,
-  rpcGetCourseProgress,
   rpcStartAttempt,
   rpcStartTopicDrill,
   rpcStartWeakSpotItem,
@@ -35,6 +22,7 @@ import {
   type StartAttemptResult,
 } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
+import { loadPracticeEvidence } from '../lib/practiceEvidence';
 
 type PracticePhase =
   | { kind: "select" }
@@ -80,7 +68,7 @@ function formatRpcError(err: unknown, fallback: string): string {
 export function PracticePage() {
   const { code = "MTH 101" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const { availableCourses, activeCourse } = useCourses();
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
@@ -104,8 +92,6 @@ export function PracticePage() {
   const [submitting, setSubmitting] = useState(false);
   const [drillingWeakSpots, setDrillingWeakSpots] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [readinessSnapshot, setReadinessSnapshot] =
-    useState<PostAttemptReadinessSnapshot | null>(null);
   const handledQueryRef = useRef<string | null>(null);
   const [pageCourseId, setPageCourseId] = useState<string | null>(
     course?.id ?? null,
@@ -129,13 +115,12 @@ export function PracticePage() {
     setSubmitting(false);
     setDrillingWeakSpots(false);
     setError(null);
-    setReadinessSnapshot(null);
     handledQueryRef.current = null;
   }, [course?.id, pageCourseId]);
 
   const loadCoursePracticeMeta = useCallback(
     async (courseId: string, lastExamWeek: number, userId: string) => {
-      const [countRes, attemptsRes, progressRes] = await Promise.all([
+      const [countRes, attemptsRes, evidence] = await Promise.all([
         supabase
           .from("questions")
           .select("id", { count: "exact", head: true })
@@ -152,15 +137,10 @@ export function PracticePage() {
           .neq("mode", "verify_step")
           .order("submitted_at", { ascending: false })
           .limit(5),
-        rpcGetCourseProgress(courseId).catch(() => null),
+        loadPracticeEvidence(userId, courseId),
       ]);
 
-      const missedTotal = progressRes
-        ? (progressRes.missed_by_week ?? []).reduce(
-            (sum, item) => sum + (item.missed_count ?? 0),
-            0,
-          )
-        : null;
+      const missedTotal = Object.values(evidence).reduce((sum, item) => sum + item.answered - item.correct, 0);
 
       return {
         count: countRes.count ?? 0,
@@ -210,79 +190,10 @@ export function PracticePage() {
     return () => { cancelled = true; };
   }, [course?.id, course?.last_exam_week]);
 
-  const recalculateReadiness = useCallback(
-    async (reviewRows: AttemptReviewRow[]) => {
-      const courseId = course?.id;
-      const userId = user?.id;
-      if (!courseId || !userId) return;
-
-      const [progress, intel] = await Promise.all([
-        rpcGetCourseProgress(courseId),
-        rpcGetCourseIntelligence(courseId),
-      ]);
-      if (currentCourseIdRef.current !== courseId) return;
-
-      const viewedWeeks = new Set(getViewedStepWeeks(userId, courseId));
-      const passedWeeks = new Set(progress.passed_chalk_weeks ?? []);
-
-      const topicMasteries = intel.weeks.map((week) => {
-        const hasVerified = passedWeeks.has(week.week_number);
-        const hasViewed = viewedWeeks.has(week.week_number);
-        const guidedScore = computeGuidedLearningScore(hasVerified, hasViewed);
-
-        const failurePct =
-          week.personal_cbt_attempts_count > 0 &&
-          week.personal_cbt_failure_rate_pct !== null
-            ? week.personal_cbt_failure_rate_pct
-            : week.cbt_failure_rate_pct;
-        const accuracy =
-          failurePct !== null ? Math.max(0, 1 - failurePct / 100) : null;
-        const mastery = computeTopicMastery(
-          accuracy,
-          guidedScore,
-          week.personal_cbt_attempts_count ?? 0,
-        );
-
-        return {
-          weightPct: week.weight_pct ?? 0,
-          mastery,
-        };
-      });
-
-      const courseReadiness = computeCourseReadiness(
-        topicMasteries,
-        progress.latest_score_pct,
-      );
-
-      await syncDailyReadinessBaseline(
-        userId,
-        courseReadiness,
-        profile?.baseline_readiness ?? null,
-        profile?.baseline_date ?? null,
-      );
-      if (currentCourseIdRef.current !== courseId) return;
-
-      const recencyInput = reviewRows.map((row, index) => ({
-        isCorrect: row.is_correct === true,
-        answeredAt: new Date(Date.now() - index * 1000).toISOString(),
-      }));
-      const recencyAccuracy = computeRecencyAccuracy(recencyInput, 0.85);
-
-      setReadinessSnapshot({
-        courseReadiness,
-        hasFullMock: progress.latest_score_pct !== null,
-        recencyAccuracyPct:
-          recencyAccuracy !== null ? Math.round(recencyAccuracy * 100) : null,
-      });
-    },
-    [course, profile, user],
-  );
-
   const handleStartMode = async (mode: AttemptMode) => {
     if (!course?.id) return;
     setError(null);
     setStartingMode(mode);
-    setReadinessSnapshot(null);
 
     try {
       const attempt = await rpcStartAttempt(course.id, mode);
@@ -301,7 +212,6 @@ export function PracticePage() {
     if (!course?.id) return;
     setError(null);
     setStartingMode("topic_drill");
-    setReadinessSnapshot(null);
     try {
       const attempt = await rpcStartTopicDrill(course.id, weekNumber);
       if (currentCourseIdRef.current !== course.id) return;
@@ -333,8 +243,6 @@ export function PracticePage() {
           rows: reviewRows,
         });
 
-        await recalculateReadiness(reviewRows);
-        if (currentCourseIdRef.current !== course?.id) return;
 
         if (course?.id && user?.id) {
           const meta = await loadCoursePracticeMeta(
@@ -356,7 +264,7 @@ export function PracticePage() {
         if (currentCourseIdRef.current === course?.id) setSubmitting(false);
       }
     },
-    [course, loadCoursePracticeMeta, phase, recalculateReadiness, user],
+    [course, loadCoursePracticeMeta, phase, user],
   );
 
   const handleOpenReview = async (
@@ -374,8 +282,6 @@ export function PracticePage() {
         statusLabel: "Completed",
         rows: reviewRows,
       });
-      await recalculateReadiness(reviewRows);
-      if (currentCourseIdRef.current !== courseId) return;
     } catch (err: unknown) {
       if (currentCourseIdRef.current === courseId) {
         setError(formatRpcError(err, "Unable to load attempt review."));
@@ -426,7 +332,6 @@ export function PracticePage() {
             statusLabel: "Completed",
             rows: reviewRows,
           });
-          await recalculateReadiness(reviewRows);
           setSearchParams({}, { replace: true });
         })
         .catch((err: unknown) => {
@@ -454,7 +359,6 @@ export function PracticePage() {
       }) : rpcStartAttempt(courseId, modeParam))
         .then((attempt) => {
           if (cancelled) return;
-          setReadinessSnapshot(null);
           setPhase({ kind: "running", mode: modeParam, attempt, focusQuestionId });
           setSearchParams({}, { replace: true });
         })
@@ -473,7 +377,6 @@ export function PracticePage() {
   }, [
     course?.id,
     courseStateReady,
-    recalculateReadiness,
     searchParams,
     setSearchParams,
   ]);
@@ -485,7 +388,6 @@ export function PracticePage() {
     try {
       const attempt = await rpcStartAttempt(course.id, "weak_spot");
       if (currentCourseIdRef.current !== course.id) return;
-      setReadinessSnapshot(null);
       setPhase({ kind: "running", mode: "weak_spot", attempt });
     } catch (err: unknown) {
       if (currentCourseIdRef.current === course.id) {
@@ -502,8 +404,8 @@ export function PracticePage() {
         {(["Setup", "Active drill", "Step check", "Review"] as const).map((stage, index) => {
           const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 3;
           const missedWeek = phase.kind === "review" ? phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number : null;
-          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/week/${missedWeek}`} target="_blank" rel="noopener noreferrer" title={`Open Week ${missedWeek} guided steps in a new tab`} className="rounded px-1 py-2 text-ink-secondary underline hover:bg-row-hover hover:text-brand-navy">Step check · W{missedWeek}</Link>;
-          const hint = index === 2 ? "Open a missed question in Review to find its guided step." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
+          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/study`} target="_blank" rel="noopener noreferrer" title={`Open Study Hub for Week ${missedWeek}`} className="rounded px-1 py-2 text-ink-secondary underline hover:bg-row-hover hover:text-brand-navy">Study Hub · W{missedWeek}</Link>;
+          const hint = index === 2 ? "Open Study Hub to revisit the weekly topic." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
           return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 ${phase.kind === "select" ? "py-1.5" : "py-2"} ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
         })}
       </nav>
@@ -590,7 +492,6 @@ export function PracticePage() {
               mode={phase.mode}
               statusLabel={phase.statusLabel}
               reviewRows={phase.rows}
-              readinessSnapshot={readinessSnapshot}
               hasWeakSpots={hasWeakSpots}
               drillingWeakSpots={drillingWeakSpots || startingMode !== null}
               onDrillWeakSpots={() => void handleDrillWeakSpots()}

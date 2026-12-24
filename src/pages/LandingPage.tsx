@@ -10,12 +10,12 @@ const features = [
   {
     icon: 'grid_view',
     title: 'See what needs attention',
-    description: 'Compare difficulty, practice results, and exam weight to find the topics worth your effort.',
+    description: 'See current weeks first, then adjust priorities with your goals and practice results.',
   },
   {
     icon: 'menu_book',
-    title: 'Learn each step',
-    description: 'Work through guided examples and check your understanding before moving on.',
+    title: 'Find what to study',
+    description: 'Use the Study Hub topic directory with your school materials and learning tools.',
   },
   {
     icon: 'edit_note',
@@ -50,7 +50,7 @@ export function LandingPage() {
             </p>
             <h1 id="hero-heading" className="mt-5 text-[34px] font-extrabold leading-tight tracking-tight text-ink-primary sm:text-[44px]">Stop studying blind.</h1>
             <p className="mt-3 text-headline-lg font-semibold text-brand-navy">Know what to read, how to read and where to read.</p>
-            <p className="mt-4 max-w-[54ch] text-body-md text-ink-secondary">Turn your course blueprint into a study plan shaped by your time, topic difficulty, exam weight, and practice results.</p>
+            <p className="mt-4 max-w-[54ch] text-body-md text-ink-secondary">Find your current weekly topics, choose a study goal, and use practice results to decide what to revisit.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/login?mode=sign_up" className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">Get started <MaterialIcon name="arrow_forward" className="text-[17px]" /></Link>
               <Link to="/login" className="inline-flex min-h-11 items-center rounded border border-strong bg-paper px-4 py-2 text-label-lg font-semibold text-brand-navy hover:bg-row-hover">Sign in</Link>
@@ -68,7 +68,7 @@ export function LandingPage() {
             <ol className="divide-y divide-divider">
               <li className="flex gap-3 py-4"><span className="font-mono text-label-lg font-bold text-brand-teal">01</span><span className="text-body-md text-ink-secondary">Pick your course and available study time.</span></li>
               <li className="flex gap-3 py-4"><span className="font-mono text-label-lg font-bold text-brand-teal">02</span><span className="text-body-md text-ink-secondary">See the next topics your plan recommends.</span></li>
-              <li className="flex gap-3 py-4"><span className="font-mono text-label-lg font-bold text-brand-teal">03</span><span className="text-body-md text-ink-secondary">Learn, practise, and track your readiness.</span></li>
+              <li className="flex gap-3 py-4"><span className="font-mono text-label-lg font-bold text-brand-teal">03</span><span className="text-body-md text-ink-secondary">Study with your resources, practise, and record weeks studied.</span></li>
             </ol>
           </div>
         </section>

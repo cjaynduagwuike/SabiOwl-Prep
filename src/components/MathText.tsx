@@ -61,7 +61,7 @@ function renderBoldText(text: string, keyPrefix: string) {
 export function MathText({ text, block = false, className = "" }: MathTextProps) {
   if (!text) return null;
 
-  // Standalone expression (e.g., Guided Learning expression_latex)
+  // Standalone mathematical expression.
   const hasPlainSentence = !text.includes("\\") && /\b[A-Za-z]{3,}\s+[A-Za-z]{3,}\b/.test(text);
   if (block && !text.includes("$") && !hasPlainSentence) {
     const html = renderKatexHtml(text, true);

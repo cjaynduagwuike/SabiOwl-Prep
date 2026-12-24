@@ -122,6 +122,44 @@ export type StudentStudyPreferenceRow = {
   updated_at: string;
 };
 
+export type StudentCourseTermRow = {
+  user_id: string;
+  term_id: string;
+  institution_id: string;
+  course_id: string;
+  current_week_override: number | null;
+  allocated_weekly_minutes: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StudentWeekProgressRow = {
+  user_id: string;
+  term_id: string;
+  course_id: string;
+  week_number: number;
+  status: 'studying' | 'studied';
+  marked_at: string;
+};
+
+export type StudentWeekReviewFlagRow = {
+  user_id: string;
+  term_id: string;
+  course_id: string;
+  week_number: number;
+  flagged_at: string;
+};
+
+export type CourseDifficultyRatingRow = {
+  user_id: string;
+  term_id: string;
+  institution_id: string;
+  course_id: string;
+  rating: number;
+  created_at: string;
+  updated_at: string;
+};
+
 export type DepartmentCourseRow = {
   department_id: string;
   course_id: string;
@@ -275,6 +313,10 @@ export type Database = {
       assessments: TableDefinition<AssessmentRow>;
       assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
       student_study_preferences: TableDefinition<StudentStudyPreferenceRow>;
+      student_course_terms: TableDefinition<StudentCourseTermRow>;
+      student_week_progress: TableDefinition<StudentWeekProgressRow>;
+      student_week_review_flags: TableDefinition<StudentWeekReviewFlagRow>;
+      course_difficulty_ratings: TableDefinition<CourseDifficultyRatingRow>;
       departments: TableDefinition<DepartmentRow>;
       courses: TableDefinition<CourseRow>;
       department_courses: TableDefinition<DepartmentCourseRow>;

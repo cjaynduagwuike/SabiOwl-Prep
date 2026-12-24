@@ -1,18 +1,24 @@
-import { Link, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { AppShell } from './components/AppShell'
 import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
-import { CommandCentrePage } from './pages/CommandCentrePage'
+import { DashboardMetricsPage } from './pages/DashboardMetricsPage'
 import { CreatorPage } from './pages/CreatorPage'
-import { CourseWorkspacePage } from './pages/CourseWorkspacePage'
+import { CourseOutlinePage } from './pages/CourseOutlinePage'
 import { CoursesPage } from './pages/CoursesPage'
-import { InsightsPage } from './pages/InsightsPage'
+import { CourseInsightsMetricsPage } from './pages/CourseInsightsMetricsPage'
 import { InsightsCoursesPage } from './pages/InsightsCoursesPage'
 import { LoginPage } from './pages/LoginPage'
 import { LandingPage } from './pages/LandingPage'
 import { MyLearningPage } from './pages/MyLearningPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { PracticePage } from './pages/PracticePage'
+import { StudyHubPage } from './pages/StudyHubPage'
+
+function OldGuidedRedirect() {
+  const { code = '' } = useParams()
+  return <Navigate to={`/course/${encodeURIComponent(code)}/study`} replace />
+}
 
 function ProtectedView({ children }: { children: ReactNode }) {
   return (
@@ -67,7 +73,7 @@ export default function App() {
         path="/dashboard"
         element={
           <ProtectedView>
-            <CommandCentrePage />
+            <DashboardMetricsPage />
           </ProtectedView>
         }
       />
@@ -99,12 +105,13 @@ export default function App() {
         path="/course/:code/blueprint"
         element={
           <ProtectedView>
-            <CourseWorkspacePage />
+            <CourseOutlinePage />
           </ProtectedView>
         }
       />
-      <Route path="/course/:code/guided" element={<ProtectedView><CourseWorkspacePage /></ProtectedView>} />
-      <Route path="/course/:code/week/:week" element={<ProtectedView><CourseWorkspacePage /></ProtectedView>} />
+      <Route path="/course/:code/guided" element={<ProtectedView><OldGuidedRedirect /></ProtectedView>} />
+      <Route path="/course/:code/study" element={<ProtectedView><StudyHubPage /></ProtectedView>} />
+      <Route path="/course/:code/week/:week" element={<ProtectedView><CourseOutlinePage /></ProtectedView>} />
       <Route
         path="/insights"
         element={
@@ -117,7 +124,7 @@ export default function App() {
         path="/course/:code/insights"
         element={
           <ProtectedView>
-            <InsightsPage />
+            <CourseInsightsMetricsPage />
           </ProtectedView>
         }
       />

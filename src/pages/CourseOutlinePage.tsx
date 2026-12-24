@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { MathText } from '../components/MathText'
+import { useAuth } from '../context/useAuth'
+import { useCourses } from '../context/useCourses'
+import { fetchSchoolCalendar } from '../lib/academicCalendar'
+import { loadStudentWeekState } from '../lib/studentWeekState'
+import { supabase } from '../lib/supabase'
+import type { BlueprintWeekRow, StudentWeekProgressRow } from '../types/database'
+
+export function CourseOutlinePage() {
+  const { code = '', week } = useParams()
+  const { user, profile } = useAuth()
+  const { availableCourses, activeCourse } = useCourses()
+  const course = availableCourses.find((item) => item.code.toLowerCase() === decodeURIComponent(code).toLowerCase()) ?? (activeCourse?.code.toLowerCase() === decodeURIComponent(code).toLowerCase() ? activeCourse : null)
+  const [weeks, setWeeks] = useState<BlueprintWeekRow[]>([])
+  const [progress, setProgress] = useState<StudentWeekProgressRow[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const selected = week ? weeks.find((item) => item.week_number === Number(week)) : null
+
+  useEffect(() => {
+    if (!course?.id || !user?.id || !profile?.institution_id) return
+    let cancelled = false
+    const courseId = course.id
+    const userId = user.id
+    void (async () => {
+      const [school, result] = await Promise.all([fetchSchoolCalendar(profile.institution_id!), supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number')])
+      if (result.error) throw result.error
+      const state = school ? await loadStudentWeekState(userId, school.term.id, [courseId]) : null
+      if (!cancelled) { setWeeks(result.data ?? []); setProgress(state?.progress ?? []) }
+    })().catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'Course outline could not load.') })
+    return () => { cancelled = true }
+  }, [course?.id, user?.id, profile?.institution_id])
+
+  return <div className="space-y-5">
+    <header className="border-b border-divider pb-4"><Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link><h1 className="mt-2 text-headline-lg font-bold text-ink-primary">{course?.code ?? code} · {selected ? `Week ${selected.week_number}` : 'Weekly outline'}</h1><p className="text-body-sm text-ink-secondary">{selected?.title ?? course?.title}</p><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/study`} className="mt-3 inline-block text-label-sm font-semibold text-brand-navy underline">Open Study Hub →</Link></header>
+    {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
+    {selected ? <article className="rounded-lg border border-divider bg-paper p-5"><h2 className="text-title-md font-bold text-ink-primary">{selected.title}</h2><MathText text={selected.core_concept_md} className="mt-3 text-body-sm text-ink-secondary" />{Array.isArray(selected.key_principles_json) && <ul className="mt-3 list-disc space-y-2 pl-5 text-body-sm text-ink-secondary">{selected.key_principles_json.filter((item): item is string => typeof item === 'string').map((item) => <li key={item}><MathText text={item} /></li>)}</ul>}<p className="mt-4 text-label-sm text-ink-muted">This outline is curated topic guidance. Check your school LMS for official scope and readings.</p><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/study`} className="mt-3 inline-block rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Study this week</Link></article> : <section className="grid gap-3 sm:grid-cols-2">{weeks.map((item) => <Link key={item.id} to={`/course/${encodeURIComponent(course?.code ?? code)}/week/${item.week_number}`} className="rounded-lg border border-divider bg-paper p-4 hover:border-brand-navy"><p className="text-label-sm font-bold text-brand-teal">Week {item.week_number} · {progress.some((row) => row.week_number === item.week_number && row.status === 'studied') ? 'Marked studied' : 'Not marked studied'}</p><h2 className="mt-1 text-title-md font-bold text-ink-primary">{item.title}</h2></Link>)}</section>}
+  </div>
+}

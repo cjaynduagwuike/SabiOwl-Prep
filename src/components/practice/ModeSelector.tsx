@@ -110,12 +110,12 @@ export function ModeSelector({
       title: "Full Timed Mock",
       badge: `60 Qs · ${mockMinutes} min`,
       meta: isFullMockUnlocked
-        ? "Exam-parity simulation · Unlocks 100% readiness"
+        ? "Timed broad practice"
         : publishedQuestionCount === null
           ? "Checking published question bank…"
           : `${fullMockCurrentCount}/${FULL_MOCK_MIN_QUESTIONS} published · ${fullMockQuestionsRemaining} more to unlock`,
       description:
-        "Full exam-parity simulation across all exam-weighted weeks. Required to lift the 85% cold-start readiness cap.",
+        "Timed broad practice across published questions. Your score describes this attempt only.",
       icon: "timer",
       disabled: startingMode !== null || !isFullMockUnlocked,
       disabledReason: isFullMockUnlocked
@@ -151,7 +151,7 @@ export function ModeSelector({
       badge: "5 Qs · High Risk",
       meta: "Skipped weeks & high miss-rate traps",
       description:
-        "Micro-drill weighted toward your uncovered weeks and highest cohort failure-rate traps.",
+        "Short practice drill. Review the attempt results to decide what to revisit.",
       icon: "warning",
       disabled: startingMode !== null || hasNoPublishedQuestions,
       disabledReason: hasNoPublishedQuestions

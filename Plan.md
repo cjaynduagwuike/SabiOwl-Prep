@@ -47,7 +47,16 @@ The migration SQL is in `supabase/migrations/20261224*.sql`. The live project mi
 
 ## Metrics audit and redesign (24 December 2026)
 
-This is a review of the current site, not a claim that the replacement metrics are implemented. The live project currently has zero `student_week_progress` rows and zero `course_difficulty_ratings` rows. It has four completed attempts, but none from a regular student, so there is no live regular-student CBT cohort failure rate. Nine of MTH 101's ten published weeks have zero week-difficulty responses. Most cohort-looking values are illustrative or too sparse to support a strong claim.
+The audit below records the old behavior and the replacement contract. The metric correction and Study Hub shell were implemented after this review. The live project had zero `student_week_progress` rows and zero `course_difficulty_ratings` rows at audit time. It had four completed attempts, but none from a regular student, so there was no live regular-student CBT cohort failure rate. Nine of MTH 101's ten published weeks had zero week-difficulty responses.
+
+### Metric and Study Hub implementation status
+
+- Dashboard, Courses, My Learning, and Insights now count only explicitly marked `studied` weeks. Studying and Needs review are independent. The old view based mastery, exam coverage, daily delta, and predictive readiness UI and their active calculation paths were removed.
+- Practice review now shows raw attempt results and factual answer/confidence counts. The synthetic recency timestamp calculation and 85% broad mock readiness gate were removed from the active flow. Week practice evidence uses the latest graded answer per distinct question; fewer than five questions are labelled early evidence.
+- The shared recommender in `src/lib/studyMetrics.ts` starts with the calendar or per-course week override, adds the chosen assessment or catch-up goal, personal course difficulty and review flags, then graded practice on studied weeks. The current Week 1 topic leads for a new student. Cohort values are absent from ranking until a sufficiently sampled data source exists.
+- The Study Hub at `/course/:code/study` replaces Guided Learning navigation. It shows current focus, topic concepts from existing curated records, a copyable AI tutor prompt, LMS direction, practice links, per-course week override, explicit status controls, and studied counts for each assessment's scope. Curated textbook sections, official LMS links, and a reviewed concept dataset are still to be sourced; the page does not invent them.
+- `student_week_review_flags` is live with owner-only RLS and a matching migration. The old course intelligence matrix and planner screens were retired because their seeded cohort, editorial weight, and mastery based estimates could not support their claims. Rebuild budget planning and cohort comparisons using the evidence rules below.
+- Assessment CBT connection, assessment goal selection after onboarding, a new time budget plan, and refreshed recommendation state after a status change without page navigation remain next steps. The Study Hub status updates immediately; the dashboard loads current data when opened.
 
 ### Current metrics, problems, and decisions
 
@@ -116,12 +125,11 @@ Acceptance requires that merely opening several weeks changes no studied count, 
 
 - `src/pages/OnboardingPage.tsx`
 - `src/pages/MyLearningPage.tsx`
-- `src/pages/CourseWorkspacePage.tsx`
-- `src/pages/CommandCentrePage.tsx`
+- `src/pages/StudyHubPage.tsx`, `src/pages/CourseOutlinePage.tsx`, `src/pages/DashboardMetricsPage.tsx`
 - `src/pages/PracticePage.tsx`
-- `src/lib/metrics.ts`, `src/lib/courseCardMetrics.ts`, `src/lib/studyPlanner.ts`, `src/lib/dailyDeltaSync.ts`, `src/lib/weakSpotItems.ts`, `src/lib/intelligenceGate.ts`
-- `src/lib/courseSelection.ts`, `src/lib/progressSnapshotStore.ts`, `src/lib/rpc.ts`
-- `src/components/command/KpiStrip.tsx`, `src/components/PersonalDiagnostics.tsx`, `src/components/CourseIntelligence.tsx`, `src/components/practice/CalibrationSummaryPanel.tsx`, `src/types/database.ts`
+- `src/lib/studyMetrics.ts`, `src/lib/courseCardMetrics.ts`, `src/lib/practiceEvidence.ts`, `src/lib/studentWeekState.ts`
+- `src/lib/courseSelection.ts`, `src/lib/rpc.ts`
+- `src/components/practice/CalibrationSummaryPanel.tsx`, `src/types/database.ts`
 - `supabase/migrations/20261224212619_academic_study_paths_and_assessment_scope.sql`, the five following study-path migrations, and `20261224215941_january_2027_term_and_recommended_assessment_weeks.sql`
 
 ## Acceptance checks

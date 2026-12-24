@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { stripOptionPrefix } from "../../src/lib/optionText";
-import { getCalibrationStatus } from "../../src/lib/calibrationStatus";
 
 describe("shared display helpers", () => {
   it("strips only the duplicate option key", () => {
@@ -11,10 +10,4 @@ describe("shared display helpers", () => {
     expect(stripOptionPrefix("A-level algebra", "A")).toBe("A-level algebra");
   });
 
-  it("maps missing and signed calibration scores", () => {
-    expect(getCalibrationStatus(null).label).toBe("Building baseline");
-    expect(getCalibrationStatus(-25).label).toBe("Overconfident");
-    expect(getCalibrationStatus(0).label).toBe("Balanced");
-    expect(getCalibrationStatus(30).label).toBe("Well-Calibrated");
-  });
 });

@@ -226,7 +226,7 @@ export function CreatorPage() {
       </nav>
       <div>
         <h2 className="text-headline-md font-bold text-ink-primary">{view === "queue" ? "Open stumble bounties" : view === "compose" ? "Aha! explanation composer" : view === "published" ? "Published notes" : "Admin review queue"}</h2>
-        <p className="mt-1 text-body-sm text-ink-secondary">{view === "queue" ? "Choose a step where students need a clearer explanation. The most pinned steps appear first." : view === "compose" ? "Explain the exact mental jump in plain language, preview it, then submit for review." : view === "published" ? "Approved explanations available on the corresponding guided steps." : "Pending explanations need an admin reviewer before students can see them."}</p>
+        <p className="mt-1 text-body-sm text-ink-secondary">{view === "queue" ? "Choose a step where students need a clearer explanation. The most pinned steps appear first." : view === "compose" ? "Explain the exact mental jump in plain language, preview it, then submit for review." : view === "published" ? "Approved explanations are saved for future Study Hub resources." : "Pending explanations need an admin reviewer before students can see them."}</p>
       </div>
 
       <section className="flex flex-wrap items-center justify-between gap-2 border-l-[3px] border-l-brand-navy bg-paper px-4 py-3">
@@ -262,7 +262,7 @@ export function CreatorPage() {
         </div>
       ) : visibleBounties.length === 0 ? (
         <section className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-secondary">
-          {view === "published" ? "No published notes for this course yet." : view === "review" ? "No notes are awaiting admin review." : view === "compose" ? "Choose an open bounty from the queue to write an explanation." : `No open stumble bounties for ${activeCourse?.code ?? "this course"} yet. Pin a step from Guided Learning to open one.`}
+          {view === "published" ? "No published notes for this course yet." : view === "review" ? "No notes are awaiting admin review." : view === "compose" ? "Choose an open bounty from the queue to write an explanation." : `No open stumble bounties for ${activeCourse?.code ?? "this course"} yet.`}
         </section>
       ) : (
         <div className="space-y-4">

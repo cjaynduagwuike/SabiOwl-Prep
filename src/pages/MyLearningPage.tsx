@@ -3,8 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { StudySlider } from "../components/StudySlider";
 import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
-import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
-import { rpcGetCourseIntelligence, rpcGetCourseProgress } from "../lib/rpc";
+import { fetchSchoolCalendar, currentSchoolWeek, schoolToday } from '../lib/academicCalendar';
+import { loadStudentWeekState } from '../lib/studentWeekState';
+import { loadPracticeEvidence } from '../lib/practiceEvidence';
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
@@ -67,21 +68,25 @@ export function MyLearningPage() {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
     setCourseStatusError(null);
-    void Promise.all(selectedCourses.map(async (course) => {
-      const [weeks, progress, intel] = await Promise.all([
-        supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
-        rpcGetCourseProgress(course.id),
-        rpcGetCourseIntelligence(course.id),
-      ]);
-      if (weeks.error) throw weeks.error;
-      return [course.id, computeCourseCardMetrics(weeks.data ?? [], progress, intel, getViewedStepWeeks(user.id, course.id))] as const;
-    })).then((entries) => {
+    void (async () => {
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id) : null;
+      const state = calendar ? await loadStudentWeekState(user.id, calendar.term.id, selectedCourses.map((course) => course.id)) : null;
+      const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone)) : null;
+      return Promise.all(selectedCourses.map(async (course) => {
+        const [weeks, evidence] = await Promise.all([
+          supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
+          loadPracticeEvidence(user.id, course.id),
+        ]);
+        if (weeks.error) throw weeks.error;
+        return [course.id, computeCourseCardMetrics(weeks.data ?? [], state?.progress.filter((row) => row.course_id === course.id) ?? [], evidence, schoolWeek)] as const;
+      }));
+    })().then((entries) => {
       if (!cancelled) setCourseStatuses(Object.fromEntries(entries));
     }).catch((cause: unknown) => {
       if (!cancelled) setCourseStatusError(cause instanceof Error ? cause.message : "Course progress could not be loaded.");
     });
     return () => { cancelled = true; };
-  }, [user?.id, selectedCourses]);
+  }, [user?.id, selectedCourses, profile?.institution_id]);
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
@@ -267,11 +272,11 @@ export function MyLearningPage() {
               return <article key={course.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-label-sm font-bold text-brand-teal">{course.code}</span>{isActive && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active</span>}</div><h3 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h3></div>
-                  <span className="shrink-0 font-mono text-title-md font-bold tabular-nums text-brand-navy">{status?.readinessPct == null ? "—" : `${Math.round(status.readinessPct)}%`}</span>
+                  <span className="shrink-0 font-mono text-title-md font-bold tabular-nums text-brand-navy">{status ? `${status.studied}/${status.published}` : '—'}</span>
                 </div>
-                <p className="mt-1 text-body-sm text-ink-secondary">Readiness · {status ? `${status.coveredWeeks} of ${status.totalWeeks} weeks completed` : "Loading progress…"}</p>
-                {status && status.totalWeeks > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} weeks completed`} aria-valuenow={status.coveredWeeks} aria-valuemin={0} aria-valuemax={status.totalWeeks}><div className="h-full rounded-full bg-brand-teal" style={{ width: `${(status.coveredWeeks / status.totalWeeks) * 100}%` }} /></div>}
-                <Link to={`/course/${encodeURIComponent(course.code)}/guided`} className="mt-2 inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline underline-offset-2">Continue Learning →</Link>
+                <p className="mt-1 text-body-sm text-ink-secondary">Weeks marked studied · {status ? `${status.answered ? `${Math.round(100 * status.correct / status.answered)}% accuracy across ${status.answered} distinct questions` : 'No graded practice yet'}` : "Loading progress…"}</p>
+                {status && status.published > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} weeks marked studied`} aria-valuenow={status.studied} aria-valuemin={0} aria-valuemax={status.published}><div className="h-full rounded-full bg-brand-teal" style={{ width: `${(status.studied / status.published) * 100}%` }} /></div>}
+                <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="mt-2 inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline underline-offset-2">Open Study Hub →</Link>
               </article>;
             })}</div>}
           </section>

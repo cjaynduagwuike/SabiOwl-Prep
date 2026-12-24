@@ -40,7 +40,7 @@ function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[]
       to: "/courses",
       isActive: (pathname) =>
         pathname === "/courses" ||
-        (pathname.startsWith("/course/") && (pathname.endsWith("/blueprint") || pathname.endsWith("/guided") || pathname.includes("/week/"))),
+        (pathname.startsWith("/course/") && (pathname.endsWith("/blueprint") || pathname.endsWith("/study") || pathname.includes("/week/"))),
     },
     {
       label: "Practice",
@@ -212,7 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         (course) => course.id === courseId,
       );
       const courseRoute = location.pathname.match(
-        /^\/course\/[^/]+\/(blueprint|guided|cbt|insights)$/,
+        /^\/course\/[^/]+\/(blueprint|study|cbt|insights)$/,
       );
       if (selectedCourse && courseRoute) {
         navigate(
@@ -422,7 +422,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      <GeneralTutor key={user?.id} hidden={/\/course\/[^/]+\/guided\/?$/.test(location.pathname) || tutorHiddenByPage} />
+      <GeneralTutor key={user?.id} hidden={tutorHiddenByPage} />
 
       <nav
         aria-label="Mobile Navigation"

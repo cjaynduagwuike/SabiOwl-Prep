@@ -1,21 +1,13 @@
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../MaterialIcon";
-import { computeCalibrationDiagnostic } from "../../lib/metrics";
-import { getCalibrationStatus } from "../../lib/calibrationStatus";
+import { countAnswerConfidence } from '../../lib/practiceCalibration';
 import type { AttemptMode, AttemptReviewRow } from "../../lib/rpc";
-
-export interface PostAttemptReadinessSnapshot {
-  courseReadiness: number;
-  hasFullMock: boolean;
-  recencyAccuracyPct: number | null;
-}
 
 interface CalibrationSummaryPanelProps {
   courseCode: string;
   mode: AttemptMode | "sample_history";
   statusLabel: string;
   reviewRows: AttemptReviewRow[];
-  readinessSnapshot: PostAttemptReadinessSnapshot | null;
   hasWeakSpots?: boolean;
   drillingWeakSpots: boolean;
   onDrillWeakSpots: () => void;
@@ -37,7 +29,6 @@ export function CalibrationSummaryPanel({
   mode,
   statusLabel,
   reviewRows,
-  readinessSnapshot,
   hasWeakSpots = true,
   drillingWeakSpots,
   onDrillWeakSpots,
@@ -48,20 +39,13 @@ export function CalibrationSummaryPanel({
   const correctCount = reviewRows.filter((row) => row.is_correct === true).length;
   const scorePct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
 
-  const calibration = computeCalibrationDiagnostic(reviewRows);
-  const calibrationStatus = getCalibrationStatus(total > 0 ? calibration.kappa : null);
+  const calibration = countAnswerConfidence(reviewRows);
 
   const firstConfidentMistakeWeek =
     reviewRows.find((r) => !r.is_correct && !r.is_guessing)?.week_number ?? null;
   const firstKnownGapWeek =
     reviewRows.find((r) => !r.is_correct && r.is_guessing)?.week_number ?? null;
 
-  const kappaTone =
-    calibration.kappa >= 40
-      ? "text-brand-teal"
-      : calibration.kappa >= 0
-        ? "text-ink-primary"
-        : "text-alert-crimson";
 
   return (
     <div className="space-y-5">
@@ -93,52 +77,9 @@ export function CalibrationSummaryPanel({
               </p>
             </div>
 
-            <div className="border-l border-divider pl-5 text-right" title={`${calibrationStatus.label}: ${calibrationStatus.tooltip}`}>
-              <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
-                Confidence Match
-              </p>
-              <p
-                className={`font-mono text-mono-metric font-bold tabular-nums ${kappaTone}`}
-              >
-                {calibration.kappa > 0
-                  ? `+${calibration.kappa}`
-                  : calibration.kappa}
-              </p>
-              <p className={`text-label-sm font-semibold ${kappaTone}`}>{calibrationStatus.label}</p>
-              <p className="font-mono text-mono-sm text-ink-muted">
-                How well certainty matched answers
-              </p>
-            </div>
           </div>
         </div>
 
-        {/* Updated Readiness & Recency Accuracy Strip */}
-        {readinessSnapshot && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3 text-body-sm">
-            <div className="flex flex-wrap items-center gap-4">
-              <div>
-                <span className="text-ink-muted">Course Readiness: </span>
-                <span className="font-mono font-bold tabular-nums text-brand-teal">
-                  {readinessSnapshot.courseReadiness.toFixed(1)}%
-                </span>
-                {!readinessSnapshot.hasFullMock && (
-                  <span className="ml-1.5 rounded-[4px] border border-divider bg-canvas px-1.5 py-0.5 text-label-sm font-semibold text-ink-muted">
-                    Capped at 85% until you complete a Full Mock
-                  </span>
-                )}
-              </div>
-
-              {readinessSnapshot.recencyAccuracyPct !== null && (
-                <div>
-                  <span className="text-ink-muted">Recent Accuracy: </span>
-                  <span className="font-mono font-bold tabular-nums text-ink-primary">
-                    {readinessSnapshot.recencyAccuracyPct}%
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
       </section>
 
       {/* 4 Calibration Buckets */}
@@ -148,14 +89,14 @@ export function CalibrationSummaryPanel({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-label-lg font-semibold text-badge-ink">
               <MaterialIcon name="verified" className="text-[18px]" />
-              Mastered
+              Correct and sure
             </span>
             <span className="font-mono text-headline-md font-bold tabular-nums text-badge-ink">
-              {calibration.mastered}
+              {calibration.correctSure}
             </span>
           </div>
           <p className="mt-1 text-body-sm text-badge-ink">
-            Correct + Sure · Reliable exam marks locked in.
+            Correct answers marked sure in this attempt. More practice is needed before drawing a conclusion.
           </p>
         </div>
 
@@ -164,27 +105,26 @@ export function CalibrationSummaryPanel({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-label-lg font-semibold text-alert-crimson">
               <MaterialIcon name="error" className="text-[18px]" />
-              Confident Mistake
+              Incorrect and sure
             </span>
             <span className="font-mono text-headline-md font-bold tabular-nums text-alert-crimson">
-              {calibration.confidentMistakes}
+              {calibration.incorrectSure}
             </span>
           </div>
           <p className="mt-1 text-body-sm text-alert-crimson">
-            Wrong + Sure · Misconception trap. Prioritize Guided Learning &
-            Weak-Spot Practice.
+            Incorrect and marked sure. Revisit the topic and practice again.
           </p>
-          {calibration.confidentMistakes > 0 && (
+          {calibration.incorrectSure > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Link
                 to={`/course/${encodeURIComponent(courseCode)}${
                   firstConfidentMistakeWeek
                     ? `/week/${firstConfidentMistakeWeek}`
-                    : "/guided"
+                    : "/study"
                 }`}
                 className="inline-flex items-center gap-1 rounded-[4px] border border-alert-crimson-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-alert-crimson hover:bg-row-hover"
               >
-                Guided Learning
+                Study Hub
                 <MaterialIcon name="arrow_forward" className="text-[14px]" />
               </Link>
               <button
@@ -204,16 +144,16 @@ export function CalibrationSummaryPanel({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-label-lg font-semibold text-accent-amber">
               <MaterialIcon name="help" className="text-[18px]" />
-              Lucky Guess
+              Correct and unsure
             </span>
             <span className="font-mono text-headline-md font-bold tabular-nums text-accent-amber">
-              {calibration.luckyGuesses}
+              {calibration.correctUnsure}
             </span>
           </div>
           <p className="mt-1 text-body-sm text-accent-amber">
-            Correct + Guessing · Fragile mark. Reinforce in Weak-Spot Practice.
+            Correct answer marked unsure in this attempt. Review the explanation and practice again.
           </p>
-          {calibration.luckyGuesses > 0 && (
+          {calibration.correctUnsure > 0 && (
             <div className="mt-2.5">
               {hasWeakSpots ? (
                 <button
@@ -245,25 +185,24 @@ export function CalibrationSummaryPanel({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-label-lg font-semibold text-ink-primary">
               <MaterialIcon name="menu_book" className="text-[18px]" />
-              Known Gap
+              Incorrect and unsure
             </span>
             <span className="font-mono text-headline-md font-bold tabular-nums text-ink-primary">
-              {calibration.knownGaps}
+              {calibration.incorrectUnsure}
             </span>
           </div>
           <p className="mt-1 text-body-sm text-ink-secondary">
-            Wrong + Guessing · Recognized weakness. Review Blueprint / Guided
-            Learning.
+            Incorrect and marked unsure. Review the topic in Study Hub.
           </p>
-          {calibration.knownGaps > 0 && (
+          {calibration.incorrectUnsure > 0 && (
             <div className="mt-2.5">
               <Link
                 to={`/course/${encodeURIComponent(courseCode)}${
-                  firstKnownGapWeek ? `/week/${firstKnownGapWeek}` : "/blueprint"
+                  firstKnownGapWeek ? `/week/${firstKnownGapWeek}` : "/study"
                 }`}
                 className="inline-flex items-center gap-1 rounded-[4px] border border-brand-navy bg-paper px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"
               >
-                Open Blueprint / Guided Learning
+                Open Study Hub
                 <MaterialIcon name="arrow_forward" className="text-[14px]" />
               </Link>
             </div>

@@ -4,10 +4,11 @@ import { MaterialIcon } from "../components/MaterialIcon";
 import { CourseNotificationButton } from "../components/CourseNotificationButton";
 import { COMING_SOON_COURSES } from "../lib/comingSoonCourses";
 import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
+import { fetchSchoolCalendar, currentSchoolWeek, schoolToday } from '../lib/academicCalendar';
+import { loadStudentWeekState } from '../lib/studentWeekState';
+import { loadPracticeEvidence } from '../lib/practiceEvidence';
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
-import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
-import { rpcGetCourseIntelligence, rpcGetCourseProgress } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
 import type { Course } from "../types/database";
 
@@ -24,9 +25,9 @@ function examLabel(date: string | null): string | null {
 
 function CourseCard({ course, status, active }: { course: Course; status?: CourseStatus; active: boolean }) {
   const path = `/course/${encodeURIComponent(course.code)}/blueprint`;
-  const available = status === undefined || status.totalWeeks > 0;
-  const coverage = status?.totalWeeks
-    ? Math.round((status.coveredWeeks / status.totalWeeks) * 100)
+  const available = status === undefined || status.published > 0;
+  const coverage = status?.published
+    ? Math.round((status.studied / status.published) * 100)
     : 0;
   const exam = examLabel(course.exam_date);
 
@@ -42,18 +43,18 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
             <h2 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h2>
           </div>
         </div>
-        {status && status.totalWeeks > 0 ? (
+        {status && status.published > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="min-w-0 rounded-md bg-canvas p-3">
-              <div className="flex items-center gap-2 text-body-sm text-ink-secondary"><MaterialIcon name="menu_book" className="shrink-0 text-[18px] text-brand-teal" /><span>Syllabus coverage</span></div>
-              <p className="mt-1 pl-[26px] text-body-sm"><strong className="text-ink-primary">{coverage}%</strong> <span className="text-ink-muted">· {status.coveredWeeks} of {status.totalWeeks} weeks</span></p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} syllabus coverage`} aria-valuenow={coverage} aria-valuemin={0} aria-valuemax={100}>
+              <div className="flex items-center gap-2 text-body-sm text-ink-secondary"><MaterialIcon name="menu_book" className="shrink-0 text-[18px] text-brand-teal" /><span>Weeks marked studied</span></div>
+              <p className="mt-1 pl-[26px] text-body-sm"><strong className="text-ink-primary">{status.studied} of {status.published}</strong> <span className="text-ink-muted">published weeks</span></p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} weeks marked studied`} aria-valuenow={coverage} aria-valuemin={0} aria-valuemax={100}>
                 <div className="h-full rounded-full bg-brand-teal" style={{ width: `${coverage}%` }} />
               </div>
             </div>
             <div className="min-w-0 rounded-md bg-row-hover p-3">
-              <div className="flex items-center gap-2 text-body-sm text-ink-secondary"><MaterialIcon name="monitoring" className="shrink-0 text-[18px] text-brand-navy" /><span>Exam readiness</span></div>
-              <p className="mt-1 pl-[26px] text-body-sm font-bold text-ink-primary">{status.readinessPct === null ? "—" : `${Math.round(status.readinessPct)}%`}</p>
+              <div className="flex items-center gap-2 text-body-sm text-ink-secondary"><MaterialIcon name="monitoring" className="shrink-0 text-[18px] text-brand-navy" /><span>Practice accuracy</span></div>
+              <p className="mt-1 pl-[26px] text-body-sm font-bold text-ink-primary">{status.answered ? `${Math.round(100 * status.correct / status.answered)}% · ${status.answered} distinct questions` : 'No graded evidence'}</p>
             </div>
           </div>
         ) : (
@@ -63,17 +64,17 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
           <span className="inline-flex items-center gap-1.5"><MaterialIcon name="school" className="text-[16px] text-brand-navy" />{course.credit_units} {course.credit_units === 1 ? "credit unit" : "credit units"}</span>
           {exam && <span className="inline-flex items-center gap-1"><MaterialIcon name="event" className="text-[16px]" />{exam}</span>}
         </div>
-        {status && status.totalWeeks > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-ink-muted"><span className="inline-flex items-center gap-1.5"><MaterialIcon name="pie_chart" className="text-[15px] text-brand-teal" />{status.examWeightTotal === null ? "Exam weight mapping unavailable" : `${status.examWeightTotal.toFixed(0)}% total exam weight mapped`}</span><span className="inline-flex items-center gap-1.5" title="Derived estimate from current topic mastery; actual study time may vary."><MaterialIcon name="schedule" className="text-[15px] text-brand-navy" />≈{(status.studyMinutesRemaining / 60).toFixed(1)} hrs study remaining <span className="italic">(estimated)</span></span></div>}
+        {status && status.due > 0 && <p className="text-label-sm text-ink-muted">School pace: {status.dueStudied} of {status.due} due weeks marked studied</p>}
       </div>
       {available && (
         <div className="space-y-2 border-t border-divider pt-3">
-          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/week/${status.nextWeek.number}`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next up: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.totalWeeks > 0 ? <p className="text-body-sm text-ink-muted">All syllabus weeks covered</p> : null}
+          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next unstudied: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.published > 0 ? <p className="text-body-sm text-ink-muted">All published weeks marked studied</p> : null}
           <div className="flex flex-wrap gap-2">
           <Link to={path} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
             Open Blueprint <MaterialIcon name="arrow_forward" className="text-[17px]" />
           </Link>
-          <Link to={`/course/${encodeURIComponent(course.code)}/guided`} className="inline-flex min-h-10 items-center rounded border border-brand-navy bg-paper px-3.5 py-2 text-label-lg font-semibold text-brand-navy transition-colors hover:bg-row-hover">
-            Guided Learning
+          <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="inline-flex min-h-10 items-center rounded border border-brand-navy bg-paper px-3.5 py-2 text-label-lg font-semibold text-brand-navy transition-colors hover:bg-row-hover">
+            Study Hub
           </Link>
           </div>
         </div>
@@ -92,26 +93,30 @@ export function CoursesPage() {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
     setStatusError(null);
-    void Promise.all(selectedCourses.map(async (course) => {
-      const [weeks, progress, intel] = await Promise.all([
-        supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
-        rpcGetCourseProgress(course.id),
-        rpcGetCourseIntelligence(course.id),
-      ]);
-      if (weeks.error) throw weeks.error;
-      return [course.id, computeCourseCardMetrics(weeks.data ?? [], progress, intel, getViewedStepWeeks(user.id, course.id))] as const;
-    }))
+    void (async () => {
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id) : null;
+      const state = calendar ? await loadStudentWeekState(user.id, calendar.term.id, selectedCourses.map((course) => course.id)) : null;
+      const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone)) : null;
+      return Promise.all(selectedCourses.map(async (course) => {
+        const [weeks, evidence] = await Promise.all([
+          supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
+          loadPracticeEvidence(user.id, course.id),
+        ]);
+        if (weeks.error) throw weeks.error;
+        return [course.id, computeCourseCardMetrics(weeks.data ?? [], state?.progress.filter((row) => row.course_id === course.id) ?? [], evidence, schoolWeek)] as const;
+      }));
+    })()
       .then((entries) => { if (!cancelled) setStatuses(Object.fromEntries(entries)); })
       .catch((cause: unknown) => { if (!cancelled) setStatusError(cause instanceof Error ? cause.message : "Course progress could not be loaded."); });
     return () => { cancelled = true; };
-  }, [selectedCourses, user?.id]);
+  }, [selectedCourses, user?.id, profile?.institution_id]);
 
   return (
     <div className="space-y-6">
       <header className="border-b border-divider pb-5">
         <p className="mb-2 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Enrolled courses{profile?.level ? ` · ${profile.level}L` : ""}</p>
         <h1 className="text-headline-lg font-bold text-ink-primary">Courses</h1>
-        <p className="mt-2 text-body-md text-ink-secondary">Open a course to explore its blueprint and guided learning.</p>
+        <p className="mt-2 text-body-md text-ink-secondary">Open a course to explore its weekly outline and Study Hub.</p>
       </header>
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
       {statusError && <p role="alert" className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-accent-amber">{statusError}</p>}
@@ -131,7 +136,7 @@ export function CoursesPage() {
             return (
             <article key={planned.code} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-canvas p-4">
               <div><span className="rounded-full border border-divider px-2.5 py-1 text-label-sm font-semibold text-ink-muted">Coming Soon</span><h2 className="mt-2 text-title-md font-bold text-ink-secondary">{planned.code}</h2><p className="text-body-sm font-semibold text-ink-secondary">{catalogCourse?.title ?? planned.title}</p><p className="mt-1 text-label-sm text-ink-muted">{catalogCourse?.credit_units ?? planned.creditUnits} credit units{catalogCourse ? "" : " · planned catalog detail"}</p></div>
-              <div className="border-t border-divider pt-3"><p className="text-label-sm text-ink-muted">Syllabus and guided learning to follow</p><CourseNotificationButton code={planned.code} className="mt-2" /></div>
+              <div className="border-t border-divider pt-3"><p className="text-label-sm text-ink-muted">Syllabus and Study Hub to follow</p><CourseNotificationButton code={planned.code} className="mt-2" /></div>
             </article>
           );})}
         </section>

@@ -238,7 +238,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
               >
                 <div className="font-bold">
                   {result.is_correct
-                    ? "Verified! Mastery promoted to 1.0."
+                    ? "Step check passed. Your week study status is unchanged."
                     : "Incorrect transfer."}
                 </div>
                 <div className="mt-1 break-words leading-relaxed">
