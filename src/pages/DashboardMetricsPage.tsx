@@ -7,6 +7,8 @@ import { loadPracticeEvidence } from '../lib/practiceEvidence'
 import { effectiveWeek, priorityForWeek, studiedProgress, type RecommendationGoal, type WeekEvidence } from '../lib/studyMetrics'
 import { loadStudentWeekState } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
+import { SchoolWeekPill } from '../components/SchoolWeekPill'
+import type { SchoolCalendar } from '../lib/academicCalendar'
 import type { BlueprintWeekRow } from '../types/database'
 
 type Recommendation = { courseCode: string; weekNumber: number; title: string; score: number; reason: string; status: string }
@@ -18,12 +20,13 @@ export function DashboardMetricsPage() {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([])
   const [summaries, setSummaries] = useState<CourseSummary[]>([])
   const [schoolWeek, setSchoolWeek] = useState<number | null>(null)
+  const [calendarInfo, setCalendarInfo] = useState<{ calendar: SchoolCalendar; today: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const courses = useMemo(() => selectedCourses.length ? selectedCourses : activeCourse ? [activeCourse] : [], [selectedCourses, activeCourse])
 
   useEffect(() => {
-    if (!user?.id || !profile?.institution_id || courses.length === 0) { setLoading(false); return }
+    if (!user?.id || !profile?.institution_id) { setLoading(false); return }
     let cancelled = false
     setLoading(true)
     const userId = user.id
@@ -31,7 +34,10 @@ export function DashboardMetricsPage() {
     void (async () => {
       const calendar = await fetchSchoolCalendar(institutionId)
       if (!calendar) return
-      const current = currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone))
+      const today = schoolToday(new Date(), calendar.term.school_timezone)
+      if (!cancelled) setCalendarInfo({ calendar, today })
+      if (courses.length === 0) { if (!cancelled) { setRecommendations([]); setSummaries([]) } return }
+      const current = currentSchoolWeek(calendar.weeks, today)
       const courseIds = courses.map((course) => course.id)
       const [student, preferences, scope, ratings] = await Promise.all([
         loadStudentWeekState(userId, calendar.term.id, courseIds),
@@ -78,7 +84,7 @@ export function DashboardMetricsPage() {
   const firstName = profile?.first_name?.trim() || profile?.display_name?.trim().split(/\s+/)[0] || 'there'
   const top = recommendations[0]
   return <div className="space-y-5">
-    <header className="border-b border-divider pb-4"><p className="text-label-sm font-bold uppercase text-brand-teal">Dashboard</p><h1 className="text-headline-lg font-bold text-ink-primary">Hi, {firstName}</h1><p className="text-body-sm text-ink-secondary">Your next topic and the evidence behind it.</p></header>
+    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-divider pb-4"><div><p className="text-label-sm font-bold uppercase text-brand-teal">Dashboard</p><h1 className="text-headline-lg font-bold text-ink-primary">Hi, {firstName}</h1><p className="text-body-sm text-ink-secondary">Your next topic and the evidence behind it.</p></div>{calendarInfo && <SchoolWeekPill calendar={calendarInfo.calendar} today={calendarInfo.today} />}</header>
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
     <section className="grid gap-3 lg:grid-cols-[2fr_1fr]" aria-label="Recommended focus and up next">
       <article className="rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-5"><p className="text-label-sm font-bold uppercase text-brand-teal">Today's focus</p>{top ? <><h2 className="mt-2 text-title-lg font-bold text-ink-primary">{top.courseCode} · Week {top.weekNumber}: {top.title}</h2><p className="mt-2 text-body-sm text-ink-secondary">{top.reason}. {top.status === 'studied' ? 'Marked studied; practice can still identify review needs.' : 'Your study status is separate from practice accuracy.'}</p><Link to={`/course/${encodeURIComponent(top.courseCode)}/study`} className="mt-4 inline-flex rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white">Open Study Hub</Link></> : <p className="mt-2 text-body-sm text-ink-secondary">{loading ? 'Loading your weekly focus…' : courses.length ? 'Your published weeks are marked studied. Open Study Hub to review or choose another goal.' : 'Select a course to see a weekly focus.'}</p>}</article>
