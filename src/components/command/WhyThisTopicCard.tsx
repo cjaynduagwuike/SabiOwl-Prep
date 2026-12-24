@@ -21,10 +21,7 @@ export function WhyThisTopicCard({ courseCode, topicName, weekNumber, stepNumber
 
   return <article className="flex h-full min-w-0 flex-col rounded-lg border border-divider border-l-[3px] border-l-brand-navy bg-paper p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <img src="/sabiowl-wave.svg" alt="" className="h-10 w-10 rounded bg-canvas object-contain" />
-        <div><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Today's highest priority</p><h2 className="text-headline-md font-bold text-ink-primary">Your {label} focus</h2></div>
-      </div>
+      <div><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Today's highest priority</p><h2 className="text-headline-md font-bold text-ink-primary">Your {label} focus</h2></div>
       <span className="rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-bold text-badge-ink">{missedCount > 0 ? `${missedCount} missed ${missedCount === 1 ? "item" : "items"}` : "Priority topic"}</span>
     </div>
     <p className="mt-3 text-label-sm font-semibold text-brand-navy">{courseCode} · Week {weekNumber}</p>
