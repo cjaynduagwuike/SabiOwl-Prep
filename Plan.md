@@ -121,6 +121,13 @@ Acceptance requires that merely opening several weeks changes no studied count, 
 5. **Connect assessment CBT.** Offer 45 or 30 questions with a 30-minute timer. Call the bank-status RPC before presenting the option and use `start_assessment_attempt` for the selected school assessment and course. Explain an incomplete bank and show the actual question mix when it differs from 80/20.
 6. **Review all screens and copy.** Update dashboard, My Learning, course workspace, insights, peer comparison, and CBT navigation to use the new path, metric, resource-hub, and calendar language. Preserve the school's exact names: **Mid Semester Assessment** and **End of Semester Assessment**.
 
+## Interface restoration
+
+- Keep the honest calendar and practice evidence while giving the dashboard one clear recommended action and compact course summaries.
+- Use a selectable week list in Study Hub and Course Insights so a student sees one week's details at a time. Links from recommendations, course cards, outlines, and practice review should open the relevant week directly.
+- Keep the 2×2 matrix behind a student's week rating. Label competition illustrations clearly until real cohort samples meet the display thresholds.
+- Finish a visual review of the desktop and mobile dashboard, Study Hub, Insights, Courses, Practice, onboarding, and My Learning screens. Check the primary action, text wrapping, navigation, empty states, and tap targets at each size.
+
 ## Useful starting files
 
 - `src/pages/OnboardingPage.tsx`

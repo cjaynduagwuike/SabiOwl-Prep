@@ -68,7 +68,7 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
       </div>
       {available && (
         <div className="space-y-2 border-t border-divider pt-3">
-          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next unstudied: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.published > 0 ? <p className="text-body-sm text-ink-muted">All published weeks marked studied</p> : null}
+          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/study?week=${status.nextWeek.number}`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next unstudied: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.published > 0 ? <p className="text-body-sm text-ink-muted">All published weeks marked studied</p> : null}
           <div className="flex flex-wrap gap-2">
           <Link to={path} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
             Open Blueprint <MaterialIcon name="arrow_forward" className="text-[17px]" />

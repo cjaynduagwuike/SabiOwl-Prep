@@ -420,15 +420,13 @@ export function PracticePage() {
 
   return (
     <div className={phase.kind === "running" ? "space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
-      <nav aria-label="Practice progression" className="grid grid-cols-2 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[640px] sm:grid-cols-4">
-        {(["Setup", "Active drill", "Step check", "Review"] as const).map((stage, index) => {
-          const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 3;
-          const missedWeek = phase.kind === "review" ? phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number : null;
-          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/study`} target="_blank" rel="noopener noreferrer" title={`Open Study Hub for Week ${missedWeek}`} className="rounded px-1 py-2 text-ink-secondary underline hover:bg-row-hover hover:text-brand-navy">Study Hub · W{missedWeek}</Link>;
-          const hint = index === 2 ? "Open Study Hub to revisit the weekly topic." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
-          return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 ${phase.kind === "select" ? "py-1.5" : "py-2"} ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
+      <nav aria-label="Practice progression" className="grid grid-cols-3 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[520px]">
+        {(["Choose practice", "Answer questions", "Review answers"] as const).map((stage, index) => {
+          const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 2;
+          return <span key={stage} aria-current={current === index ? "step" : undefined} className={`rounded px-2 py-2 ${current === index ? "bg-brand-navy text-white" : "text-ink-muted"}`}>{stage}</span>;
         })}
       </nav>
+      {phase.kind === "review" && (() => { const missedWeek = phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number; return missedWeek ? <Link to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/study?week=${missedWeek}`} className="inline-flex text-label-sm font-semibold text-brand-navy underline">Study Hub for Week {missedWeek} →</Link> : null })()}
       <header className={`border-b border-divider ${phase.kind === "running" ? "pb-2" : phase.kind === "select" ? "pb-3" : "pb-5"}`}>
         <p className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
