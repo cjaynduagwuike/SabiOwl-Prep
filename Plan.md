@@ -2,7 +2,7 @@
 
 ## Goal
 
-Move SabiOwl from a semester-wide entry diagnostic and difficulty-first study order to a choice of weekly learning, recommendations, assessment preparation, or catching up. A new student must be able to begin learning without taking a diagnostic. This document records the agreed product behavior and the work still needed in the application.
+Move SabiOwl from a semester-wide entry diagnostic and difficulty-first study order to a choice of weekly learning, recommendations, assessment preparation, or catching up. A new student must be able to begin learning without taking a diagnostic. Replace Guided Learning as the primary teaching experience with a week study hub that helps students learn through reviewed objectives, outside resources, and optional practice. This document records the agreed product behavior and the work still needed in the application.
 
 ## Agreed product rules
 
@@ -19,6 +19,7 @@ Move SabiOwl from a semester-wide entry diagnostic and difficulty-first study or
 - A difficult course is one the student personally marks difficult or one that a majority of students rate difficult. Personal choice takes priority when available. Ratings are optional and must never gate course or week access. The cohort summary currently requires at least five ratings and counts ratings of 4–5 as difficult.
 - A diagnostic is optional and, when taken, should cover only weeks the student says they have studied. An unstudied week must never be inferred to be a weak week because of a diagnostic result.
 - Current anonymous accounts must not contribute to site-wide cohort metrics. Their own progress may still be shown to them. Per the latest decision, if an anonymous account becomes a regular account, its earlier activity **may enter** cohort metrics.
+- A content view, resource click, copied AI prompt, or question attempt is activity, not evidence that a week was studied or mastered. A student explicitly marks a week studied; practice results are a separate measure of understanding.
 
 ## Database work already completed
 
@@ -44,13 +45,72 @@ The migration SQL is in `supabase/migrations/20261224*.sql`. The live project mi
 - Course selection and some progress snapshots are still stored in browser local storage. Move the relevant student state to the new term-scoped tables, accounting for any existing local state without assuming it means a week was studied.
 - The README still describes browser-only course selection and the old rating gate. Update user-facing documentation as the frontend changes.
 
+## Metrics audit and redesign (24 December 2026)
+
+This is a review of the current site, not a claim that the replacement metrics are implemented. The live project currently has zero `student_week_progress` rows and zero `course_difficulty_ratings` rows. It has four completed attempts, but none from a regular student, so there is no live regular-student CBT cohort failure rate. Nine of MTH 101's ten published weeks have zero week-difficulty responses. Most cohort-looking values are illustrative or too sparse to support a strong claim.
+
+### Current metrics, problems, and decisions
+
+| Surface and metric | Current calculation | Required change |
+| --- | --- | --- |
+| Dashboard, Courses, My Learning, and Insights: readiness / mastery | `computeGuidedLearningScore` gives 0.5 for a locally viewed step. With no CBT result, `computeTopicMastery` blends this into 0.375 topic mastery (shown as about 38%). Dashboard, Courses, Workspace, and Practice may substitute cohort failure for a student's missing accuracy, while Insights uses personal results only. `computeCourseReadiness` weights those topic values and sometimes the latest broad Full Mock; it caps the result at 85% before a mock. | Stop giving views mastery credit and never substitute cohort accuracy for a student's result. Do not treat missing evidence as 0% mastery. Retire the predictive readiness percentage until scoped, sufficiently broad evidence supports it. Show `Not enough practice evidence` rather than an invented score. Keep actual attempt scores with their scope, date, and question count. |
+| Dashboard and Insights: Exam Coverage / weeks touched | `computeTopicTouchIndicator` counts a view, a passed chalk check, or three CBT answers as a touched week, then sums authored `weight_pct`. | Remove this from progress and assessment-readiness displays. Replace it with explicit `Weeks studied` and `Assessment scope studied`; show practice reach separately as `Weeks practiced`. A touched week is not a studied week. |
+| Courses and My Learning: syllabus coverage / weeks completed | `computeCourseCardMetrics` combines viewed weeks and passed chalk checks; My Learning calls that count `completed`. | Count only `student_week_progress.status = 'studied'`. Show `studying` separately. Never infer completion from opening a page, taking a question, or a local-storage snapshot. |
+| Dashboard: Daily Delta | Yesterday's `baseline_readiness` is compared with the same thin composite readiness formula. Dashboard writes overall readiness to this baseline, while Practice can write single-course readiness; both use a UTC day boundary rather than the school's timezone. | Remove or replace with factual weekly activity, such as newly marked studied weeks and unique questions practiced. Do not present a point change as learning gain. |
+| Insights: Personal Topic Mastery and `Mastered` badge | A single answer can produce an accuracy percentage; a single correct answer at 80%+ triggers `Mastered`. Views also feed topic mastery. | Show `Practice accuracy` with answered and unique-question counts. Use `Early signal` or `More practice needed` for thin data. Reserve a mastery claim for a validated question-coverage and repeat-performance standard. Self-reported studied status stays separate. |
+| Practice: score, Recent Accuracy, Confidence Match | Score is correct/total for one attempt. `computeRecencyAccuracy` uses the current review rows with synthetic timestamps, so it is not a cross-attempt recency measure. Confidence Match uses a custom signed count called kappa; a correct-and-sure answer is labelled `Mastered`. | Keep the raw attempt score. Remove or correctly recompute Recent Accuracy from actual answer timestamps across attempts. Keep the four confidence/answer buckets as factual counts, rename `Mastered` to `Correct and sure`, and avoid a calibration score or `Well-Calibrated` claim until the measure is validated. |
+| Insights: Open Weak Spots | `getOpenWeakSpotItems` includes any question ever missed or left blank, even if later answered correctly. | Call these `Previously missed questions` until resolved status uses the latest graded response per question. For a current weak-spot queue, prefer unresolved recent misses and show the week. |
+| Course Intelligence: cohort difficulty, CBT failure, matrix, peer stumbles | Week difficulty and failure can fall back to illustrative seed values. The matrix and cards require a personal rating to unlock. Peer pin counts are real but have no exposure denominator. | Never plot illustrative values as live cohort evidence. Show `No cohort data yet` below at least five distinct regular students and enough responses across questions; show sample sizes when available. Remove rating gates. Keep peer pins as counts of reported stumbles, never as a failure probability. Personal rating takes priority as a preference, not proof of mastery. |
+| Study Planner: topic priority, minutes remaining, exam-weight-per-hour, plan coverage | Priority uses course credit units, authored `weight_pct`, computed mastery, difficulty, and a fallback 14-day exam urgency. Minutes are a heuristic based on computed mastery; plan coverage sums weights of topics that fit. | Replace with a calendar-aware, evidence-aware ranking. Use a suggested time block, not a claim of time remaining or marks gained per hour. Label the plan's selected-week count as a plan, not learning coverage. Do not omit weeks with zero authored weight. |
+
+### Live content findings that affect recommendations
+
+- MTH 101 `blueprint_weeks.weight_pct` values are `curator_original`, not a verified school assessment blueprint. Weeks 8 and 9 have zero weight even though both are in the End of Semester Assessment scope. The existing planner filters zero-weight weeks out, and the dashboard filters zero-weight recommendations. Treat those weights as editorial hints at most; never call them official exam weight or use them to exclude a scoped week.
+- The current recommendation calculations are duplicated in Dashboard, Course Workspace, and Study Planner, so their order and reasons can disagree. They do not yet use `term_weeks`, per-course week overrides, independently studied weeks, or `student_study_preferences` beyond choosing the initial Guided Learning week.
+- `get_course_progress.latest_score_pct` is the latest course-wide `full_mock` score. It is not a Mid Semester or End of Semester scope score. The 45/30-question assessment CBT has not been connected to the frontend.
+
+### Replacement metric contracts
+
+1. **Course position:** display the school week and each course's effective week (per-course override when set). Before term start, offer Week 1; after Week 9, continue Weeks 10–11 as learning and Week 12 as revision.
+2. **Weeks studied:** count only explicit `student_week_progress.status = 'studied'` rows among published course weeks. Show `X of Y` and the exact weeks; `studying` is separate. A week can be studied while earlier weeks remain unstudied.
+3. **Class pace:** `studied due weeks / published weeks up to the effective week`, with an explicit backlog list. This is a planning measure, not competence. Before the term begins, show the upcoming week rather than 0% behind.
+4. **Assessment scope studied:** `explicitly studied scoped weeks / all scoped weeks` for each assessment and course. Show the unstudied week numbers. Never convert the End of Semester CBT's 80/20 question-selection ratio into study-time weights.
+5. **Practice evidence:** actual accuracy with answered count, distinct-question count, week scope, and date. Keep `No evidence yet` distinct from a low result. Do not automatically mark a week studied after practice.
+6. **Review needed:** a transparent queue of studied weeks with recent misses, confident mistakes, or the student's own `struggling` signal. Previously missed questions that were later answered correctly should not remain open by default.
+7. **Recommendation reason and evidence strength:** show why a week is first (`current course week`, `you marked it difficult`, `recent misses`, `assessment scope`, or `catch-up goal`) and whether the reason is personal, school-calendar, or sufficiently sampled cohort evidence. Avoid a pseudo-precise recommendation score in the UI.
+
+### Recommendation rules to implement
+
+- Use a single ranking function for Dashboard, Week Study Hub, and Study Planner. It reads the school calendar, per-course override, explicit studied status, chosen path/goal, assessment scope and deadline when published, personal difficulty, and graded practice. Ratings and diagnostics remain optional; every week remains open.
+- Early in the term, give the current course week a strong default priority. Before Week 1 starts, make Week 1 the default. The student's explicit goal or course-week override wins; repeated personal misses on a **studied** week or a necessary prerequisite may outrank the current week. Cohort evidence only breaks close decisions when adequately sampled. An unstudied week is a learning need, not a weak spot.
+- For Week by Week, make the effective current week the main path and present earlier unstudied weeks as catch-up choices. For Recommendations, still favor the current week unless stronger personal evidence or the chosen assessment/catch-up goal points elsewhere. Keep a small, optional spaced-review block for previously studied material.
+- Recompute after a student marks a week studied, changes course position, changes study path or budget, flags difficulty, completes practice, or chooses an assessment/catch-up goal. Preserve the ability to open any week.
+- Do not show assessment readiness from the existing broad Full Mock. A scoped assessment practice result is an attempt result; any future readiness estimate needs explicit evidence thresholds and calibration against outcomes.
+
+### Week Study Hub replacing Guided Learning
+
+- Retire Guided Learning as SabiOwl's main teaching claim. The default week page becomes a directory: reviewed learning concepts and prerequisites, a copyable prompt for the student's chosen AI tutor, a curated link to a relevant free textbook **section**, a pointer to the course in the school's LMS when available, and optional scoped practice. Review the concepts and links against the actual weekly outline before publishing; do not invent missing Week 11 content.
+- Add explicit `Mark studying`, `Mark studied`, and `Needs review` actions for each course week. The last action can use an optional personal difficulty/review signal; it must coexist with `studied`. Resource visits, copied prompts, LMS clicks, and CBT attempts never silently change these statuses.
+- Update routes, dashboard CTAs, Insights, My Learning, practice follow-ups, and copy that currently says `Guided Learning`. The existing worked examples and tutor may remain available as optional supporting material while the directory is built.
+
+### Metrics implementation and acceptance order
+
+1. Stop view-based mastery, completion, and coverage claims on every screen. Relabel or hide thin scores and seeded cohort figures immediately.
+2. Wire `student_course_terms` and `student_week_progress`; add independent status controls and per-course week override. Migrate local selections carefully, without turning local views into studied weeks.
+3. Replace the student-facing metrics with the contracts above; use `unknown` states and sample-size labels. Audit Dashboard, Courses, My Learning, Insights, Practice review, Course Workspace, Course Intelligence, and Study Planner together.
+4. Build the shared calendar-aware recommender and test fresh Week 1, nonconsecutive studied weeks, per-course overrides, a personally difficult course, repeated misses, assessment preparation, Weeks 10–12, and absent cohort data.
+5. Build the Week Study Hub and curate concept lists, prompts, free resources, and LMS references. Then connect the scoped assessment CBT and its bank-availability messaging.
+
+Acceptance requires that merely opening several weeks changes no studied count, coverage, or mastery percentage; a single answer never earns a `Mastered` label; a new student sees the current week as the default; zero editorial exam weight cannot hide an assessment-scope week; and absent regular-student cohort data is shown as absent.
+
 ## Implementation sequence
 
-1. **Configure one real term and course scope.** Use the confirmed Week 1 start, confirm the school timezone, and record the two recommended assessment weeks. Populate all 12 `term_weeks` rows, the two assessments, and scope rows for each course. Record school deadlines when announced. Confirm published question counts before exposing an assessment CBT choice.
-2. **Connect onboarding and student state.** Remove the mandatory entry diagnostic. Save selected courses, per-course week overrides, independently studied weeks, chosen study path, and time budgets. Default to the school calendar when no per-course override exists. Allow a new user to start at Week 1 or their actual covered week.
-3. **Build study-path navigation.** Implement week-by-week order, recommendations, assessment preparation, and catch-up goals. Show scope and studied status clearly; separate personal difficulty from cohort evidence. Keep course/week access open even without ratings. Recompute plans when time, goal, progress, or personal ratings change.
-4. **Connect assessment CBT.** Offer 45 or 30 questions with a 30-minute timer. Call the bank-status RPC before presenting the option and use `start_assessment_attempt` for the selected school assessment and course. Explain an incomplete bank and show the actual question mix when it differs from 80/20.
-5. **Review all screens and copy.** Update dashboard, My Learning, course workspace, insights, peer comparison, and CBT navigation to use the new path and calendar language. Preserve the school's exact names: **Mid Semester Assessment** and **End of Semester Assessment**.
+1. **Configured: January 2027 term and MTH 101 scope.** All 12 weeks, the school timezone, and the two recommended assessment weeks are live. Add school deadlines when announced and confirm question-bank counts before exposing each CBT option.
+2. **Correct the current metrics first.** Apply the audit above across all screens so views, cohort averages, seeded figures, and one-off answers cannot masquerade as personal completion or mastery.
+3. **Connect student state.** Onboarding now saves a basic study-path choice; next save selected courses, per-course week overrides, independently studied weeks, and time budgets to term-scoped tables. Default to the school calendar when no course override exists.
+4. **Build the Week Study Hub and shared recommendations.** Replace the Guided Learning teaching flow with reviewed concepts and resource directions. Implement week-by-week order, recommendations, assessment preparation, and catch-up goals using one ranking function and clear reasons.
+5. **Connect assessment CBT.** Offer 45 or 30 questions with a 30-minute timer. Call the bank-status RPC before presenting the option and use `start_assessment_attempt` for the selected school assessment and course. Explain an incomplete bank and show the actual question mix when it differs from 80/20.
+6. **Review all screens and copy.** Update dashboard, My Learning, course workspace, insights, peer comparison, and CBT navigation to use the new path, metric, resource-hub, and calendar language. Preserve the school's exact names: **Mid Semester Assessment** and **End of Semester Assessment**.
 
 ## Useful starting files
 
@@ -59,13 +119,17 @@ The migration SQL is in `supabase/migrations/20261224*.sql`. The live project mi
 - `src/pages/CourseWorkspacePage.tsx`
 - `src/pages/CommandCentrePage.tsx`
 - `src/pages/PracticePage.tsx`
-- `src/lib/studyPlanner.ts`, `src/lib/courseSelection.ts`, `src/lib/progressSnapshotStore.ts`, `src/lib/rpc.ts`
-- `src/components/CourseIntelligence.tsx`, `src/types/database.ts`
-- `supabase/migrations/20261224212619_academic_study_paths_and_assessment_scope.sql` and the five following `20261224` migrations
+- `src/lib/metrics.ts`, `src/lib/courseCardMetrics.ts`, `src/lib/studyPlanner.ts`, `src/lib/dailyDeltaSync.ts`, `src/lib/weakSpotItems.ts`, `src/lib/intelligenceGate.ts`
+- `src/lib/courseSelection.ts`, `src/lib/progressSnapshotStore.ts`, `src/lib/rpc.ts`
+- `src/components/command/KpiStrip.tsx`, `src/components/PersonalDiagnostics.tsx`, `src/components/CourseIntelligence.tsx`, `src/components/practice/CalibrationSummaryPanel.tsx`, `src/types/database.ts`
+- `supabase/migrations/20261224212619_academic_study_paths_and_assessment_scope.sql`, the five following study-path migrations, and `20261224215941_january_2027_term_and_recommended_assessment_weeks.sql`
 
 ## Acceptance checks
 
 - A new user can open course learning without a diagnostic or rating.
+- Opening a week, copying an AI prompt, following an LMS/textbook link, or answering one question changes no studied-week count or mastery claim. A student can mark a week studied explicitly and can separately report needing review.
+- Course and assessment progress use explicit studied weeks. Sparse practice displays its question count and `Not enough evidence` where appropriate; zero live cohort responses show no cohort rate.
+- The Week Study Hub provides reviewed concepts, a copyable teaching prompt, a curated free resource, an LMS pointer when available, and optional practice for each published week.
 - A student can change the current week for one course and mark nonconsecutive weeks studied; another course keeps its own position.
 - The default current week follows the configured school calendar, and Weeks 10–11 remain learning weeks after the End of Semester Assessment.
 - Study-path switches and time-budget changes alter recommendations without hiding other weeks.
