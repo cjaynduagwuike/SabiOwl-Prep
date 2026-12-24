@@ -93,6 +93,7 @@ export function StudyHubPage() {
       <Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link>
       <h1 className="mt-2 text-headline-lg font-bold text-ink-primary">{course?.code ?? code} Study Hub</h1>
       <p className="mt-1 text-body-sm text-ink-secondary">A weekly topic directory. Learn with your school materials or another source, practice, then record your own study status.</p>
+      <Link to={`/course/${encodeURIComponent(course?.code ?? code)}/insights`} className="mt-2 inline-block text-label-sm font-semibold text-brand-navy underline">Course insights →</Link>
     </header>
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
     <section className="rounded-lg border border-divider bg-paper p-4">

@@ -309,6 +309,7 @@ export function PracticePage() {
 
     const reviewId = searchParams.get("review");
     const modeParam = searchParams.get("mode");
+    const topicWeek = Number(searchParams.get('week'));
     const focusQuestionId = modeParam === "weak_spot" ? searchParams.get("question") ?? undefined : undefined;
 
     if (reviewId) {
@@ -342,6 +343,25 @@ export function PracticePage() {
       return () => {
         cancelled = true;
       };
+    }
+
+    if (modeParam === 'topic_drill' && Number.isInteger(topicWeek) && topicWeek >= 1 && topicWeek <= 12) {
+      handledQueryRef.current = queryKey;
+      setError(null);
+      setStartingMode('topic_drill');
+      void rpcStartTopicDrill(courseId, topicWeek)
+        .then((attempt) => {
+          if (cancelled) return;
+          setPhase({ kind: 'running', mode: 'topic_drill', attempt });
+          setSearchParams({}, { replace: true });
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setError(formatRpcError(err, 'Unable to start Topic Drill.'));
+          setSearchParams({}, { replace: true });
+        })
+        .finally(() => { if (!cancelled) setStartingMode(null); });
+      return () => { cancelled = true; };
     }
 
     if (

@@ -82,6 +82,15 @@ export interface CourseIntelligenceResponse {
   }[];
 }
 
+export interface CourseInsightSample {
+  week_number: number;
+  rating_students: number;
+  practice_students: number;
+  practice_answers: number;
+  mean_rating: number | null;
+  wrong_pct: number | null;
+}
+
 // Temporary cast while the remaining 13 RPCs aren't declared in Database.public.Functions yet
 const callRpc = (fn: string, args?: Record<string, unknown>) =>
   (
@@ -329,6 +338,11 @@ export async function rpcGetCourseIntelligence(courseId: string) {
     data as CourseIntelligenceResponse | null,
     error,
   );
+}
+
+export async function rpcGetCourseInsightSamples(courseId: string) {
+  const { data, error } = await callRpc('get_course_insight_samples', { p_course_id: courseId });
+  return handleRpcResponse<CourseInsightSample[]>(data as CourseInsightSample[] | null, error);
 }
 
 export async function rpcStartVerifyStep(
