@@ -332,7 +332,7 @@ export function CbtRunner({
         <div className="border-t border-divider pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-label-lg font-semibold text-ink-primary">
-              Confidence Calibration{" "}
+              How sure are you about this answer?{" "}
               <span className="text-label-sm font-normal text-ink-muted">
                 (Required for every item)
               </span>
