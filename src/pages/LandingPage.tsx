@@ -53,9 +53,9 @@ export function LandingPage() {
             <p className="mt-4 max-w-[54ch] text-body-md text-ink-secondary">Find your current weekly topics, choose a study goal, and use practice results to decide what to revisit.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/login?mode=sign_up" className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">Get started <MaterialIcon name="arrow_forward" className="text-[17px]" /></Link>
-              <Link to="/login" className="inline-flex min-h-11 items-center rounded border border-strong bg-paper px-4 py-2 text-label-lg font-semibold text-brand-navy hover:bg-row-hover">Sign in</Link>
+              <Link to="/example-semester" className="inline-flex min-h-11 items-center rounded border border-strong bg-paper px-4 py-2 text-label-lg font-semibold text-brand-navy hover:bg-row-hover">Explore an example semester</Link>
             </div>
-            <p className="mt-3 text-body-sm text-ink-secondary">Want to explore first? <Link to="/login#demo" className="font-semibold text-brand-navy underline underline-offset-2">Try the demo</Link>.</p>
+            <p className="mt-3 text-body-sm text-ink-secondary">Already have an account? <Link to="/login" className="font-semibold text-brand-navy underline underline-offset-2">Sign in</Link>. Want to try the full app? <Link to="/login#demo" className="font-semibold text-brand-navy underline underline-offset-2">Open the isolated demo</Link>.</p>
           </div>
           <div className="rounded-[6px] border border-divider bg-paper p-5 sm:p-7">
             <div className="flex items-center gap-4 border-b border-divider pb-5">

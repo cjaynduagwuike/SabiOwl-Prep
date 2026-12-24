@@ -334,6 +334,8 @@ export function OnboardingPage() {
           </span>
         </header>
 
+        <Link to="/example-semester" target="_blank" rel="noopener noreferrer" className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-badge-border bg-badge-fill p-3 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">Preview how recommendations change in an example semester <MaterialIcon name="open_in_new" className="text-[18px]" /></Link>
+
         <section className="border-b border-divider pb-5">
           <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
             <MaterialIcon name="tune" className="text-[17px]" />

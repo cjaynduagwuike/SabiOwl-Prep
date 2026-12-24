@@ -128,6 +128,12 @@ Acceptance requires that merely opening several weeks changes no studied count, 
 - Keep the 2×2 matrix behind a student's week rating. Label competition illustrations clearly until real cohort samples meet the display thresholds.
 - Finish a visual review of the desktop and mobile dashboard, Study Hub, Insights, Courses, Practice, onboarding, and My Learning screens. Check the primary action, text wrapping, navigation, empty states, and tap targets at each size.
 
+## First-use example semester
+
+- The optional public walkthrough uses fictional MTH 101 study and practice inputs with the same week-priority function as the dashboard. It stores no progress and shows no invented student or cohort metric in a real account.
+- Keep the first real student session useful with the school week, a Study Hub action, and a transparent empty practice state. Explain how personal evidence later changes recommendations.
+- The isolated full-app Judge Demo remains separate from the fictional walkthrough. In a hackathon submission, show the actual AI tutor and state clearly which shipped features were built during the event.
+
 ## Useful starting files
 
 - `src/pages/OnboardingPage.tsx`

@@ -14,6 +14,7 @@ import { MyLearningPage } from './pages/MyLearningPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { PracticePage } from './pages/PracticePage'
 import { StudyHubPage } from './pages/StudyHubPage'
+import { ExampleSemesterPage } from './pages/ExampleSemesterPage'
 
 function OldGuidedRedirect() {
   const { code = '' } = useParams()
@@ -53,6 +54,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/example-semester" element={<ExampleSemesterPage />} />
       <Route
         path="/login"
         element={

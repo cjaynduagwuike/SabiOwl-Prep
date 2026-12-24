@@ -150,6 +150,7 @@ export function LoginPage() {
 
         <section className="space-y-4 rounded-lg border border-divider bg-paper p-4 sm:p-6" aria-labelledby="auth-heading">
           <div><h2 id="auth-heading" className="text-headline-md font-bold text-ink-primary">{mode === 'sign_up' ? 'Create your study account' : 'Welcome back'}</h2><p className="mt-1 text-body-sm text-ink-secondary">{mode === 'sign_up' ? 'Save your courses and build a study plan around your week.' : 'Continue to your courses, practice, and learning plan.'}</p></div>
+          <Link to="/example-semester" className="flex min-h-11 items-center justify-between gap-2 rounded border border-badge-border bg-badge-fill px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">See how recommendations change in a fictional semester <MaterialIcon name="arrow_forward" className="text-[18px]" /></Link>
           <button
             id="demo"
             type="button"
@@ -161,7 +162,7 @@ export function LoginPage() {
             {actionLoading ? 'Starting demo…' : 'Demo this app'}
           </button>
           <p className="text-center text-body-sm text-ink-secondary">
-            Explore with an isolated anonymous session. No signup required.
+            Explore the full app with an isolated anonymous session. No signup required.
           </p>
 
           <div className="flex items-center gap-3 py-1" aria-hidden="true">
