@@ -6,5 +6,4 @@ dist/
 _spec_extract/
 coverage/
 docs/
-PLAN.md
 supabase/.temp
