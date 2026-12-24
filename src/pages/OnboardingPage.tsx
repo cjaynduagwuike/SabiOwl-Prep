@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { MaterialIcon } from '../components/MaterialIcon'
 import { useAuth } from '../context/useAuth'
 import { fetchDepartments, fetchEligibleCourses, fetchInstitutions } from '../lib/catalog'
+import { fetchSchoolCalendar } from '../lib/academicCalendar'
 import {
   readSelectedCourseIds,
   saveCourseSelection,
@@ -22,6 +23,8 @@ const paceHours: Record<StudyPace, number> = {
   steady: 6,
   crunch: 10,
 }
+
+type StudyPath = 'week_by_week' | 'recommended' | 'assessment_prep' | 'catch_up'
 
 function messageFromError(error: unknown): string {
   return error instanceof Error ? error.message : 'Onboarding could not be saved.'
@@ -56,6 +59,8 @@ export function OnboardingPage() {
   const [weeklyHours, setWeeklyHours] = useState(
     profile?.weekly_budget_hours ?? paceHours.light,
   )
+  const [studyPath, setStudyPath] = useState<StudyPath>('week_by_week')
+  const studyPathEdited = useRef(false)
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -174,6 +179,27 @@ export function OnboardingPage() {
     }
   }, [courseQueryKey, departmentId, institutionId, level, userId])
 
+  useEffect(() => {
+    if (!userId || !institutionId || profile?.institution_id !== institutionId) return
+    let active = true
+    void fetchSchoolCalendar(institutionId)
+      .then(async (calendar) => {
+        if (!calendar) return
+        const { data, error: preferenceError } = await supabase
+          .from('student_study_preferences')
+          .select('study_path')
+          .eq('user_id', userId)
+          .eq('term_id', calendar.term.id)
+          .maybeSingle()
+        if (preferenceError) throw preferenceError
+        if (active && data && !studyPathEdited.current) setStudyPath(data.study_path)
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(messageFromError(loadError))
+      })
+    return () => { active = false }
+  }, [institutionId, profile?.institution_id, userId])
+
   function toggleCourse(courseId: string) {
     setSelectedCourseIds((current) =>
       current.includes(courseId)
@@ -240,6 +266,23 @@ export function OnboardingPage() {
       if (updateError) {
         throw updateError
       }
+      const calendar = await fetchSchoolCalendar(institutionId)
+      if (!calendar) throw new Error('The school term is not configured yet. Try again later.')
+      const { data: existingPreference, error: preferenceReadError } = await supabase
+        .from('student_study_preferences')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .eq('term_id', calendar.term.id)
+        .maybeSingle()
+      if (preferenceReadError) throw preferenceReadError
+      const preferenceResult = existingPreference
+        ? await supabase.from('student_study_preferences')
+            .update({ study_path: studyPath })
+            .eq('user_id', user.id)
+            .eq('term_id', calendar.term.id)
+        : await supabase.from('student_study_preferences')
+            .insert({ user_id: user.id, term_id: calendar.term.id, study_path: studyPath })
+      if (preferenceResult.error) throw preferenceResult.error
       saveCourseSelection(user.id, selectedCourseIds, activeCourseId)
       await refreshProfile(user.id)
       navigate('/dashboard', { replace: true })
@@ -337,6 +380,8 @@ export function OnboardingPage() {
               disabled={catalogLoading}
               onChange={(event) => {
                 setInstitutionId(event.target.value)
+                studyPathEdited.current = false
+                setStudyPath('week_by_week')
                 setDepartmentId('')
                 setDepartmentDataFor(null)
                 setDepartments([])
@@ -440,6 +485,30 @@ export function OnboardingPage() {
                 </button>
               ))}
             </div>
+          </fieldset>
+
+          <fieldset>
+            <legend className="mb-2 text-label-sm font-semibold text-ink-secondary">
+              Preferred study style
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                { value: 'week_by_week', title: 'Week by Week', description: 'Follow your course in teaching order.' },
+                { value: 'recommended', title: 'Recommendations', description: 'Start with SabiOwl’s suggested topics.' },
+              ] as const).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={studyPath === option.value}
+                  onClick={() => { studyPathEdited.current = true; setStudyPath(option.value) }}
+                  className={`min-h-20 rounded border px-3 py-2 text-left transition-colors duration-state-change ${studyPath === option.value ? 'border-brand-navy bg-row-hover' : 'border-divider bg-paper hover:bg-row-hover'}`}
+                >
+                  <span className="block text-label-lg font-semibold text-ink-primary">{option.title}</span>
+                  <span className="mt-1 block text-body-sm text-ink-secondary">{option.description}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-body-sm text-ink-muted">Change this any time in Study Preferences.</p>
           </fieldset>
 
           <div>

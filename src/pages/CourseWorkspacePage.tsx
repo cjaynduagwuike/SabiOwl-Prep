@@ -9,6 +9,7 @@ import { VerifyStepFocusModal } from "../components/guided/VerifyStepFocusModal"
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { getViewedStepWeeks, markWeekStepViewed } from "../lib/progressSnapshotStore";
+import { fetchSchoolCalendar } from "../lib/academicCalendar";
 import { buildStudyTopics } from "../lib/studyPlanner";
 import { getDepthTierForHours } from "../lib/adaptiveCompression";
 import { computeBlindSpotGap, computeGuidedLearningScore, computeTopicMastery, computeTopicPriorityScore } from "../lib/metrics";
@@ -93,6 +94,7 @@ export function CourseWorkspacePage() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [panicMode, setPanicMode] = useState(false);
   const [todayMs] = useState(() => Date.now());
+  const [preferredPath, setPreferredPath] = useState<"week_by_week" | "recommended">("week_by_week");
   const [workspaceTab, setWorkspaceTab] = useState<"blueprint" | "intelligence" | "guided" | "peer">(
     isWeekView ? "guided" : panelParam === "intelligence" ? "intelligence" : panelParam === "peer" ? "peer" : routeTab,
   );
@@ -153,6 +155,26 @@ export function CourseWorkspacePage() {
     };
   }, [course?.id]);
 
+  useEffect(() => {
+    if (!user?.id || !profile?.institution_id) return;
+    let cancelled = false;
+    void fetchSchoolCalendar(profile.institution_id)
+      .then(async (calendar) => {
+        if (!calendar) return;
+        const { data, error } = await supabase.from("student_study_preferences")
+          .select("study_path")
+          .eq("user_id", user.id)
+          .eq("term_id", calendar.term.id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!cancelled) setPreferredPath(data?.study_path === "recommended" ? "recommended" : "week_by_week");
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) console.error("Could not load preferred study style:", error);
+      });
+    return () => { cancelled = true; };
+  }, [profile?.institution_id, user?.id]);
+
   const courseData =
     loadedCourseData?.courseId === course?.id ? loadedCourseData : null;
   const courseWeeks = courseData?.weeks ?? [];
@@ -212,7 +234,8 @@ export function CourseWorkspacePage() {
   const stateWeek = Number(state?.weekNumber ?? 0);
   const explicitGuidedWeek = Number.isInteger(weekParam) && weekParam > 0 ? weekParam
     : Number.isInteger(stateWeek) && stateWeek > 0 ? stateWeek : null;
-  const guidedWeek = courseWeeks.find((item) => item.week_number === (guidedWeekNumber ?? explicitGuidedWeek)) ?? recommendedWeek ?? sortedCourseWeeks[0];
+  const preferredWeek = preferredPath === "recommended" ? recommendedWeek : resumeWeek;
+  const guidedWeek = courseWeeks.find((item) => item.week_number === (guidedWeekNumber ?? explicitGuidedWeek)) ?? preferredWeek ?? sortedCourseWeeks[0];
   const guidedExample = guidedWeek ? parseWorkedExamples(guidedWeek.worked_examples_json)[0] : null;
   const guidedStep = guidedExample?.steps?.[0] ?? null;
   const guidedNextStep = guidedExample?.steps?.[1] ?? null;

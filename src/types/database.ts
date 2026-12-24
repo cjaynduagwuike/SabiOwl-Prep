@@ -111,6 +111,17 @@ export type AssessmentWeekScopeRow = {
   question_pool: 'primary' | 'review';
 };
 
+export type StudentStudyPreferenceRow = {
+  user_id: string;
+  term_id: string;
+  study_path: 'week_by_week' | 'recommended' | 'assessment_prep' | 'catch_up';
+  fast_path_goal: 'assessment' | 'class_pace' | null;
+  target_assessment_id: string | null;
+  goal_available_minutes: number | null;
+  goal_deadline_on: string | null;
+  updated_at: string;
+};
+
 export type DepartmentCourseRow = {
   department_id: string;
   course_id: string;
@@ -263,6 +274,7 @@ export type Database = {
       term_weeks: TableDefinition<TermWeekRow>;
       assessments: TableDefinition<AssessmentRow>;
       assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
+      student_study_preferences: TableDefinition<StudentStudyPreferenceRow>;
       departments: TableDefinition<DepartmentRow>;
       courses: TableDefinition<CourseRow>;
       department_courses: TableDefinition<DepartmentCourseRow>;
