@@ -12,7 +12,7 @@ function LoadingView() {
     <main className="grid min-h-screen place-items-center px-4">
       <div className="flex flex-col items-center gap-3" role="status">
         <img src="/sabiowl-wave.svg" alt="" className="h-20 w-20 object-contain" />
-        <p className="text-body-md text-ink-secondary">Loading your SabiOwl Prep account…</p>
+        <p className="text-body-md text-ink-secondary">Loading SabiOwl Prep…</p>
       </div>
     </main>
   )
