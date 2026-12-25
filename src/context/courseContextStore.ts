@@ -7,8 +7,8 @@ export interface CourseContextValue {
   activeCourse: Course | null
   loading: boolean
   error: string | null
-  selectCourses: (courseIds: string[]) => void
-  selectActiveCourseById: (courseId: string) => void
+  selectCourses: (courseIds: string[]) => Promise<void>
+  selectActiveCourseById: (courseId: string) => Promise<void>
   clearError: () => void
 }
 

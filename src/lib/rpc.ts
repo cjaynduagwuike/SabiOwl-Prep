@@ -236,7 +236,7 @@ export async function rpcSubmitDifficultyRating(
   courseId: string,
   weekNumber: number,
   rating: number,
-  cohortLabel = "2026-Jan",
+  cohortLabel: string,
 ) {
   const { data, error } = await callRpc("submit_difficulty_rating", {
     p_course_id: courseId,

@@ -5,7 +5,7 @@ import { useAuth } from '../context/useAuth'
 import { fetchDepartments, fetchEligibleCourses, fetchInstitutions } from '../lib/catalog'
 import { fetchSchoolCalendar } from '../lib/academicCalendar'
 import {
-  readSelectedCourseIds,
+  loadCourseSelection,
   saveCourseSelection,
 } from '../lib/courseSelection'
 import { supabase } from '../lib/supabase'
@@ -141,17 +141,16 @@ export function OnboardingPage() {
       numericLevel,
       institutionId || null,
     )
-      .then((rows) => {
+      .then(async (rows) => {
         if (!active) {
           return
         }
         setCourses(rows)
         setCourseDataFor(courseQueryKey)
-        const storedValid = userId
-          ? readSelectedCourseIds(userId).filter((id) =>
-              rows.some((course) => course.id === id),
-            )
-          : []
+        const calendar = institutionId ? await fetchSchoolCalendar(institutionId) : null
+        const stored = userId && calendar ? await loadCourseSelection(userId, calendar.term.id) : { ids: [] }
+        if (!active) return
+        const storedValid = stored.ids.filter((id) => rows.some((course) => course.id === id))
         setSelectedCourseIds((current) => {
           const currentValid = current.filter((id) =>
             rows.some((course) => course.id === id),
@@ -267,7 +266,7 @@ export function OnboardingPage() {
         throw updateError
       }
       const calendar = await fetchSchoolCalendar(institutionId)
-      if (!calendar) throw new Error('The school term is not configured yet. Try again later.')
+      if (!calendar || calendar.weeks.length === 0) throw new Error('Your school calendar is not published yet. Contact support to report missing term or week data.')
       const { data: existingPreference, error: preferenceReadError } = await supabase
         .from('student_study_preferences')
         .select('user_id')
@@ -283,7 +282,7 @@ export function OnboardingPage() {
         : await supabase.from('student_study_preferences')
             .insert({ user_id: user.id, term_id: calendar.term.id, study_path: studyPath })
       if (preferenceResult.error) throw preferenceResult.error
-      saveCourseSelection(user.id, selectedCourseIds, activeCourseId)
+      await saveCourseSelection(calendar.term.id, selectedCourseIds, activeCourseId)
       await refreshProfile(user.id)
       navigate('/dashboard', { replace: true })
     } catch (saveError: unknown) {
@@ -546,7 +545,7 @@ export function OnboardingPage() {
               </p>
             ) : visibleCourses.length === 0 ? (
               <p className="border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
-                No course rows are currently available. Reload the catalog or contact support.
+                No courses are published for this academic context. <Link className="font-semibold text-brand-navy underline" to="/support">Contact support</Link> with your institution and department.
               </p>
             ) : (
               <div className="space-y-2">

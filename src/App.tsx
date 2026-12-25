@@ -15,6 +15,7 @@ import { OnboardingPage } from './pages/OnboardingPage'
 import { PracticePage } from './pages/PracticePage'
 import { StudyHubPage } from './pages/StudyHubPage'
 import { ExampleSemesterPage } from './pages/ExampleSemesterPage'
+import { SupportPage } from './pages/SupportPage'
 
 function OldGuidedRedirect() {
   const { code = '' } = useParams()
@@ -87,6 +88,7 @@ export default function App() {
           </ProtectedView>
         }
       />
+      <Route path="/support" element={<ProtectedRoute allowIncomplete><AppShell><SupportPage /></AppShell></ProtectedRoute>} />
       <Route
         path="/creator"
         element={

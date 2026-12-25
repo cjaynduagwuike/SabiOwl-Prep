@@ -1,5 +1,11 @@
 # SabiOwl study paths: implementation handoff
 
+## Recommendation 4 deployment note (2026-12-25)
+
+Course selection and course hour allocations now use `student_course_terms`; support requests use `support_requests`. The three new local migrations have filenames matching the versions reported in live Supabase migration history (`20261225113257`, `20261225113819`, and `20261225114042`). Billing and subscription cancellation are deferred until after the hackathon.
+
+An attempted broad function-grant migration was reported as rejected by automatic approval review and has no live migration-history entry. A later read showed zero public `SECURITY DEFINER` functions executable by the `anon` role, whereas 21 were executable before that attempt. Treat the live grants as a deployment discrepancy; inspect and reconcile them before any automated database push. The 22 authenticated-executable `SECURITY DEFINER` functions still need an individual authorization audit.
+
 ## Goal
 
 Move SabiOwl from a semester-wide entry diagnostic and difficulty-first study order to a choice of weekly learning, recommendations, assessment preparation, or catching up. A new student must be able to begin learning without taking a diagnostic. Replace Guided Learning as the primary teaching experience with a week study hub that helps students learn through reviewed objectives, outside resources, and optional practice. This document records the agreed product behavior and the work still needed in the application.

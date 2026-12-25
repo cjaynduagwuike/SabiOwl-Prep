@@ -7,11 +7,12 @@ import {
 } from 'react'
 import type { Course } from '../types/database'
 import { fetchEligibleCourses } from '../lib/catalog'
+import { fetchSchoolCalendar } from '../lib/academicCalendar'
 import {
-  readActiveCourseId,
-  readSelectedCourseIds,
+  clearLegacyCourseSelection,
+  loadCourseSelection,
+  readLegacyCourseSelection,
   saveCourseSelection,
-  selectActiveCourse,
 } from '../lib/courseSelection'
 import { useAuth } from './useAuth'
 import { CourseContext, type CourseContextValue } from './courseContextStore'
@@ -27,9 +28,11 @@ export function CourseProvider({ children }: { children: ReactNode }) {
   const institutionId = profile?.institution_id ?? null
   const level = profile?.level ?? null
   const [availableCourses, setAvailableCourses] = useState<Course[]>([])
-  const [courseDataOwnerId, setCourseDataOwnerId] = useState<string | null>(null)
+  const contextKey = `${userId ?? ''}|${institutionId ?? ''}|${departmentId ?? ''}|${level ?? ''}`
+  const [courseDataKey, setCourseDataKey] = useState<string | null>(null)
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([])
   const [activeCourseId, setActiveCourseId] = useState<string | null>(null)
+  const [termId, setTermId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -41,46 +44,54 @@ export function CourseProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    void fetchEligibleCourses(
-      departmentId,
-      level,
-      institutionId,
-    )
-      .then((courses) => {
+    void Promise.all([
+      fetchEligibleCourses(departmentId, level, institutionId),
+      institutionId ? fetchSchoolCalendar(institutionId) : Promise.resolve(null),
+    ])
+      .then(async ([courses, calendar]) => {
         if (!active) {
           return
         }
+        if (!calendar || calendar.weeks.length === 0) {
+          throw new Error('Your school calendar has not been published. Contact support for help.')
+        }
 
         const validIds = new Set(courses.map((course) => course.id))
-        const storedIds = readSelectedCourseIds(userId).filter((id) =>
-          validIds.has(id),
-        )
+        const saved = await loadCourseSelection(userId, calendar.term.id)
+        const storedIds = saved.ids.filter((id) => validIds.has(id))
+        const legacy = readLegacyCourseSelection(userId)
+        const legacyIds = legacy.ids.filter((id) => validIds.has(id))
         const defaultCourse =
           courses.find((course) => course.code === 'MTH 101') ?? courses[0]
         const nextIds =
           storedIds.length > 0
             ? storedIds
-            : defaultCourse
-              ? [defaultCourse.id]
-              : []
-        const storedActiveId = readActiveCourseId(userId)
+            : legacyIds.length > 0 ? legacyIds : defaultCourse ? [defaultCourse.id] : []
+        const storedActiveId = storedIds.length > 0 ? saved.activeId : legacy.activeId
         const nextActiveId =
           storedActiveId && nextIds.includes(storedActiveId)
             ? storedActiveId
             : (nextIds[0] ?? null)
 
-        if (nextIds.length > 0 && nextActiveId) {
-          saveCourseSelection(userId, nextIds, nextActiveId)
+        if ((storedIds.length === 0 || saved.activeId !== nextActiveId) && nextIds.length > 0 && nextActiveId) {
+          await saveCourseSelection(calendar.term.id, nextIds, nextActiveId)
         }
+        clearLegacyCourseSelection(userId)
+        if (!active) return
         setAvailableCourses(courses)
-        setCourseDataOwnerId(userId)
+        setCourseDataKey(contextKey)
+        setTermId(calendar.term.id)
         setSelectedCourseIds(nextIds)
         setActiveCourseId(nextActiveId)
-        setError(null)
+        setError(courses.length === 0 ? 'No courses have been published for your institution. Contact support to report missing course data.' : null)
       })
       .catch((loadError: unknown) => {
         if (active) {
-          setCourseDataOwnerId(userId)
+          setAvailableCourses([])
+          setSelectedCourseIds([])
+          setActiveCourseId(null)
+          setTermId(null)
+          setCourseDataKey(contextKey)
           setError(messageFromError(loadError))
         }
       })
@@ -90,6 +101,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
     }
   }, [
     departmentId,
+    contextKey,
     institutionId,
     level,
     profile,
@@ -97,8 +109,8 @@ export function CourseProvider({ children }: { children: ReactNode }) {
   ])
 
   const selectCourses = useCallback(
-    (courseIds: string[]) => {
-      if (!userId) {
+    async (courseIds: string[]) => {
+      if (!userId || !termId) {
         throw new Error('Sign in before saving a course selection.')
       }
       const validIds = new Set(availableCourses.map((course) => course.id))
@@ -112,50 +124,50 @@ export function CourseProvider({ children }: { children: ReactNode }) {
       if (!nextActiveId) {
         throw new Error('No active course could be selected.')
       }
-      saveCourseSelection(userId, nextIds, nextActiveId)
+      await saveCourseSelection(termId, nextIds, nextActiveId)
       setSelectedCourseIds(nextIds)
       setActiveCourseId(nextActiveId)
       setError(null)
     },
-    [activeCourseId, availableCourses, userId],
+    [activeCourseId, availableCourses, termId, userId],
   )
 
   const selectActiveCourseById = useCallback(
-    (courseId: string) => {
-      if (!userId || !selectedCourseIds.includes(courseId)) {
+    async (courseId: string) => {
+      if (!userId || !termId || !selectedCourseIds.includes(courseId)) {
         throw new Error('Choose an available course from your saved selection.')
       }
       const course = availableCourses.find((item) => item.id === courseId)
       if (!course) {
         throw new Error('The selected course is no longer available.')
       }
-      selectActiveCourse(userId, course)
+      await saveCourseSelection(termId, selectedCourseIds, course.id)
       setActiveCourseId(courseId)
       setError(null)
     },
-    [availableCourses, selectedCourseIds, userId],
+    [availableCourses, selectedCourseIds, termId, userId],
   )
 
   const clearError = useCallback(() => setError(null), [])
   const selectedCourses = useMemo(
     () =>
-      (courseDataOwnerId === userId ? availableCourses : []).filter((course) =>
+      (courseDataKey === contextKey ? availableCourses : []).filter((course) =>
         selectedCourseIds.includes(course.id),
       ),
-    [availableCourses, courseDataOwnerId, selectedCourseIds, userId],
+    [availableCourses, contextKey, courseDataKey, selectedCourseIds],
   )
   const activeCourse = useMemo(
     () =>
-      courseDataOwnerId === userId
+      courseDataKey === contextKey
         ? availableCourses.find((course) => course.id === activeCourseId) ?? null
         : null,
-    [activeCourseId, availableCourses, courseDataOwnerId, userId],
+    [activeCourseId, availableCourses, contextKey, courseDataKey],
   )
   const visibleCourses = useMemo(
-    () => (courseDataOwnerId === userId ? availableCourses : []),
-    [availableCourses, courseDataOwnerId, userId],
+    () => (courseDataKey === contextKey ? availableCourses : []),
+    [availableCourses, contextKey, courseDataKey],
   )
-  const loading = Boolean(userId && (!profile || courseDataOwnerId !== userId))
+  const loading = Boolean(userId && (!profile || courseDataKey !== contextKey))
   const value = useMemo<CourseContextValue>(
     () => ({
       availableCourses: visibleCourses,

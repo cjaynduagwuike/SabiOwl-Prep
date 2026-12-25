@@ -127,6 +127,8 @@ export type StudentCourseTermRow = {
   term_id: string;
   institution_id: string;
   course_id: string;
+  is_selected: boolean;
+  is_active: boolean;
   current_week_override: number | null;
   allocated_weekly_minutes: number | null;
   created_at: string;
@@ -317,6 +319,7 @@ export type Database = {
       assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
       student_study_preferences: TableDefinition<StudentStudyPreferenceRow>;
       student_course_terms: TableDefinition<StudentCourseTermRow>;
+      support_requests: TableDefinition<{ id: string; user_id: string; subject: string; message: string; status: string; staff_reply: string | null; created_at: string; updated_at: string }>;
       student_week_progress: TableDefinition<StudentWeekProgressRow>;
       student_week_review_flags: TableDefinition<StudentWeekReviewFlagRow>;
       course_difficulty_ratings: TableDefinition<CourseDifficultyRatingRow>;
@@ -336,6 +339,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      save_student_course_selection: {
+        Args: { p_term_id: string; p_course_ids: string[]; p_active_course_id: string };
+        Returns: undefined;
+      };
       init_judge_demo: {
         Args: Record<string, never>;
         Returns: Json;

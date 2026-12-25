@@ -205,9 +205,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  function handleActiveCourseChange(courseId: string) {
+  async function handleActiveCourseChange(courseId: string) {
     try {
-      selectActiveCourseById(courseId);
+      await selectActiveCourseById(courseId);
       const selectedCourse = selectedCourses.find(
         (course) => course.id === courseId,
       );
@@ -368,6 +368,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <MaterialIcon name="tune" />
                       Study Preferences
                     </Link>
+                    <Link role="menuitem" to="/support" className="flex items-center gap-2 rounded px-2 py-2 text-body-sm text-ink-primary hover:bg-row-hover" onClick={() => setMenuOpen(false)}><MaterialIcon name="help" />Support</Link>
                     {isAnonymous && (
                       <button
                         type="button"

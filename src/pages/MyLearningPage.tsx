@@ -12,7 +12,7 @@ import { supabase } from "../lib/supabase";
 import type { AttemptMode } from "../types/database";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-type HistoryItem = { id: string; course_id: string; mode: AttemptMode; score: number | null; total: number | null; submitted_at: string | null };
+type HistoryItem = { id: string; course_id: string; mode: AttemptMode; assessment_id: string | null; score: number | null; total: number | null; submitted_at: string | null };
 type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
 
 const PRACTICE_MODE_LABELS: Record<AttemptMode, string> = {
@@ -41,6 +41,10 @@ export function MyLearningPage() {
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [budgetHours, setBudgetHours] = useState<number | null>(null);
   const [allocations, setAllocations] = useState<Record<string, number>>({});
+  const [allocationTermId, setAllocationTermId] = useState<string | null>(null);
+  const [savingAllocations, setSavingAllocations] = useState(false);
+  const [allocationMessage, setAllocationMessage] = useState<string | null>(null);
+  const [allocationError, setAllocationError] = useState<string | null>(null);
   const [savingBudget, setSavingBudget] = useState(false);
   const [budgetMessage, setBudgetMessage] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
@@ -54,15 +58,27 @@ export function MyLearningPage() {
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
-    const saved = localStorage.getItem(`sabiowl:course-hours:${user.id}`);
-    let values: Record<string, number> = {};
-    try { values = saved ? JSON.parse(saved) as Record<string, number> : {}; } catch { values = {}; }
-    const fallback = Math.floor(((profile?.weekly_budget_hours ?? 6) / selectedCourses.length) * 2) / 2;
-    setAllocations(Object.fromEntries(selectedCourses.map((course) => {
-      const stored = values[course.id];
-      return [course.id, typeof stored === "number" && Number.isFinite(stored) ? stored : fallback] as const;
-    })));
-  }, [user?.id, selectedCourses, profile?.weekly_budget_hours]);
+    let cancelled = false;
+    const userId = user.id;
+    void (async () => {
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id) : null;
+      if (!calendar) throw new Error('School calendar is unavailable, so course hours cannot be loaded.');
+      const { data, error: loadError } = await supabase.from('student_course_terms')
+        .select('course_id,allocated_weekly_minutes').eq('user_id', userId).eq('term_id', calendar.term.id)
+        .in('course_id', selectedCourses.map((course) => course.id));
+      if (loadError) throw loadError;
+      let legacy: Record<string, number> = {};
+      try { legacy = JSON.parse(localStorage.getItem(`sabiowl:course-hours:${userId}`) ?? '{}') as Record<string, number>; } catch { /* Use account data. */ }
+      const fallback = Math.floor(((profile?.weekly_budget_hours ?? 6) / selectedCourses.length) * 2) / 2;
+      const next = Object.fromEntries(selectedCourses.map((course) => {
+        const saved = data.find((row) => row.course_id === course.id)?.allocated_weekly_minutes;
+        const old = legacy[course.id];
+        return [course.id, saved !== null && saved !== undefined ? saved / 60 : typeof old === 'number' && Number.isFinite(old) ? old : fallback];
+      }));
+      if (!cancelled) { setAllocationTermId(calendar.term.id); setAllocations(next); setAllocationError(null); }
+    })().catch((cause: unknown) => { if (!cancelled) setAllocationError(cause instanceof Error ? cause.message : 'Could not load course hours.'); });
+    return () => { cancelled = true; };
+  }, [user?.id, selectedCourses, profile?.institution_id, profile?.weekly_budget_hours]);
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
@@ -91,7 +107,7 @@ export function MyLearningPage() {
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
-    void supabase.from("attempts").select("id, course_id, mode, score, total, submitted_at")
+    void supabase.from("attempts").select("id, course_id, mode, assessment_id, score, total, submitted_at")
       .eq("user_id", user.id).in("course_id", selectedCourses.map((course) => course.id))
       .in("status", ["submitted", "expired"]).neq("mode", "verify_step")
       .order("submitted_at", { ascending: false }).limit(8)
@@ -108,7 +124,23 @@ export function MyLearningPage() {
     const next = Math.max(0, Math.min(value, Math.floor((budget - others) * 2) / 2));
     const updated = { ...allocations, [courseId]: next };
     setAllocations(updated);
-    if (user?.id) localStorage.setItem(`sabiowl:course-hours:${user.id}`, JSON.stringify(updated));
+    setAllocationMessage(null);
+  }
+
+  async function saveAllocations() {
+    if (!user?.id || !allocationTermId) { setAllocationError('School term is unavailable. Contact support.'); return; }
+    setSavingAllocations(true); setAllocationError(null); setAllocationMessage(null);
+    try {
+      for (const course of selectedCourses) {
+        const { error: saveError } = await supabase.from('student_course_terms')
+          .update({ allocated_weekly_minutes: Math.round((allocations[course.id] ?? 0) * 60), updated_at: new Date().toISOString() })
+          .eq('user_id', user.id).eq('term_id', allocationTermId).eq('course_id', course.id);
+        if (saveError) throw saveError;
+      }
+      try { localStorage.removeItem(`sabiowl:course-hours:${user.id}`); } catch { /* Legacy storage is optional. */ }
+      setAllocationMessage('Course hours saved to your account.');
+    } catch (cause) { setAllocationError(cause instanceof Error ? cause.message : 'Could not save course hours.'); }
+    finally { setSavingAllocations(false); }
   }
 
   async function saveBudget() {
@@ -215,11 +247,11 @@ export function MyLearningPage() {
     }
   }
 
-  function handleCourseChange(courseId: string) {
+  async function handleCourseChange(courseId: string) {
     try {
-      selectActiveCourseById(courseId);
-    } catch {
-      // The course context exposes the actionable storage error.
+      await selectActiveCourseById(courseId);
+    } catch (cause) {
+      setCourseStatusError(cause instanceof Error ? cause.message : 'Could not change course.');
     }
   }
 
@@ -266,7 +298,7 @@ export function MyLearningPage() {
               {selectedCourses.length > 1 && <label className="min-w-0 text-label-sm font-semibold text-ink-secondary">Active course <select value={activeCourse?.id ?? ""} onChange={(event) => handleCourseChange(event.target.value)} className="ml-2 min-h-10 max-w-full rounded border border-divider bg-paper px-2 text-ink-primary">{selectedCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
             </div>
             {courseStatusError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{courseStatusError}</p>}
-            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is available for this academic context yet.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
+            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is selected for this academic context. <Link className="font-semibold text-brand-navy underline" to="/onboarding">Edit Study Preferences</Link> or <Link className="font-semibold text-brand-navy underline" to="/support">contact support</Link> if course data is missing.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
               const status = courseStatuses[course.id];
               const isActive = activeCourse?.id === course.id;
               return <article key={course.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
@@ -289,7 +321,7 @@ export function MyLearningPage() {
               const course = selectedCourses.find((entry) => entry.id === item.course_id);
               if (!course) return null;
               const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Score unavailable";
-              return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-w-0 min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span className="min-w-0"><strong className="block break-words text-ink-primary">{course.code} · {PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><span className="shrink-0 font-semibold text-brand-navy">Review →</span></Link>;
+              return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-w-0 min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span className="min-w-0"><strong className="block break-words text-ink-primary">{course.code} · {item.assessment_id ? 'School Assessment CBT' : PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><span className="shrink-0 font-semibold text-brand-navy">Review →</span></Link>;
             })}</div>}
           </section>
         </div>
@@ -307,13 +339,15 @@ export function MyLearningPage() {
             <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Weekly study budget presets">{[3, 6, 10, 15].map((hours) => <button key={hours} type="button" aria-pressed={budget === hours} onClick={() => setBudgetHours(hours)} className={`min-h-9 rounded-full border px-3 text-label-sm font-semibold ${budget === hours ? "border-brand-navy bg-row-hover text-brand-navy" : "border-divider bg-paper text-ink-secondary"}`}>{hours} hrs</button>)}</div>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-body-sm"><span className={remaining < 0 ? "text-alert-crimson" : "text-ink-secondary"}>{allocated.toFixed(1)} / {budget.toFixed(1)} hrs allocated · {remaining < 0 ? `${Math.abs(remaining).toFixed(1)} over` : `${remaining.toFixed(1)} left`}</span>{!isAnonymous && <button type="button" disabled={savingBudget || budget === profile?.weekly_budget_hours} onClick={() => void saveBudget()} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy disabled:opacity-50">{savingBudget ? "Saving…" : "Save budget"}</button>}</div>
-          {isAnonymous && <p className="mt-2 text-body-sm text-ink-muted">Sign in to save the budget to your profile. Course allocations stay in this browser.</p>}
+          {isAnonymous && <p className="mt-2 text-body-sm text-ink-muted">Sign in to save the budget to your profile. Demo course allocations last for this demo account.</p>}
           {budgetMessage && <p role="status" className="mt-2 text-body-sm text-badge-ink">{budgetMessage}</p>}
           {budgetError && <p role="alert" className="mt-2 text-body-sm text-alert-crimson">{budgetError}</p>}
           <div className="mt-5 space-y-3 border-t border-divider pt-4">
             <h3 className="text-title-md font-bold text-ink-primary">Course hour allocation</h3>
             {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id} className="min-w-0"><label htmlFor={`hours-${course.id}`} className="flex min-w-0 flex-wrap justify-between gap-1 text-body-sm font-semibold"><span className="min-w-0 break-words">{course.code} · {course.title}</span><span className="shrink-0">{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><StudySlider id={`hours-${course.id}`} min={0} max={budget} step={0.5} value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(value) => changeAllocation(course.id, value)} /></div>)}
-            <p className="text-body-sm text-ink-muted">Course allocations are saved in this browser.</p>
+            {selectedCourses.length > 0 && <button type="button" disabled={savingAllocations || !allocationTermId} onClick={() => void saveAllocations()} className="min-h-10 rounded bg-brand-navy px-3 text-label-sm font-semibold text-white disabled:opacity-50">{savingAllocations ? 'Saving…' : 'Save course hours'}</button>}
+            {allocationMessage && <p role="status" className="text-body-sm text-brand-teal">{allocationMessage}</p>}
+            {allocationError && <p role="alert" className="text-body-sm text-alert-crimson">{allocationError} <Link to="/support" className="font-semibold underline">Get help</Link></p>}
           </div>
           <div className="mt-5 border-t border-divider pt-4">
             <h3 className="text-title-md font-bold text-ink-primary">Study preferences</h3>
