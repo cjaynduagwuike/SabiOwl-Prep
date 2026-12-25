@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { MathText } from "../MathText";
 import { stripOptionPrefix } from "../../lib/optionText";
@@ -129,12 +130,12 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Fresh step question">
       <div className="w-full max-w-[480px] max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden bg-white rounded-[6px] border border-[#E2ECEF] p-4 sm:p-5 space-y-4">
         <div className="flex justify-between items-center border-b border-[#E2ECEF] pb-2">
           <h3 className="text-sm font-bold text-[#1E3A8A]">
-            Step Verification Transfer
+            Try a fresh question
           </h3>
           <button
             type="button"
@@ -147,7 +148,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
 
         {loading ? (
           <div className="text-xs text-[#64748B] text-center py-6">
-            Loading parallel transfer check...
+            Loading a question for this step…
           </div>
         ) : error ? (
           <div className="space-y-3">
@@ -264,7 +265,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                       }}
                       className="bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold px-4 py-2 min-h-[44px] rounded-[6px] transition-colors"
                     >
-                      Back to my study plan
+                      Back to worked example
                     </button>
                   </div>
                 ) : (
@@ -304,6 +305,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

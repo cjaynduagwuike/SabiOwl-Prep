@@ -15,9 +15,12 @@ interface Props {
   exampleIndex: number;
   step: WorkedExampleStep;
   problem: string;
+  showProblem?: boolean;
+  showPin?: boolean;
+  draft?: string;
+  onDraftChange?: (value: string) => void;
   stepNumber: number;
   totalSteps: number;
-  principles: string[];
   isLastStep: boolean;
   hasPreviousStep: boolean;
   onPreviousStep: () => void;
@@ -59,11 +62,11 @@ function readTutorSession(key: string): TutorSession {
 }
 
 export function GuidedLearningStepFlow({
-  courseCode, courseId, userId, weekNumber, exampleIndex, step, problem, stepNumber, totalSteps, principles,
+  courseCode, courseId, userId, weekNumber, exampleIndex, step, problem, showProblem = true, showPin = true, draft, onDraftChange, stepNumber, totalSteps,
   isLastStep, hasPreviousStep, onPreviousStep, hasNextStep, onNextStep, stumbleCount, approvedNote,
   localSessionPreviewNote, onOpenVerifyModal,
 }: Props) {
-  const [reflection, setReflection] = useState("");
+  const [reflection, setReflection] = useState(draft ?? "");
   const [stumbles, setStumbles] = useState(stumbleCount);
   const [hasPinned, setHasPinned] = useState(false);
   const [suggestedPinReason, setSuggestedPinReason] = useState<string | null>(null);
@@ -71,7 +74,6 @@ export function GuidedLearningStepFlow({
   const [checkId, setCheckId] = useState<string | null>(null);
   const [reservedQuestionId, setReservedQuestionId] = useState<string | null>(null);
   const [checkStatus, setCheckStatus] = useState<CheckStatus>(null);
-  const [choice, setChoice] = useState<"covered_both" | "missed_idea" | null>(null);
   const [passed, setPassed] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -94,8 +96,6 @@ export function GuidedLearningStepFlow({
   const avatarInitial = (profile?.first_name || profile?.display_name || user?.email || "You").trim().charAt(0).toUpperCase();
   const voice = useVoiceTutor();
   const needsCheckpoint = Boolean(step.chalk_prompt) || isLastStep || stumbles > 5;
-  const comparison = [step.explanation_text, principles.find((item) => item !== step.explanation_text)]
-    .filter((item): item is string => Boolean(item));
 
   useEffect(() => {
     if (!tutorSession.conversationToken) sessionStorage.removeItem(logKey);
@@ -109,7 +109,7 @@ export function GuidedLearningStepFlow({
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    void supabase.from("stumble_pins").select("id").eq("user_id", userId).eq("course_id", courseId)
+    if (showPin) void supabase.from("stumble_pins").select("id").eq("user_id", userId).eq("course_id", courseId)
       .eq("week_number", weekNumber).eq("example_index", exampleIndex).eq("step_index", step.step_index)
       .limit(1).then(({ data }) => { if (!cancelled) setHasPinned(Boolean(data?.length)); });
     supabase.from("chalk_checks")
@@ -137,7 +137,7 @@ export function GuidedLearningStepFlow({
         }
       });
     return () => { cancelled = true; };
-  }, [userId, courseId, weekNumber, exampleIndex, step.step_index, onOpenVerifyModal]);
+  }, [userId, courseId, weekNumber, exampleIndex, step.step_index, onOpenVerifyModal, showPin]);
 
   async function pinStumble(note: string | null = null) {
     if (hasPinned || pinBusy) return;
@@ -174,7 +174,7 @@ export function GuidedLearningStepFlow({
       if (requestVersion !== conversationVersionRef.current) return;
       const { conversation_token, ...reply } = response;
       setTutorSession((current) => ({ turns: [...current.turns, { question: text, reply }].slice(-MAX_STORED_TURNS), conversationToken: conversation_token }));
-      if (!hasPinned) setSuggestedPinReason(pinSuggestion([...turns.map(turn => turn.question), text]));
+      if (showPin && !hasPinned) setSuggestedPinReason(pinSuggestion([...turns.map(turn => turn.question), text]));
     } catch (cause) {
       if (requestVersion !== conversationVersionRef.current) return;
       setQuestion(text);
@@ -203,7 +203,7 @@ export function GuidedLearningStepFlow({
     setSuggestedPinReason(null);
   }
 
-  async function saveCheck(status: Exclude<CheckStatus, null>, nextChoice: typeof choice = choice) {
+  async function saveCheck(status: Exclude<CheckStatus, null>) {
     if (status !== "skipped" && !reflection.trim()) return;
     setBusy(true);
     setError(null);
@@ -214,7 +214,6 @@ export function GuidedLearningStepFlow({
       setCheckId(result.id);
       setReservedQuestionId(result.reserved_question_id);
       setCheckStatus(status);
-      setChoice(nextChoice);
       if (status === "self_checked") setShowExplanation(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save your reflection.");
@@ -229,24 +228,19 @@ export function GuidedLearningStepFlow({
         <p className="text-label-sm font-semibold text-brand-navy">Step {stepNumber} of {totalSteps} · {step.label || "Worked Step"}</p>
         <p className="text-label-sm text-ink-muted">Week {weekNumber} · {courseCode}</p>
       </div>
-      <button type="button" onClick={() => void pinStumble()} disabled={hasPinned || pinBusy}
+      {showPin && <button type="button" onClick={() => void pinStumble()} disabled={hasPinned || pinBusy}
         className="min-h-11 rounded border border-accent-amber px-3 py-2 text-label-sm font-semibold text-accent-amber disabled:opacity-60">
         {hasPinned ? "Pinned" : "I'm Stuck Here"} ({stumbles})
-      </button>
+      </button>}
     </div>
-    <p className="text-body-sm text-ink-primary"><strong>Problem: </strong><MathText text={problem} /></p>
-    {suggestedPinReason && !hasPinned && <div className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-ink-primary" role="group" aria-label="Suggested pin">
+    {showProblem && <p className="text-body-sm text-ink-primary"><strong>Problem: </strong><MathText text={problem} /></p>}
+    {showPin && suggestedPinReason && !hasPinned && <div className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-ink-primary" role="group" aria-label="Suggested pin">
       <p><strong>SabiOwl suggests pinning this step:</strong> {suggestedPinReason}</p>
       <p className="mt-1">A pin is recorded only if you confirm.</p>
       <div className="mt-2 flex gap-3"><button type="button" disabled={pinBusy} onClick={() => void pinStumble(suggestedPinReason)} className="min-h-10 rounded bg-brand-navy px-3 font-semibold text-white">Confirm pin</button><button type="button" onClick={() => setSuggestedPinReason(null)} className="min-h-10 font-semibold text-brand-navy underline">Dismiss</button></div>
     </div>}
-    {stumbles > 5 && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-2 text-label-sm text-accent-amber">Common sticking point · {stumbles} students pinned this step</p>}
+    {showPin && stumbles > 5 && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-2 text-label-sm text-accent-amber">Common sticking point · {stumbles} students pinned this step</p>}
     <div className="overflow-x-auto rounded border border-divider bg-canvas p-3 text-center"><MathText text={step.expression_latex} block /></div>
-    {hasNextStep && <div>
-      <button type="button" onClick={onNextStep} disabled={needsCheckpoint && checkStatus !== "self_checked" && checkStatus !== "skipped" && !passed}
-        className="min-h-11 w-full rounded bg-brand-navy px-4 text-label-sm font-semibold text-white shadow-sm hover:bg-brand-navy/90 disabled:opacity-50">Reveal next step →</button>
-      {needsCheckpoint && checkStatus !== "self_checked" && checkStatus !== "skipped" && !passed && <p className="mt-1 text-label-sm text-ink-muted">Complete the Explain It Back check below to continue.</p>}
-    </div>}
     {step.chalk_prompt && <p className="text-body-sm font-semibold text-ink-primary"><MathText text={step.chalk_prompt} /></p>}
     {(!needsCheckpoint || showExplanation || passed) && <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>}
     {needsCheckpoint && !showExplanation && !passed && <button type="button" onClick={() => setShowExplanation(true)} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show me the explanation</button>}
@@ -263,32 +257,29 @@ export function GuidedLearningStepFlow({
       <h3 className="text-body-sm font-bold text-brand-navy">Explain It Back</h3>
       {passed ? <p className="text-body-sm font-semibold text-brand-teal">Fresh question passed · this step is verified.</p> : <>
         <label className="block text-label-sm font-semibold text-ink-primary">Your reasoning
-          <textarea rows={3} value={reflection} disabled={checkStatus !== null} onChange={(event) => setReflection(event.target.value)}
-            placeholder={step.chalk_prompt ?? "Explain the next move in your own words."}
+          <textarea rows={3} value={reflection} disabled={checkStatus !== null} onChange={(event) => { setReflection(event.target.value); onDraftChange?.(event.target.value); }}
+            placeholder={step.chalk_prompt ?? "Explain this move in your own words."}
             className="mt-1 block w-full rounded border border-divider bg-paper p-3 text-body-sm disabled:bg-canvas" />
         </label>
         {checkStatus === null && <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" onClick={() => void saveCheck("skipped")} disabled={busy} className="min-h-11 text-label-sm font-semibold text-ink-secondary underline">Finish later</button>
-          <button type="button" onClick={() => void saveCheck("submitted")} disabled={busy || !reflection.trim()} className="min-h-11 rounded bg-brand-teal px-4 text-label-sm font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : "Submit Reflection"}</button>
+          <button type="button" onClick={() => void saveCheck("skipped")} disabled={busy} className="min-h-11 text-label-sm font-semibold text-ink-secondary underline">Save for later</button>
+          <button type="button" onClick={() => void saveCheck("submitted")} disabled={busy || !reflection.trim()} className="min-h-11 rounded bg-brand-teal px-4 text-label-sm font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : "Save and compare"}</button>
         </div>}
         {checkStatus === "skipped" && <div className="space-y-2">
           <p className="text-body-sm text-ink-secondary">Saved for later. Return to this step when you are ready to explain it.</p>
           <button type="button" onClick={() => setCheckStatus(null)} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Resume reflection</button>
         </div>}
         {(checkStatus === "submitted" || checkStatus === "self_checked") && <div className="space-y-3">
-          <p className="text-label-sm font-semibold text-ink-primary">Compare your answer with these two ideas:</p>
-          <ul className="list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">{comparison.map((item) => <li key={item}><MathText text={item} /></li>)}</ul>
-          {checkStatus === "submitted" ? <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void saveCheck("self_checked", "covered_both")} disabled={busy} className="min-h-11 rounded border border-brand-teal px-3 text-label-sm font-semibold text-brand-teal">I covered both</button>
-            <button type="button" onClick={() => void saveCheck("self_checked", "missed_idea")} disabled={busy} className="min-h-11 rounded border border-accent-amber px-3 text-label-sm font-semibold text-accent-amber">I missed an idea</button>
-          </div> : <p className="text-label-sm text-brand-teal">Self-check recorded{choice === "missed_idea" ? " · revisit the explanation before continuing" : ""}.</p>}
+          <p className="text-label-sm font-semibold text-ink-primary">Compare your reasoning with the worked explanation:</p>
+          <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>
+          {checkStatus === "submitted" ? <button type="button" onClick={() => void saveCheck("self_checked")} disabled={busy} className="min-h-11 rounded border border-brand-teal px-3 text-label-sm font-semibold text-brand-teal">I compared my reasoning</button> : <p className="text-label-sm text-brand-teal">Self-check recorded. A fresh question, when available, tests your understanding separately.</p>}
           {checkStatus === "self_checked" && checkId && reservedQuestionId && <button type="button" onClick={() => onOpenVerifyModal(checkId)} className="min-h-11 w-full rounded bg-brand-navy px-4 text-label-sm font-semibold text-white">Try a fresh question →</button>}
           {checkStatus === "self_checked" && !reservedQuestionId && <p className="text-label-sm text-ink-secondary">No fresh question is available for this step yet. Revisit the worked example and check back later.</p>}
-          {checkStatus === "self_checked" && <button type="button" onClick={() => void saveCheck("skipped")} disabled={busy} className="min-h-11 text-label-sm font-semibold text-ink-secondary underline">Finish later</button>}
         </div>}
       </>}
     </div>}
-    <div className="overflow-hidden rounded-lg border border-divider" aria-label="SabiOwl tutor chat">
+    {hasNextStep && <div className="border-t border-divider pt-3"><button type="button" onClick={onNextStep} className="min-h-11 w-full rounded bg-brand-navy px-4 text-label-sm font-semibold text-white shadow-sm hover:bg-brand-navy/90">Continue to step {stepNumber + 1} →</button><p className="mt-1 text-label-sm text-ink-muted">The explanation check is optional. You can return to this step later.</p></div>}
+    <details className="rounded-lg border border-divider"><summary className="cursor-pointer p-3 text-body-sm font-semibold text-brand-navy">Ask SabiOwl about this step</summary><div className="overflow-hidden border-t border-divider" aria-label="SabiOwl tutor chat">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider bg-canvas px-3 py-1.5">
         <h3 className="text-body-sm font-bold text-brand-navy">{hasConversation ? "Conversation with SabiOwl" : "Ask SabiOwl about this step"}</h3>
         <div className="flex flex-wrap items-center gap-3">
@@ -324,7 +315,7 @@ export function GuidedLearningStepFlow({
         {voice.error && <p role="status" className="text-label-sm text-ink-secondary">{voice.error}</p>}
         {tutorError && <p role="alert" className="text-label-sm font-semibold text-alert-crimson">{tutorError}</p>}
       </div>
-    </div>
+    </div></details>
     {error && <p role="alert" className="border-l-[3px] border-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
     {hasPreviousStep && <div className="flex flex-wrap gap-2">
       {hasPreviousStep && <button type="button" onClick={onPreviousStep} className="min-h-11 flex-1 rounded border border-divider px-4 text-label-sm font-semibold text-ink-secondary">← Previous step</button>}

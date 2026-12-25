@@ -42,3 +42,9 @@ supabase secrets set GEMINI_API_KEY=your_key
 ```
 
 `GEMINI_MODEL` is optional. If the key is absent or the model request fails, the chat shows that SabiOwl is unavailable and keeps the student's question for a retry. Tutor replies stream from Gemini through the Edge Function into the chat; concise Markdown and `$...$`/`$$...$$` math render in the tutor bubble with the app's existing KaTeX support. Tutor conversations use Gemini's stateful Interactions API; a signed continuation token and up to 50 visible turns are kept in browser session storage for the current step, not in the database. **Reset conversation** clears that browser session data and starts a new provider conversation on the next question. Gemini retains stored interactions according to its own retention policy. Provider keys belong in Supabase secrets, never in `VITE_` variables.
+
+## Study Hub teaching and readings
+
+The Study Hub renders the existing `blueprint_weeks.worked_examples_json` as one step at a time. Reflection checks use the existing `record_chalk_check` RPC; an available fresh question uses the existing step verification flow. Completing either check does not mark a week studied. The student controls that status separately.
+
+Links to relevant OpenStax sections for MTH 101 Weeks 1–10 are curated in `src/lib/openStaxReadings.ts`. They are external, supplementary readings; the school's LMS remains the authority for assigned material. The links are stored in code, not in Supabase. No OpenStax textbook content is copied into the app. Weeks without a reviewed match show no textbook link.

@@ -1,0 +1,54 @@
+import { useState } from 'react'
+import { MathText } from '../MathText'
+import { GuidedLearningStepFlow } from './GuidedLearningStepFlow'
+import { VerifyStepFocusModal } from './VerifyStepFocusModal'
+import { parseWorkedExamples } from '../../lib/workedExamples'
+import type { BlueprintWeekRow } from '../../types/database'
+
+export function WorkedExampleLesson({ week, courseCode, courseId, userId }: {
+  week: BlueprintWeekRow
+  courseCode: string
+  courseId: string
+  userId: string
+}) {
+  const examples = parseWorkedExamples(week.worked_examples_json)
+  const [exampleIndex, setExampleIndex] = useState(0)
+  const [stepIndex, setStepIndex] = useState(0)
+  const [verifyCheckId, setVerifyCheckId] = useState<string | null>(null)
+  const [checkVersion, setCheckVersion] = useState(0)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const example = examples[exampleIndex]
+  const step = example?.steps[stepIndex]
+  if (!example || !step) return <section className="rounded-lg border border-divider bg-canvas p-4"><h3 className="text-title-md font-bold text-ink-primary">Worked example</h3><p className="mt-2 text-body-sm text-ink-secondary">A reviewed worked example is not available for this week yet. Use the course outline and practice when ready.</p></section>
+
+  const draftKey = `${exampleIndex}:${step.step_index}`
+  return <section id="worked-example" className="scroll-mt-24 space-y-4" aria-label="Worked example lesson">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Learn with a worked example</p><h3 className="mt-1 text-headline-md font-bold text-ink-primary">{example.title}</h3><p className="mt-1 text-body-sm text-ink-secondary">Follow one move at a time. Explain it back when a check appears, then try a fresh question if one is available.</p></div>{examples.length > 1 && <label className="text-label-sm font-semibold text-ink-primary">Choose an example<select value={exampleIndex} onChange={(event) => { setExampleIndex(Number(event.target.value)); setStepIndex(0); setVerifyCheckId(null) }} className="mt-1 block min-h-10 rounded border border-divider bg-paper px-2 text-body-sm">{examples.map((item, index) => <option key={`${item.title}:${index}`} value={index}>{item.title}</option>)}</select></label>}</div>
+    <div className="rounded-lg border-l-[3px] border-brand-navy bg-canvas p-4"><p className="text-label-sm font-bold text-brand-navy">The problem</p><p className="mt-2 text-body-md text-ink-primary"><MathText text={example.problem} /></p></div>
+    <ol className="flex flex-wrap gap-2" aria-label="Example steps">{example.steps.map((item, index) => <li key={`${item.step_index}:${index}`} aria-current={index === stepIndex ? 'step' : undefined} className={`rounded-full border px-3 py-1.5 text-label-sm font-semibold ${index === stepIndex ? 'border-brand-navy bg-brand-navy text-white' : 'border-divider bg-paper text-ink-secondary'}`}>Step {index + 1}</li>)}</ol>
+    <GuidedLearningStepFlow
+      key={`${courseId}:${week.week_number}:${exampleIndex}:${step.step_index}:${checkVersion}`}
+      courseCode={courseCode}
+      courseId={courseId}
+      userId={userId}
+      weekNumber={week.week_number}
+      exampleIndex={exampleIndex}
+      step={step}
+      problem={example.problem}
+      showProblem={false}
+      showPin={false}
+      draft={drafts[draftKey]}
+      onDraftChange={(value) => setDrafts((current) => ({ ...current, [draftKey]: value }))}
+      stepNumber={stepIndex + 1}
+      totalSteps={example.steps.length}
+      isLastStep={stepIndex === example.steps.length - 1}
+      hasPreviousStep={stepIndex > 0}
+      onPreviousStep={() => setStepIndex((value) => Math.max(0, value - 1))}
+      hasNextStep={stepIndex < example.steps.length - 1}
+      onNextStep={() => setStepIndex((value) => Math.min(example.steps.length - 1, value + 1))}
+      stumbleCount={0}
+      onOpenVerifyModal={setVerifyCheckId}
+    />
+    {verifyCheckId && <VerifyStepFocusModal checkId={verifyCheckId} courseCode={courseCode} isOpen onSuccess={() => setCheckVersion((value) => value + 1)} onClose={() => setVerifyCheckId(null)} />}
+  </section>
+}
