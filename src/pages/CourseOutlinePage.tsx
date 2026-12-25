@@ -5,6 +5,7 @@ import { useAuth } from '../context/useAuth'
 import { useCourses } from '../context/useCourses'
 import { fetchSchoolCalendar } from '../lib/academicCalendar'
 import { loadStudentWeekState } from '../lib/studentWeekState'
+import { blueprintFocusWeek } from '../lib/blueprintFocus'
 import { supabase } from '../lib/supabase'
 import type { BlueprintWeekRow, StudentWeekProgressRow } from '../types/database'
 
@@ -19,6 +20,8 @@ export function CourseOutlinePage() {
   const [loaded, setLoaded] = useState(false)
   const [calendarMissing, setCalendarMissing] = useState(false)
   const selected = week ? weeks.find((item) => item.week_number === Number(week)) : null
+  const focusWeek = blueprintFocusWeek(weeks.map((item) => item.week_number), progress)
+  const studyUrl = `/course/${encodeURIComponent(course?.code ?? code)}/study${focusWeek ? `?week=${focusWeek}` : ''}`
 
   useEffect(() => {
     if (!course?.id || !user?.id || !profile?.institution_id) return
@@ -35,7 +38,7 @@ export function CourseOutlinePage() {
   }, [course?.id, user?.id, profile?.institution_id])
 
   return <div className="space-y-5">
-    <header className="border-b border-divider pb-4"><Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link><h1 className="mt-2 text-headline-lg font-bold text-ink-primary">{course?.code ?? code} · {selected ? `Week ${selected.week_number}` : 'Weekly outline'}</h1><p className="text-body-sm text-ink-secondary">{selected?.title ?? course?.title}</p><div className="mt-3 flex flex-wrap gap-4 text-label-sm font-semibold"><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/study`} className="text-brand-navy underline">Open Study Hub →</Link><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/insights`} className="text-brand-navy underline">Course insights →</Link></div></header>
+    <header className="border-b border-divider pb-4"><Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link><h1 className="mt-2 text-headline-lg font-bold text-ink-primary">{course?.code ?? code} · {selected ? `Week ${selected.week_number}` : 'Weekly outline'}</h1><p className="text-body-sm text-ink-secondary">{selected?.title ?? course?.title}</p><div className="mt-4 flex flex-wrap gap-2 text-label-sm font-semibold"><Link to={studyUrl} className="inline-flex min-h-10 items-center rounded bg-brand-navy px-4 py-2 text-white hover:bg-brand-navy-hover">{focusWeek ? `Open Week ${focusWeek} in Study Hub` : 'Open Study Hub'}</Link><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/insights`} className="inline-flex min-h-10 items-center rounded border border-brand-navy bg-paper px-4 py-2 text-brand-navy hover:bg-row-hover">Course insights</Link></div></header>
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
     {calendarMissing && <p role="alert" className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-ink-primary">Your school calendar is missing, so study progress cannot be shown. <Link to="/support" className="font-semibold text-brand-navy underline">Contact support</Link>.</p>}
     {!course && <p role="alert" className="text-body-sm text-alert-crimson">This course is unavailable for your account. <Link to="/onboarding" className="underline">Check Study Preferences</Link>.</p>}

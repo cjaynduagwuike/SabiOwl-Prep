@@ -33,9 +33,11 @@ interface Props {
 }
 
 type CheckStatus = "submitted" | "self_checked" | "skipped" | null;
+type ExplanationFeedback = { verdict: 'aligned' | 'partly_aligned' | 'needs_revision' | 'uncertain'; feedback: string; key_idea: string; next_step: string };
 type TutorTurn = { question: string; reply: Omit<TutorReply, "conversation_token"> };
 type TutorSession = { turns: TutorTurn[]; conversationToken: string | null };
 const MAX_STORED_TURNS = 50;
+const feedbackEnabled = import.meta.env.VITE_EXPLANATION_FEEDBACK_ENABLED === 'true';
 
 export function TutorRichText({ text }: { text: string }) {
   const normalized = text.replace(/\\\(/g, "$").replace(/\\\)/g, "$").replace(/\\\[/g, "$$").replace(/\\\]/g, "$$");
@@ -76,6 +78,9 @@ export function GuidedLearningStepFlow({
   const [passed, setPassed] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<ExplanationFeedback | null>(null);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
@@ -202,6 +207,20 @@ export function GuidedLearningStepFlow({
     setSuggestedPinReason(null);
   }
 
+  async function checkExplanation(text: string) {
+    setFeedbackBusy(true);
+    setFeedbackError(null);
+    try {
+      const { data, error: checkError } = await supabase.functions.invoke<ExplanationFeedback>('check-explanation', {
+        body: { course_id: courseId, week_number: weekNumber, example_index: exampleIndex, step_index: step.step_index, reflection_text: text },
+      });
+      if (checkError || !data || !['aligned', 'partly_aligned', 'needs_revision', 'uncertain'].includes(data.verdict)) throw checkError ?? new Error('Invalid feedback');
+      setFeedback(data);
+    } catch {
+      setFeedbackError('Feedback is unavailable right now. Your explanation was saved; you can retry.');
+    } finally { setFeedbackBusy(false); }
+  }
+
   async function saveCheck(status: Exclude<CheckStatus, null>) {
     if (status !== "skipped" && !reflection.trim()) return;
     setBusy(true);
@@ -214,6 +233,7 @@ export function GuidedLearningStepFlow({
       setReservedQuestionId(result.reserved_question_id);
       setCheckStatus(status);
       if (status === "self_checked") setShowExplanation(true);
+      if (status === "submitted" && feedbackEnabled) void checkExplanation(reflection.trim());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save your reflection.");
     } finally {
@@ -240,19 +260,15 @@ export function GuidedLearningStepFlow({
     </div>}
     <div className="overflow-x-auto rounded border border-divider bg-canvas p-3 text-center"><MathText text={step.expression_latex} block /></div>
     {step.chalk_prompt && <p className="text-body-sm font-semibold text-ink-primary"><MathText text={step.chalk_prompt} /></p>}
-    {(!needsCheckpoint || showExplanation || passed) && <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>}
-    {needsCheckpoint && !showExplanation && !passed && <button type="button" onClick={() => setShowExplanation(true)} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show me the explanation</button>}
-    {step.trap_note && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber"><strong>Trap: </strong><MathText text={step.trap_note} /></p>}
-    {approvedNote && <div className="border-l-[3px] border-brand-teal bg-badge-fill p-3 text-body-sm text-badge-ink">
-      <p className="mb-1 text-label-sm font-bold">{approvedNote.isAdminVerified ? "Admin Verified Note" : "Curated Sample Note"}</p>
-      <MathText text={approvedNote.text} />
-    </div>}
-    {localSessionPreviewNote && <div className="border-l-[3px] border-ink-muted bg-canvas p-3 text-body-sm text-ink-secondary">
-      <p className="mb-1 text-label-sm font-bold">Unpublished Demo Preview (Local Session Only)</p>
-      <MathText text={localSessionPreviewNote} />
-    </div>}
+    {(!needsCheckpoint || passed || (showExplanation && checkStatus === null)) && <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>}
+    {needsCheckpoint && !showExplanation && !passed && checkStatus === null && <button type="button" onClick={() => setShowExplanation(true)} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show reviewed explanation</button>}
+    {(step.trap_note || approvedNote || localSessionPreviewNote) && <details className="rounded border border-divider bg-canvas p-3 text-body-sm"><summary className="cursor-pointer font-semibold text-brand-navy">More help for this step{approvedNote ? ' · reviewed note available' : ''}</summary><div className="mt-3 space-y-3">
+      {step.trap_note && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-3 text-accent-amber"><strong>Common trap: </strong><MathText text={step.trap_note} /></p>}
+      {approvedNote && <div className="border-l-[3px] border-brand-teal bg-badge-fill p-3 text-badge-ink"><p className="mb-1 font-bold">{approvedNote.isAdminVerified ? "Admin Verified Note" : "Curated Sample Note"}</p><MathText text={approvedNote.text} /></div>}
+      {localSessionPreviewNote && <div className="border-l-[3px] border-ink-muted bg-canvas p-3 text-ink-secondary"><p className="mb-1 font-bold">Unpublished Demo Preview (Local Session Only)</p><MathText text={localSessionPreviewNote} /></div>}
+    </div></details>}
     {needsCheckpoint && <div className="space-y-3 border-t border-divider pt-3">
-      <h3 className="text-body-sm font-bold text-brand-navy">Explain It Back</h3>
+      <div><h3 className="text-body-sm font-bold text-brand-navy">Explain It Back</h3><p className="text-label-sm text-ink-muted">Describe this move in your own words. {feedbackEnabled ? 'Your answer and this reviewed step are sent to Google for feedback; ' : 'Compare with the reviewed explanation; '}a fresh question checks your answer separately.</p></div>
       {passed ? <p className="text-body-sm font-semibold text-brand-teal">Fresh question passed · this step is verified.</p> : <>
         <label className="block text-label-sm font-semibold text-ink-primary">Your reasoning
           <textarea rows={3} value={reflection} disabled={checkStatus !== null} onChange={(event) => { setReflection(event.target.value); onDraftChange?.(event.target.value); }}
@@ -261,16 +277,19 @@ export function GuidedLearningStepFlow({
         </label>
         {checkStatus === null && <div className="flex flex-wrap justify-end gap-3">
           <button type="button" onClick={() => void saveCheck("skipped")} disabled={busy} className="min-h-11 text-label-sm font-semibold text-ink-secondary underline">Save for later</button>
-          <button type="button" onClick={() => void saveCheck("submitted")} disabled={busy || !reflection.trim()} className="min-h-11 rounded bg-brand-teal px-4 text-label-sm font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : "Save and compare"}</button>
+          <button type="button" onClick={() => void saveCheck("submitted")} disabled={busy || reflection.trim().length < 10} className="min-h-11 rounded bg-brand-teal px-4 text-label-sm font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : feedbackEnabled ? "Save and get feedback" : "Save and compare"}</button>
         </div>}
         {checkStatus === "skipped" && <div className="space-y-2">
           <p className="text-body-sm text-ink-secondary">Saved for later. Return to this step when you are ready to explain it.</p>
           <button type="button" onClick={() => setCheckStatus(null)} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Resume reflection</button>
         </div>}
         {(checkStatus === "submitted" || checkStatus === "self_checked") && <div className="space-y-3">
-          <p className="text-label-sm font-semibold text-ink-primary">Compare your reasoning with the worked explanation:</p>
-          <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>
-          {checkStatus === "submitted" ? <button type="button" onClick={() => void saveCheck("self_checked")} disabled={busy} className="min-h-11 rounded border border-brand-teal px-3 text-label-sm font-semibold text-brand-teal">I compared my reasoning</button> : <p className="text-label-sm text-brand-teal">Self-check recorded. A fresh question, when available, tests your understanding separately.</p>}
+          {feedbackEnabled && feedbackBusy && <p role="status" className="text-label-sm text-ink-secondary">Checking your reasoning against this step…</p>}
+          {feedbackEnabled && feedback && <div className="rounded border border-badge-border bg-badge-fill p-3 text-body-sm text-badge-ink" role="status"><p className="font-bold">{feedback.verdict === 'aligned' ? 'Looks aligned with this step' : feedback.verdict === 'partly_aligned' ? 'Partly aligned' : feedback.verdict === 'needs_revision' ? 'Revise this explanation' : 'Needs a closer look'}</p><p className="mt-1">{feedback.feedback}</p><p className="mt-2"><strong>Key idea:</strong> {feedback.key_idea}</p><p className="mt-1"><strong>Next:</strong> {feedback.next_step}</p><p className="mt-2 text-label-sm">AI feedback can be mistaken. Use the reviewed explanation and a fresh question to check your understanding.</p></div>}
+          {feedbackEnabled && feedbackError && <p role="alert" className="text-label-sm text-alert-crimson">{feedbackError}</p>}
+          {feedbackEnabled && !feedback && !feedbackBusy && <button type="button" onClick={() => void checkExplanation(reflection.trim())} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">{feedbackError ? 'Retry feedback' : 'Get feedback on my reasoning'}</button>}
+          <details open={!feedbackEnabled} className="rounded border border-divider bg-canvas p-3 text-body-sm text-ink-secondary"><summary className="cursor-pointer font-semibold text-brand-navy">Compare with the reviewed explanation</summary><p className="mt-2"><MathText text={step.explanation_text} /></p></details>
+          {checkStatus === "submitted" ? <button type="button" onClick={() => void saveCheck("self_checked")} disabled={busy} className="min-h-11 rounded border border-brand-teal px-3 text-label-sm font-semibold text-brand-teal">I compared my reasoning</button> : <p className="text-label-sm text-brand-teal">Comparison saved. A fresh question, when available, tests your understanding separately.</p>}
           {checkStatus === "self_checked" && checkId && reservedQuestionId && <button type="button" onClick={() => onOpenVerifyModal(checkId)} className="min-h-11 w-full rounded bg-brand-navy px-4 text-label-sm font-semibold text-white">Try a fresh question →</button>}
           {checkStatus === "self_checked" && !reservedQuestionId && <p className="text-label-sm text-ink-secondary">No fresh question is available for this step yet. Revisit the worked example and check back later.</p>}
         </div>}

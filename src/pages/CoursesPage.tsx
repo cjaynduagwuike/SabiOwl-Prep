@@ -85,9 +85,34 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
 
 export function CoursesPage() {
   const { user, profile } = useAuth();
-  const { availableCourses, selectedCourses, activeCourse, loading, error } = useCourses();
+  const { availableCourses, selectedCourses, activeCourse, loading, error, selectCourses } = useCourses();
   const [statuses, setStatuses] = useState<Record<string, CourseStatus>>({});
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [publishedCourseIds, setPublishedCourseIds] = useState<string[]>([]);
+  const [addingCourseId, setAddingCourseId] = useState<string | null>(null);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (availableCourses.length === 0) return;
+    let cancelled = false;
+    void supabase.from('blueprint_weeks').select('course_id').in('course_id', availableCourses.map((course) => course.id)).eq('is_published', true)
+      .then(({ data, error: loadError }) => {
+        if (cancelled) return;
+        if (loadError) { setSelectionError('Available courses could not be loaded.'); return; }
+        setPublishedCourseIds([...new Set((data ?? []).map((row) => row.course_id))]);
+      });
+    return () => { cancelled = true; };
+  }, [availableCourses]);
+
+  async function addCourse(courseId: string) {
+    setAddingCourseId(courseId);
+    setSelectionError(null);
+    try { await selectCourses([...selectedCourses.map((course) => course.id), courseId]); }
+    catch (cause) { setSelectionError(cause instanceof Error ? cause.message : 'Could not add this course.'); }
+    finally { setAddingCourseId(null); }
+  }
+
+  const addableCourses = availableCourses.filter((course) => publishedCourseIds.includes(course.id) && !selectedCourses.some((selected) => selected.id === course.id));
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
@@ -120,6 +145,7 @@ export function CoursesPage() {
       </header>
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
       {statusError && <p role="alert" className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-accent-amber">{statusError}</p>}
+      {selectionError && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{selectionError}</p>}
       {loading ? (
         <p role="status" className="text-body-md text-ink-secondary">Loading your courses…</p>
       ) : selectedCourses.length === 0 ? (
@@ -131,7 +157,7 @@ export function CoursesPage() {
       ) : (
         <section aria-label="Enrolled course grid" className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} />)}
-          {COMING_SOON_COURSES.filter(({ code }) => !selectedCourses.some((course) => course.code === code)).map((planned) => {
+          {COMING_SOON_COURSES.filter(({ code }) => !availableCourses.some((course) => course.code === code && publishedCourseIds.includes(course.id))).map((planned) => {
             const catalogCourse = availableCourses.find((course) => course.code === planned.code);
             return (
             <article key={planned.code} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-canvas p-4">
@@ -141,6 +167,7 @@ export function CoursesPage() {
           );})}
         </section>
       )}
+      {!loading && addableCourses.length > 0 && <section aria-label="Add courses" className="rounded-lg border border-divider bg-paper p-4"><h2 className="text-title-md font-bold text-ink-primary">Add a course</h2><p className="mt-1 text-body-sm text-ink-secondary">Available for your department and level, with published study weeks.</p><ul className="mt-3 space-y-2">{addableCourses.map((course) => <li key={course.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-divider p-3"><div><strong className="text-body-sm text-ink-primary">{course.code}</strong><p className="text-label-sm text-ink-secondary">{course.title}</p></div><button type="button" disabled={Boolean(addingCourseId)} onClick={() => void addCourse(course.id)} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white disabled:opacity-60">{addingCourseId === course.id ? 'Adding…' : 'Add course'}</button></li>)}</ul></section>}
     </div>
   );
 }
