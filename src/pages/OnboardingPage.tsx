@@ -495,8 +495,8 @@ export function OnboardingPage() {
             </legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {([
-                { value: 'week_by_week', title: 'Week by Week', description: 'Follow your course in teaching order.' },
-                { value: 'recommended', title: 'Recommendations', description: 'Start with SabiOwl’s suggested topics.' },
+                { value: 'week_by_week', title: 'Week by Week', description: 'Start with your current course week, then follow unstudied weeks in order.' },
+                { value: 'recommended', title: 'Recommendations', description: 'Start with your current week; review flags and graded practice can change the order.' },
               ] as const).map((option) => (
                 <button
                   key={option.value}

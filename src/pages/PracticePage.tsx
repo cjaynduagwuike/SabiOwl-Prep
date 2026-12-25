@@ -23,6 +23,8 @@ import {
 } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
+import { notifyStudyChanged } from '../lib/studyRefresh';
+import { UpdatedStudyFocus } from '../components/practice/UpdatedStudyFocus';
 
 type PracticePhase =
   | { kind: "select" }
@@ -242,6 +244,7 @@ export function PracticePage() {
             submitResult.status === "expired" ? "Auto-submitted" : "Submitted",
           rows: reviewRows,
         });
+        notifyStudyChanged();
 
 
         if (course?.id && user?.id) {
@@ -505,6 +508,7 @@ export function PracticePage() {
           ) || (weakSpotCount ?? 0) > 0;
         return (
           <div className="space-y-6">
+            {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} />}
             <CalibrationSummaryPanel
               courseCode={course?.code ?? normalizedCode}
               mode={phase.mode}

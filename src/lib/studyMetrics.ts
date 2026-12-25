@@ -42,7 +42,7 @@ export function priorityForWeek(args: {
   cohortStudentCount?: number
 }): number {
   const { weekNumber, effectiveWeek: current, studied, goal, inAssessmentScope, evidence } = args
-  let score = !studied && weekNumber === current ? 50 : !studied && weekNumber < current ? 20 : !studied && weekNumber === current + 1 ? 5 : 0
+  let score = !studied && weekNumber === current ? 50 : !studied && weekNumber < current ? 20 : !studied && weekNumber > current ? Math.max(1, 6 - (weekNumber - current)) : 0
   if (goal === 'assessment' && inAssessmentScope) score += 70
   if (goal === 'catch_up' && !studied && weekNumber < current) score += 50
   if (args.courseRatedDifficult && !studied) score += 20

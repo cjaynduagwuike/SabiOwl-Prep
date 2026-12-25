@@ -5,6 +5,9 @@ import { useAuth } from '../context/useAuth'
 import { useCourses } from '../context/useCourses'
 import { currentSchoolWeek, fetchSchoolCalendar, schoolToday, type SchoolCalendar } from '../lib/academicCalendar'
 import { effectiveWeek, studiedProgress } from '../lib/studyMetrics'
+import { loadPracticeEvidence } from '../lib/practiceEvidence'
+import { rankStudyWeek, saveStudyPath, type StudyPath } from '../lib/studyFlow'
+import { notifyStudyChanged } from '../lib/studyRefresh'
 import { loadStudentWeekState, setCourseWeekOverride, setStudentWeekStatus, setWeekReviewFlag } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
 import type { BlueprintWeekRow, StudentCourseTermRow, StudentWeekProgressRow, StudentWeekReviewFlagRow } from '../types/database'
@@ -21,9 +24,15 @@ export function StudyHubPage() {
   const [progress, setProgress] = useState<StudentWeekProgressRow[]>([])
   const [flags, setFlags] = useState<StudentWeekReviewFlagRow[]>([])
   const [assessmentScopes, setAssessmentScopes] = useState<{ assessment_id: string; week_number: number }[]>([])
+  const [studyPath, setStudyPath] = useState<StudyPath>('week_by_week')
+  const [hasPreference, setHasPreference] = useState(false)
+  const [targetAssessmentId, setTargetAssessmentId] = useState<string | null>(null)
+  const [courseRatedDifficult, setCourseRatedDifficult] = useState(false)
+  const [practiceEvidence, setPracticeEvidence] = useState<Awaited<ReturnType<typeof loadPracticeEvidence>>>({})
   const [error, setError] = useState<string | null>(null)
   const [savingWeek, setSavingWeek] = useState<number | null>(null)
   const [savingFocus, setSavingFocus] = useState(false)
+  const [savingPath, setSavingPath] = useState(false)
   const [clockTime] = useState(() => new Date())
 
   useEffect(() => {
@@ -33,12 +42,17 @@ export function StudyHubPage() {
     const userId = user.id
     void (async () => {
       const school = await fetchSchoolCalendar(profile.institution_id!)
-      const [weekResult, scopeResult] = await Promise.all([
+      const [weekResult, scopeResult, evidence, preference, rating] = await Promise.all([
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
         supabase.from('assessment_week_scope').select('assessment_id,week_number').eq('course_id', courseId),
+        loadPracticeEvidence(userId, courseId),
+        school ? supabase.from('student_study_preferences').select('study_path,target_assessment_id').eq('user_id', userId).eq('term_id', school.term.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        school ? supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', school.term.id).eq('course_id', courseId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ])
       if (weekResult.error) throw weekResult.error
       if (scopeResult.error) throw scopeResult.error
+      if (preference.error) throw preference.error
+      if (rating.error) throw rating.error
       const state = school ? await loadStudentWeekState(userId, school.term.id, [courseId]) : null
       if (!cancelled) {
         setCalendar(school)
@@ -47,6 +61,11 @@ export function StudyHubPage() {
         setProgress(state?.progress ?? [])
         setFlags(state?.flags ?? [])
         setAssessmentScopes(scopeResult.data ?? [])
+        setPracticeEvidence(evidence)
+        setStudyPath(preference.data?.study_path ?? 'week_by_week')
+        setHasPreference(Boolean(preference.data))
+        setTargetAssessmentId(preference.data?.target_assessment_id ?? null)
+        setCourseRatedDifficult((rating.data?.rating ?? 0) >= 4)
       }
     })().catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'Study Hub could not load.') })
     return () => { cancelled = true }
@@ -55,6 +74,12 @@ export function StudyHubPage() {
   const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, schoolToday(clockTime, calendar.term.school_timezone)) : null
   const focusWeek = effectiveWeek(schoolWeek, term?.current_week_override ?? null)
   const counts = studiedProgress(weeks, progress, schoolWeek)
+  const rankedWeeks = weeks.map((week) => {
+    const status = progress.find((row) => row.week_number === week.week_number)?.status
+    const { score, reason } = rankStudyWeek({ path: studyPath, weekNumber: week.week_number, effectiveWeek: focusWeek, studied: status === 'studied', inAssessmentScope: assessmentScopes.some((scope) => scope.assessment_id === targetAssessmentId && scope.week_number === week.week_number), courseRatedDifficult, weekFlagged: flags.some((row) => row.week_number === week.week_number), evidence: practiceEvidence[week.week_number] })
+    return { week, score, reason }
+  }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.week.week_number - b.week.week_number)
+  const nextWeek = rankedWeeks[0]
   const requestedWeek = Number(searchParams.get('week'))
   const selectedWeek = weeks.find((week) => week.week_number === requestedWeek) ?? weeks.find((week) => week.week_number === focusWeek) ?? weeks[0]
   const selectedStatus = progress.find((row) => row.week_number === selectedWeek?.week_number)?.status ?? null
@@ -68,7 +93,9 @@ export function StudyHubPage() {
     setError(null)
     try {
       await setStudentWeekStatus({ userId: user.id, termId: calendar.term.id, institutionId: profile.institution_id, courseId: course.id, weekNumber, status })
+      setSearchParams({ week: String(weekNumber) })
       setProgress((current) => status === null ? current.filter((row) => row.week_number !== weekNumber) : [...current.filter((row) => row.week_number !== weekNumber), { user_id: user.id, term_id: calendar.term.id, course_id: course.id, week_number: weekNumber, status, marked_at: new Date().toISOString() }])
+      notifyStudyChanged()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save week status.') }
     finally { setSavingWeek(null) }
   }
@@ -80,6 +107,7 @@ export function StudyHubPage() {
     try {
       await setCourseWeekOverride({ userId: user.id, termId: calendar.term.id, institutionId: profile.institution_id, courseId: course.id, weekNumber })
       setTerm((current) => current ? { ...current, current_week_override: weekNumber } : { user_id: user.id, term_id: calendar.term.id, institution_id: profile.institution_id!, course_id: course.id, current_week_override: weekNumber, allocated_weekly_minutes: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      notifyStudyChanged()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not set course week.') }
     finally { setSavingFocus(false) }
   }
@@ -91,13 +119,29 @@ export function StudyHubPage() {
     try {
       await setWeekReviewFlag({ userId: user.id, termId: calendar.term.id, institutionId: profile.institution_id, courseId: course.id, weekNumber, flagged })
       setFlags((current) => flagged ? [...current, { user_id: user.id, term_id: calendar.term.id, course_id: course.id, week_number: weekNumber, flagged_at: new Date().toISOString() }] : current.filter((row) => row.week_number !== weekNumber))
+      notifyStudyChanged()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save review flag.') }
     finally { setSavingWeek(null) }
+  }
+
+  async function changeStudyPath(path: 'week_by_week' | 'recommended') {
+    if (!user?.id || !calendar || path === studyPath || savingPath) return
+    setSavingPath(true)
+    setError(null)
+    try {
+      await saveStudyPath(user.id, calendar.term.id, path, hasPreference)
+      setStudyPath(path)
+      setHasPreference(true)
+      notifyStudyChanged()
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save your study path.') }
+    finally { setSavingPath(false) }
   }
 
   return <div className="space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-divider pb-5"><div><Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">← All courses</Link><p className="mt-3 text-label-sm font-bold uppercase tracking-wide text-brand-teal">Study Hub</p><h1 className="mt-1 text-display-lg font-bold text-ink-primary">{course?.code ?? code}</h1><p className="mt-1 text-body-md text-ink-secondary">{course?.title} · Choose a week, find a learning source, and track your study.</p></div><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/insights`} className="inline-flex min-h-10 items-center gap-1 rounded border border-divider bg-paper px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">Course insights <MaterialIcon name="arrow_forward" className="text-[18px]" /></Link></header>
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4" aria-label="Choose your study path"><div><h2 className="text-title-md font-bold text-ink-primary">Study path</h2><p className="mt-1 text-body-sm text-ink-secondary">Week by Week follows the course. Recommendations respond to your review flags and graded practice.</p></div><div className="flex flex-wrap gap-2">{([{ value: 'week_by_week', label: 'Week by Week' }, { value: 'recommended', label: 'Recommendations' }] as const).map((option) => <button key={option.value} type="button" disabled={!calendar || savingPath} aria-pressed={studyPath === option.value} onClick={() => void changeStudyPath(option.value)} className={`min-h-10 rounded border px-3 py-2 text-label-sm font-semibold ${studyPath === option.value ? 'border-brand-navy bg-brand-navy text-white' : 'border-divider text-brand-navy hover:bg-row-hover'} disabled:opacity-60`}>{option.label}</button>)}</div></section>
+    {nextWeek && <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-navy bg-badge-fill p-4" aria-live="polite"><div><p className="text-label-sm font-bold uppercase text-brand-teal">{studyPath === 'week_by_week' ? 'Next in your weekly path' : 'Suggested next'}</p><p className="mt-1 text-body-md font-semibold text-ink-primary">Week {nextWeek.week.week_number}: {nextWeek.week.title}</p><p className="mt-1 text-body-sm text-ink-secondary">{nextWeek.reason}</p></div><button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Open suggested week</button></section>}
     <section className="grid gap-4 rounded-lg border border-divider bg-paper p-5 shadow-sm md:grid-cols-[1fr_auto]" aria-label="Study progress and course pace"><div><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Your study log</p><p className="mt-1 text-headline-md font-bold text-ink-primary">{counts.studied} of {counts.published} weeks marked studied</p><div className="mt-3 h-2 max-w-xl overflow-hidden rounded-full bg-divider" role="progressbar" aria-label="Weeks marked studied" aria-valuenow={counts.studied} aria-valuemin={0} aria-valuemax={Math.max(1, counts.published)}><div className="h-full rounded-full bg-brand-teal" style={{ width: `${counts.published ? counts.studied / counts.published * 100 : 0}%` }} /></div><p className="mt-2 text-label-sm text-ink-muted">{schoolWeek ? `${counts.dueStudied} of ${counts.due} weeks due at school pace · ` : ''}This records what you studied, not how well you know it.</p></div>{calendar && <label className="block min-w-[220px] text-label-sm font-semibold text-ink-primary">My course pace<select disabled={savingFocus} value={term?.current_week_override ?? ''} onChange={(event) => void changeFocus(event.target.value ? Number(event.target.value) : null)} className="mt-2 block min-h-10 w-full rounded border border-divider bg-paper px-3 py-2 text-body-sm"><option value="">School calendar{schoolWeek ? ` · Week ${schoolWeek}` : ''}</option>{weeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}</option>)}</select></label>}</section>
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(250px,320px)_minmax(0,1fr)]">
       <nav aria-label="Choose a study week" className="rounded-lg border border-divider bg-paper p-3 shadow-sm"><div className="px-2 pb-3"><h2 className="text-title-md font-bold text-ink-primary">Weekly topics</h2><p className="text-label-sm text-ink-secondary">Select a week to see its guide</p></div><ol className="max-h-[240px] space-y-1 overflow-y-auto lg:max-h-[650px]">{weeks.map((week) => { const status = progress.find((row) => row.week_number === week.week_number)?.status; const active = selectedWeek?.week_number === week.week_number; return <li key={week.id}><button type="button" aria-current={active ? 'step' : undefined} onClick={() => setSearchParams({ week: String(week.week_number) })} className={`flex w-full items-start gap-3 rounded p-3 text-left transition-colors ${active ? 'bg-brand-navy text-white' : 'hover:bg-row-hover'}`}><span className={`grid h-8 w-8 shrink-0 place-items-center rounded text-label-sm font-bold ${active ? 'bg-white/15' : 'bg-canvas text-brand-navy'}`}>{week.week_number}</span><span className="min-w-0 flex-1"><span className="block text-body-sm font-semibold leading-snug">{week.title}</span><span className={`mt-1 block text-label-sm ${active ? 'text-blue-100' : 'text-ink-muted'}`}>{week.week_number === focusWeek ? 'Current focus · ' : ''}{status === 'studied' ? 'Studied' : status === 'studying' ? 'Studying' : 'Not started'}</span></span>{status === 'studied' && <MaterialIcon name="check_circle" className={`shrink-0 text-[18px] ${active ? 'text-teal-200' : 'text-brand-teal'}`} />}</button></li> })}</ol>{!error && weeks.length === 0 && <p className="px-2 py-4 text-body-sm text-ink-secondary">Loading published weeks…</p>}</nav>
