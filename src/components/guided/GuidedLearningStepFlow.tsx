@@ -37,7 +37,7 @@ type ExplanationFeedback = { verdict: 'aligned' | 'partly_aligned' | 'needs_revi
 type TutorTurn = { question: string; reply: Omit<TutorReply, "conversation_token"> };
 type TutorSession = { turns: TutorTurn[]; conversationToken: string | null };
 const MAX_STORED_TURNS = 50;
-const feedbackEnabled = import.meta.env.VITE_EXPLANATION_FEEDBACK_ENABLED === 'true';
+const feedbackEnabled = import.meta.env.VITE_EXPLANATION_FEEDBACK_ENABLED !== 'false';
 
 export function TutorRichText({ text }: { text: string }) {
   const normalized = text.replace(/\\\(/g, "$").replace(/\\\)/g, "$").replace(/\\\[/g, "$$").replace(/\\\]/g, "$$");
