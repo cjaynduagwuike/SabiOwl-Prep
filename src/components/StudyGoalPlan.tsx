@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { allocateGoalBudget } from '../lib/goalBudget'
+import { allocateCourseMinutes } from '../lib/courseBudget'
 import { notifyStudyChanged } from '../lib/studyRefresh'
 import { supabase } from '../lib/supabase'
 import type { SchoolCalendar } from '../lib/academicCalendar'
@@ -8,13 +9,13 @@ import type { StudentWeekProgressRow } from '../types/database'
 
 type GoalPath = 'assessment_prep' | 'catch_up'
 
-export function StudyGoalPlan({ calendar, courseCode, userId, focusWeek, publishedWeekNumbers, selectedCourseCount, progress, scopes, initialPath, initialAssessmentId, initialMinutes, weeklyBudgetHours, hasPreference, onSaved }: {
+export function StudyGoalPlan({ calendar, courseCode, userId, focusWeek, publishedWeekNumbers, selectedCourseCodes, progress, scopes, initialPath, initialAssessmentId, initialMinutes, weeklyBudgetHours, hasPreference, onSaved }: {
   calendar: SchoolCalendar
   courseCode: string
   userId: string
   focusWeek: number
   publishedWeekNumbers: number[]
-  selectedCourseCount: number
+  selectedCourseCodes: string[]
   progress: StudentWeekProgressRow[]
   scopes: { assessment_id: string; week_number: number }[]
   initialPath: string
@@ -38,7 +39,7 @@ export function StudyGoalPlan({ calendar, courseCode, userId, focusWeek, publish
   const unstudied = [...new Set(targetWeeks)].filter((number) => !studied.has(number))
   const minutes = Number(hours) * 60
   const validBudget = Number.isInteger(minutes) && minutes >= 30 && minutes <= 2400 && minutes % 30 === 0
-  const courseMinutes = validBudget ? Math.floor(minutes / Math.max(1, selectedCourseCount) / 30) * 30 : 0
+  const courseMinutes = validBudget ? allocateCourseMinutes(selectedCourseCodes, minutes)[courseCode] ?? 0 : 0
   const plan = allocateGoalBudget(unstudied, courseMinutes)
   const uncovered = plan.allocations.filter((item) => item.minutes === 0).map((item) => item.weekNumber)
 
@@ -70,7 +71,7 @@ export function StudyGoalPlan({ calendar, courseCode, userId, focusWeek, publish
     {goal === 'assessment_prep' && selectedAssessment && <p className="text-body-sm text-ink-secondary">{selectedAssessment.name} covers Weeks {targetWeeks.join(', ')}. School deadline: {selectedAssessment.deadline_on ?? 'not announced'}.</p>}
     {goal === 'catch_up' && <p className="text-body-sm text-ink-secondary">Catch-up scope: weeks before your current course Week {focusWeek} that you have not marked studied.</p>}
     {!validBudget && <p role="alert" className="text-body-sm text-alert-crimson">Choose 0.5 to 40 hours in half-hour steps.</p>}
-    {validBudget && <div className="rounded border border-divider bg-canvas p-3"><h3 className="text-body-sm font-bold text-ink-primary">Suggested 30-minute blocks for {courseCode}</h3>{selectedCourseCount > 1 && <p className="mt-1 text-label-sm text-ink-secondary">Equal share across {selectedCourseCount} selected courses: {courseMinutes} of {minutes} minutes for this course, rounded down to full blocks.</p>}{unstudied.length ? <ul className="mt-2 grid gap-2 sm:grid-cols-2">{plan.allocations.map((item) => <li key={item.weekNumber} className="flex items-center justify-between gap-2 text-body-sm"><Link to={`/course/${encodeURIComponent(courseCode)}/study?week=${item.weekNumber}`} className="font-semibold text-brand-navy underline">Week {item.weekNumber}</Link><span>{item.minutes ? `${item.minutes} min` : 'No block allocated'}</span></li>)}</ul> : <p className="mt-2 text-body-sm text-ink-secondary">All weeks in this goal are marked studied. You can revisit any week for practice.</p>}{uncovered.length > 0 && <p className="mt-3 text-body-sm font-semibold text-accent-amber">This budget leaves Weeks {uncovered.join(', ')} without a study block for {courseCode}. Increase it or focus on fewer weeks.</p>}<p className="mt-2 text-label-sm text-ink-muted">These are time allocations you can change. A study block does not mark a week studied or guarantee coverage.</p></div>}
+    {validBudget && <div className="rounded border border-divider bg-canvas p-3"><h3 className="text-body-sm font-bold text-ink-primary">Suggested 30-minute blocks for {courseCode}</h3>{selectedCourseCodes.length > 1 && <p className="mt-1 text-label-sm text-ink-secondary">Equal share across {selectedCourseCodes.length} selected courses: {courseMinutes} of {minutes} minutes for this course. The weekly plan uses full 30-minute blocks.</p>}{unstudied.length ? <ul className="mt-2 grid gap-2 sm:grid-cols-2">{plan.allocations.map((item) => <li key={item.weekNumber} className="flex items-center justify-between gap-2 text-body-sm"><Link to={`/course/${encodeURIComponent(courseCode)}/study?week=${item.weekNumber}`} className="font-semibold text-brand-navy underline">Week {item.weekNumber}</Link><span>{item.minutes ? `${item.minutes} min` : 'No block allocated'}</span></li>)}</ul> : <p className="mt-2 text-body-sm text-ink-secondary">All weeks in this goal are marked studied. You can revisit any week for practice.</p>}{uncovered.length > 0 && <p className="mt-3 text-body-sm font-semibold text-accent-amber">This budget leaves Weeks {uncovered.join(', ')} without a study block for {courseCode}. Increase it or focus on fewer weeks.</p>}<p className="mt-2 text-label-sm text-ink-muted">These are time allocations you can change. A study block does not mark a week studied or guarantee coverage.</p></div>}
     {error && <p role="alert" className="text-body-sm text-alert-crimson">{error}</p>}
     <button type="button" disabled={saving || !validBudget || (goal === 'assessment_prep' && !selectedAssessment)} onClick={() => void saveGoal()} className="min-h-10 rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving goal…' : 'Save goal and budget'}</button>
     {initialPath === goal && initialMinutes === minutes && (goal !== 'assessment_prep' || initialAssessmentId === assessmentId) && <span className="ml-3 text-label-sm text-brand-teal">Current saved goal</span>}

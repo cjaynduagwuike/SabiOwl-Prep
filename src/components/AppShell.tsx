@@ -343,7 +343,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </div>
 
                   <div className="space-y-1 py-2">
-                    <button
+                    {showCreatorTab && <button
                       type="button"
                       role="menuitem"
                       className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover"
@@ -358,7 +358,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {creatorView
                         ? "Switch to Student view"
                         : "Switch to Creator view"}
-                    </button>
+                    </button>}
                     <Link
                       role="menuitem"
                       to="/onboarding"

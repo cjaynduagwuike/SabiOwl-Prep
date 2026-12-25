@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { DashboardTutorContext } from "../lib/dashboardTutorContext";
 import { supabase } from "../lib/supabase";
 
 interface RecognitionResult {
@@ -74,7 +75,7 @@ export function useVoiceTutor() {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function requestTutor(path: "voice-tutor" | "general-tutor", payload: { student_question: string; conversation_token?: string; course_id?: string; week_number?: number; example_index?: number; step_index?: number }, onDelta: (text: string) => void): Promise<TutorReply> {
+  async function requestTutor(path: "voice-tutor" | "general-tutor", payload: { student_question: string; conversation_token?: string; course_id?: string; week_number?: number; example_index?: number; step_index?: number; dashboard_context?: DashboardTutorContext }, onDelta: (text: string) => void): Promise<TutorReply> {
     setThinking(true);
     setError(null);
     try {
@@ -123,7 +124,7 @@ export function useVoiceTutor() {
   function ask(payload: { course_id: string; week_number: number; example_index: number; step_index: number; student_question: string; conversation_token?: string }, onDelta: (text: string) => void) {
     return requestTutor("voice-tutor", payload, onDelta);
   }
-  function askGeneral(payload: { student_question: string; conversation_token?: string }, onDelta: (text: string) => void) {
+  function askGeneral(payload: { student_question: string; conversation_token?: string; dashboard_context?: DashboardTutorContext }, onDelta: (text: string) => void) {
     return requestTutor("general-tutor", payload, onDelta);
   }
 

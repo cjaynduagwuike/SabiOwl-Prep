@@ -16,10 +16,16 @@ import { PracticePage } from './pages/PracticePage'
 import { StudyHubPage } from './pages/StudyHubPage'
 import { ExampleSemesterPage } from './pages/ExampleSemesterPage'
 import { SupportPage } from './pages/SupportPage'
+import { useAuth } from './context/useAuth'
 
 function OldGuidedRedirect() {
   const { code = '' } = useParams()
   return <Navigate to={`/course/${encodeURIComponent(code)}/study`} replace />
+}
+
+function OldWeekOutlineRedirect() {
+  const { code = '', week = '' } = useParams()
+  return <Navigate to={`/course/${encodeURIComponent(code)}/study?week=${encodeURIComponent(week)}#week-outline`} replace />
 }
 
 function ProtectedView({ children }: { children: ReactNode }) {
@@ -28,6 +34,12 @@ function ProtectedView({ children }: { children: ReactNode }) {
       <AppShell>{children}</AppShell>
     </ProtectedRoute>
   )
+}
+
+function CreatorAccess() {
+  const { user, isAnonymous, isAdmin } = useAuth()
+  if (!isAnonymous && !isAdmin && user?.app_metadata.role !== 'creator') return <Navigate to="/dashboard" replace />
+  return <CreatorPage />
 }
 
 function NotFoundPage() {
@@ -93,7 +105,7 @@ export default function App() {
         path="/creator"
         element={
           <ProtectedView>
-            <CreatorPage />
+            <CreatorAccess />
           </ProtectedView>
         }
       />
@@ -115,7 +127,7 @@ export default function App() {
       />
       <Route path="/course/:code/guided" element={<ProtectedView><OldGuidedRedirect /></ProtectedView>} />
       <Route path="/course/:code/study" element={<ProtectedView><StudyHubPage /></ProtectedView>} />
-      <Route path="/course/:code/week/:week" element={<ProtectedView><CourseOutlinePage /></ProtectedView>} />
+      <Route path="/course/:code/week/:week" element={<ProtectedView><OldWeekOutlineRedirect /></ProtectedView>} />
       <Route
         path="/insights"
         element={

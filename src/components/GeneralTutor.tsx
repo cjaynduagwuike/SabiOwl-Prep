@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/useAuth";
 import { useVoiceTutor } from "../hooks/useVoiceTutor";
+import { getDashboardTutorContext } from "../lib/dashboardTutorContext";
 import { TutorRichText } from "./guided/GuidedLearningStepFlow";
 
 type Turn = { question: string; answer: string };
@@ -67,7 +68,7 @@ export function GeneralTutor({ hidden = false }: { hidden?: boolean }) {
     const requestVersion = version.current;
     setPending(text); setQuestion(""); setAnswer(""); setError(null);
     try {
-      const reply = await voice.askGeneral({ student_question: text, conversation_token: session.token ?? undefined }, delta => {
+      const reply = await voice.askGeneral({ student_question: text, conversation_token: session.token ?? undefined, dashboard_context: getDashboardTutorContext(user?.id) ?? undefined }, delta => {
         if (requestVersion === version.current) setAnswer(current => current + delta);
       });
       if (requestVersion !== version.current) return;

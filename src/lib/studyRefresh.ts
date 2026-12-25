@@ -1,7 +1,10 @@
+import { clearDashboardTutorContext } from './dashboardTutorContext'
+
 const STUDY_CHANGED = 'sabiowl:study-changed'
 let version = 0
 
 export function notifyStudyChanged() {
+  clearDashboardTutorContext()
   version += 1
   window.dispatchEvent(new Event(STUDY_CHANGED))
 }
