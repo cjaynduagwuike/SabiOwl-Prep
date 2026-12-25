@@ -1,58 +1,108 @@
 # SabiOwl Prep
 
-A React, Vite, TypeScript, Tailwind CSS v4, and Supabase study app with authentication, adaptive course planning, Guided Learning, CBT practice, and course intelligence.
+**A study planner and AI tutor for university students.** SabiOwl helps students decide what to study next, learn from course-specific material, and check their understanding.
 
-## Local development
+## ForgeHacks submission
 
-1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
-3. Run `npm run dev`.
+- **Track:** AI + Education
+- **Demo video (3 minutes or less):** Add the public video URL here before submitting on Devpost.
+- **Source code:** [GitHub repository](https://github.com/cjaynduagwuike/SabiOwl-Prep).
 
-The frontend accepts only the Supabase anon/publishable key. Never put a `service_role` key in a `VITE_` variable or browser code. Enable Anonymous Sign-Ins and configure Google OAuth redirect URLs in the Supabase Dashboard before testing those flows.
+### Problem and users
 
-## Routes
+University students often have course outlines, practice questions, school calendars, and learning resources in different places. It can be hard to choose a useful next step and tell the difference between material they have covered and material they understand.
 
-- `/login`
-- `/onboarding`
-- `/` — landing page
-- `/dashboard` — protected Command Centre
-- `/my-learning`
-- `/creator`
-- `/course/:code/blueprint`
-- `/course/:code/insights`
-- `/course/:code/cbt`
+SabiOwl is for students who want a course-aware study plan and a way to learn and practise without treating a single quiz result as proof of mastery.
 
-## Database test-data cleanup
+### What SabiOwl does
 
-To reset test user attempts, diagnostic runs, chalk checks, stumble pins, and difficulty ratings while preserving all schema tables and curriculum seed data (`institutions`, `departments`, `courses`, `blueprint_weeks`, `questions`, `question_answers`, and `stumble_bounties`), run [supabase/cleanup_test_data.sql](supabase/cleanup_test_data.sql) in the Supabase SQL Editor or via `psql` before onboarding real users.
+- Builds a study queue from the school calendar and the student's selected courses.
+- Offers **Week by Week** and **Recommendations** study paths. In Study Hub, Recommendations ranks all published weeks and explains why the higher-priority weeks appear first.
+- Opens a course week with its outline, reviewed concepts, worked examples, optional practice, and curated OpenStax links where available.
+- Keeps a student's self-reported study status separate from graded practice evidence.
+- Offers course-scoped assessment practice when the configured question bank supports it.
 
-Course selection is stored in the current browser; server-side enrollment is deferred to V1.1.
+### How AI is used
 
-## Course intelligence matrix
+SabiOwl includes Gemini-powered tutor conversations in the worked-example flow and the app-wide tutor. A separate explanation-feedback flow sends a student's reflection and the relevant reviewed worked step to Gemini for a short comparison. That feedback does not grade a fresh question or declare mastery.
 
-Apply [the illustrative CBT matrix migration](supabase/migrations/20261221000001_illustrative_cbt_matrix.sql) before rerunning [the MTH 101 seed](supabase/seed.sql). The migration adds a nullable illustrative failure-rate column and returns it from `get_course_intelligence` only for weeks without real graded cohort responses. The seed supplies values for Weeks 1–10. The Intelligence view retains its blind-rating gate and has a **Refresh results** button to fetch current RPC data; illustrative values are never counted as graded responses.
+The study queue is a transparent, deterministic rules-based recommender, not an AI model. It uses calendar position, marked study status, review flags, personal course-difficulty ratings, and graded practice evidence when available. The AI tutor and explanation feedback are the model-powered parts of the product.
 
-## Guided Learning voice tutor
+### Intended impact
 
-The Guided Learning step canvas supports typed questions, browser speech recognition, and browser read-aloud. Deploy the authenticated `voice-tutor` Edge Function in [supabase/functions/voice-tutor/index.ts](supabase/functions/voice-tutor/index.ts) to enable server-grounded answers:
+SabiOwl aims to reduce the effort of planning study across courses and help students move from a topic recommendation to learning material and practice. It keeps the evidence visible and avoids presenting study activity as proof of competence. The project does not claim measured learning gains.
+
+### Work added for ForgeHacks
+
+This submission builds on an existing SabiOwl codebase. Work for this submission includes Gemini-backed feedback on student explanations and a ranked Study Hub recommendation queue that keeps every published week accessible. The repository history shows the codebase began before the event's listed build period; this README does not claim the whole app was built during ForgeHacks.
+
+## Main pages
+
+- `/` — product landing page
+- `/example-semester` — fictional walkthrough of study priorities
+- `/login` and `/onboarding` — sign-in and setup
+- `/dashboard` — next action and cross-course queue
+- `/courses` — selected courses
+- `/course/:code/blueprint` — course structure and coverage
+- `/course/:code/study` — Study Hub and ranked weekly topics
+- `/course/:code/insights` and `/insights` — course and study insights
+- `/course/:code/cbt` — practice and assessment modes
+- `/my-learning` — study planning and history
+- `/creator` — community explanation contributions and moderation
+- `/support` — support request form
+
+Protected pages require an authenticated account. `/course/:code/guided` redirects to Study Hub for compatibility.
+
+## Technology
+
+- React, TypeScript, Vite, and Tailwind CSS
+- Supabase Auth, Postgres, Row Level Security, and Edge Functions
+- Gemini API for tutor conversations and explanation feedback
+- Vitest and Oxlint are available for project checks
+
+## Run locally
+
+### Requirements
+
+- Node.js and npm
+- A configured Supabase project with the SabiOwl database schema and course data
+
+### Start the frontend
 
 ```sh
-supabase functions deploy voice-tutor
-supabase secrets set GEMINI_API_KEY=your_key
+npm install
+npm run dev
 ```
 
-`GEMINI_MODEL` is optional. If the key is absent or the model request fails, the chat shows that SabiOwl is unavailable and keeps the student's question for a retry. Tutor replies stream from Gemini through the Edge Function into the chat; concise Markdown and `$...$`/`$$...$$` math render in the tutor bubble with the app's existing KaTeX support. Tutor conversations use Gemini's stateful Interactions API; a signed continuation token and up to 50 visible turns are kept in browser session storage for the current step, not in the database. **Reset conversation** clears that browser session data and starts a new provider conversation on the next question. Gemini retains stored interactions according to its own retention policy. Provider keys belong in Supabase secrets, never in `VITE_` variables.
+Copy `.env.example` to `.env.local`, then add the values below.
 
-## Study Hub teaching and readings
+Set these values in `.env.local`:
 
-The Study Hub renders the existing `blueprint_weeks.worked_examples_json` as one step at a time. Reflection checks use the existing `record_chalk_check` RPC; an available fresh question uses the existing step verification flow. Completing either check does not mark a week studied. The student controls that status separately.
+```dotenv
+VITE_SUPABASE_URL=your-supabase-project-url
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-or-publishable-key
+VITE_EXPLANATION_FEEDBACK_ENABLED=true
+```
 
-The explanation-feedback flow is implemented in `supabase/functions/check-explanation/index.ts` and enabled by default. Set `VITE_EXPLANATION_FEEDBACK_ENABLED=false` in the frontend environment to turn it off. The authenticated function reads the published worked step and sends that step plus the student's reflection to Google's Gemini API using `gemma-4-26b-a4b-it` (or `EXPLANATION_CHECK_MODEL`). It returns a short comparison; it does not grade a fresh question or set mastery. If feedback is unavailable, students can still compare with the reviewed explanation.
+The browser must only receive the Supabase anon/publishable key. Never put a Supabase `service_role` key in a `VITE_` variable or browser code. Configure the Supabase Auth providers and redirect URLs you intend to use. Anonymous sign-in is used by the isolated demo flow.
 
-Links to relevant OpenStax sections for MTH 101 Weeks 1–10 are curated in `src/lib/openStaxReadings.ts`. They are external, supplementary readings; the school's LMS remains the authority for assigned material. The links are stored in code, not in Supabase. No OpenStax textbook content is copied into the app. Weeks without a reviewed match show no textbook link.
+### Enable the AI Edge Functions
 
-## Assessment preparation
+Deploy the functions and set the Gemini API key as a Supabase secret:
 
-Practice reads the configured school assessment scope and `get_assessment_question_bank_status` before offering the 45- and 30-question CBTs. Available choices start through `start_assessment_attempt`, run for 30 minutes, and show the actual primary/review mix and results by sampled week. An incomplete scoped bank disables only the affected choices; the existing broad Full Mock remains a separate mode. The Mid Semester MTH 101 bank currently has 28 eligible questions, so its 30- and 45-question choices are gated.
+```sh
+supabase functions deploy general-tutor
+supabase functions deploy voice-tutor
+supabase functions deploy check-explanation
+supabase secrets set GEMINI_API_KEY=your-gemini-api-key
+```
 
-Study Hub can save a term-scoped assessment or catch-up goal with a temporary time budget. Its 30-minute blocks are a suggested allocation across unstudied goal weeks. It shows weeks left without a block when the chosen budget is short and makes no readiness or study-time prediction.
+The tutor functions default to `gemini-3.5-flash-lite`. Explanation feedback defaults to `gemma-4-26b-a4b-it`; `GEMINI_MODEL` and `EXPLANATION_CHECK_MODEL` can override those model names. If the model service is unavailable, tutor and explanation-feedback features report that state; the reviewed course material remains available.
+
+## Current limitations
+
+- Course selection is stored in the browser; server-side enrollment is not implemented yet.
+- Course content and OpenStax matches are only available where reviewed data has been provided.
+- Assessment practice depends on the configured school scope and eligible question-bank size.
+- Recommendations are rules-based and have not been calibrated against measured student outcomes.
+- A working AI demo requires the relevant Edge Functions and provider secret to be deployed in the connected Supabase project.
