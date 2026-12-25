@@ -4,6 +4,8 @@ import { MaterialIcon } from "../components/MaterialIcon";
 import { AttemptReviewList } from "../components/practice/AttemptReviewList";
 import { CalibrationSummaryPanel } from "../components/practice/CalibrationSummaryPanel";
 import { CbtRunner } from "../components/practice/CbtRunner";
+import { AssessmentPracticeOptions } from "../components/practice/AssessmentPracticeOptions";
+import { AssessmentResultByWeek } from "../components/practice/AssessmentResultByWeek";
 import {
   ModeSelector,
   type RecentAttemptSummary,
@@ -13,6 +15,7 @@ import { useCourses } from "../context/useCourses";
 import { useHideFloatingTutor } from "../context/FloatingTutorContext";
 import {
   rpcGetAttemptReview,
+  rpcStartAssessmentAttempt,
   rpcStartAttempt,
   rpcStartTopicDrill,
   rpcStartWeakSpotItem,
@@ -25,15 +28,18 @@ import { supabase } from "../lib/supabase";
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
 import { notifyStudyChanged } from '../lib/studyRefresh';
 import { UpdatedStudyFocus } from '../components/practice/UpdatedStudyFocus';
+import type { AssessmentRow } from '../types/database';
 
 type PracticePhase =
   | { kind: "select" }
-  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult; focusQuestionId?: string }
+  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult; focusQuestionId?: string; assessmentName?: string }
   | {
       kind: "review";
       mode: AttemptMode | "sample_history";
       statusLabel: string;
       rows: AttemptReviewRow[];
+      attemptId: string;
+      assessmentName?: string;
     };
 
 function formatRpcError(err: unknown, fallback: string): string {
@@ -48,6 +54,9 @@ function formatRpcError(err: unknown, fallback: string): string {
     message.includes("full_mock_bank_incomplete")
   ) {
     return "Full Timed Mock is gated until at least 60 published questions exist for this course.";
+  }
+  if (message.includes("assessment_question_bank_incomplete")) {
+    return "A complete assessment CBT is unavailable for that count. The scoped question bank is still being expanded.";
   }
   if (code === "no_weak_spots" || message.includes("no_weak_spots")) {
     return "No weak spots found yet — you have no missed or blank items in completed attempts for this course.";
@@ -91,6 +100,7 @@ export function PracticePage() {
   );
   const [topicWeeks, setTopicWeeks] = useState<{ week_number: number; title: string }[]>([]);
   const [startingMode, setStartingMode] = useState<AttemptMode | null>(null);
+  const [startingAssessment, setStartingAssessment] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [drillingWeakSpots, setDrillingWeakSpots] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +124,7 @@ export function PracticePage() {
     setRecentAttempts([]);
     setTopicWeeks([]);
     setStartingMode(null);
+    setStartingAssessment(null);
     setSubmitting(false);
     setDrillingWeakSpots(false);
     setError(null);
@@ -132,7 +143,7 @@ export function PracticePage() {
           .lte("week_number", lastExamWeek),
         supabase
           .from("attempts")
-          .select("id, mode, status, score, total, submitted_at")
+          .select("id, mode, status, score, total, submitted_at, assessment_id")
           .eq("user_id", userId)
           .eq("course_id", courseId)
           .in("status", ["submitted", "expired"])
@@ -210,6 +221,30 @@ export function PracticePage() {
     }
   };
 
+  const handleStartAssessment = async (assessment: AssessmentRow, count: number) => {
+    if (!course?.id) return;
+    setError(null);
+    setStartingAssessment(assessment.id);
+    try {
+      const attempt = await rpcStartAssessmentAttempt(assessment.id, course.id, count);
+      if (currentCourseIdRef.current !== course.id) return;
+      setPhase({ kind: "running", mode: "full_mock", attempt, assessmentName: assessment.name });
+    } catch (err: unknown) {
+      if (currentCourseIdRef.current === course.id) setError(formatRpcError(err, "Unable to start assessment CBT."));
+    } finally {
+      if (currentCourseIdRef.current === course.id) setStartingAssessment(null);
+    }
+  };
+
+  const loadAssessmentName = async (attemptId: string) => {
+    const attempt = await supabase.from('attempts').select('assessment_id').eq('id', attemptId).maybeSingle();
+    if (attempt.error) throw attempt.error;
+    if (!attempt.data?.assessment_id) return undefined;
+    const assessment = await supabase.from('assessments').select('name').eq('id', attempt.data.assessment_id).maybeSingle();
+    if (assessment.error) throw assessment.error;
+    return assessment.data?.name ?? 'School assessment CBT';
+  };
+
   const handleStartTopicDrill = async (weekNumber: number) => {
     if (!course?.id) return;
     setError(null);
@@ -229,6 +264,7 @@ export function PracticePage() {
     async (attemptId: string) => {
       if (phase.kind !== "running") return;
       const activeMode = phase.mode;
+      const assessmentName = phase.assessmentName;
       setSubmitting(true);
       setError(null);
 
@@ -240,6 +276,8 @@ export function PracticePage() {
         setPhase({
           kind: "review",
           mode: activeMode,
+          attemptId,
+          assessmentName,
           statusLabel:
             submitResult.status === "expired" ? "Auto-submitted" : "Submitted",
           rows: reviewRows,
@@ -278,10 +316,13 @@ export function PracticePage() {
     const courseId = course?.id;
     try {
       const reviewRows = await rpcGetAttemptReview(attemptId);
+      const assessmentName = await loadAssessmentName(attemptId);
       if (currentCourseIdRef.current !== courseId) return;
       setPhase({
         kind: "review",
         mode,
+        attemptId,
+        assessmentName,
         statusLabel: "Completed",
         rows: reviewRows,
       });
@@ -329,10 +370,13 @@ export function PracticePage() {
 
       void rpcGetAttemptReview(reviewId)
         .then(async (reviewRows) => {
+          const assessmentName = await loadAssessmentName(reviewId);
           if (cancelled) return;
           setPhase({
             kind: "review",
             mode: reviewMode,
+            attemptId: reviewId,
+            assessmentName,
             statusLabel: "Completed",
             rows: reviewRows,
           });
@@ -471,7 +515,8 @@ export function PracticePage() {
           Loading this course’s practice options…
         </div>
       )}
-      {courseStateReady && phase.kind === "select" && (
+      {courseStateReady && phase.kind === "select" && (<div className="space-y-6">
+        {course && <AssessmentPracticeOptions courseId={course.id} institutionId={course.institution_id} starting={startingAssessment} onStart={(assessment, count) => void handleStartAssessment(assessment, count)} />}
         <ModeSelector
           courseCode={course?.code ?? normalizedCode}
           publishedQuestionCount={publishedQuestionCount}
@@ -486,11 +531,12 @@ export function PracticePage() {
             void handleOpenReview(attemptId, mode)
           }
         />
-      )}
+      </div>)}
       {courseStateReady && phase.kind === "running" && (
         <div className="max-w-[900px]"><CbtRunner
           attempt={phase.attempt}
           mode={phase.mode}
+          assessmentName={phase.assessmentName}
           focusQuestionId={phase.focusQuestionId}
           submitting={submitting}
           submitError={error}
@@ -508,10 +554,12 @@ export function PracticePage() {
           ) || (weakSpotCount ?? 0) > 0;
         return (
           <div className="space-y-6">
+            {phase.assessmentName && <AssessmentResultByWeek assessmentName={phase.assessmentName} rows={phase.rows} courseCode={course?.code ?? normalizedCode} />}
             {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} />}
             <CalibrationSummaryPanel
               courseCode={course?.code ?? normalizedCode}
               mode={phase.mode}
+              assessmentName={phase.assessmentName}
               statusLabel={phase.statusLabel}
               reviewRows={phase.rows}
               hasWeakSpots={hasWeakSpots}

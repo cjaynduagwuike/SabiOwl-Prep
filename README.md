@@ -48,3 +48,9 @@ supabase secrets set GEMINI_API_KEY=your_key
 The Study Hub renders the existing `blueprint_weeks.worked_examples_json` as one step at a time. Reflection checks use the existing `record_chalk_check` RPC; an available fresh question uses the existing step verification flow. Completing either check does not mark a week studied. The student controls that status separately.
 
 Links to relevant OpenStax sections for MTH 101 Weeks 1–10 are curated in `src/lib/openStaxReadings.ts`. They are external, supplementary readings; the school's LMS remains the authority for assigned material. The links are stored in code, not in Supabase. No OpenStax textbook content is copied into the app. Weeks without a reviewed match show no textbook link.
+
+## Assessment preparation
+
+Practice reads the configured school assessment scope and `get_assessment_question_bank_status` before offering the 45- and 30-question CBTs. Available choices start through `start_assessment_attempt`, run for 30 minutes, and show the actual primary/review mix and results by sampled week. An incomplete scoped bank disables only the affected choices; the existing broad Full Mock remains a separate mode. The Mid Semester MTH 101 bank currently has 28 eligible questions, so its 30- and 45-question choices are gated.
+
+Study Hub can save a term-scoped assessment or catch-up goal with a temporary time budget. Its 30-minute blocks are a suggested allocation across unstudied goal weeks. It shows weeks left without a block when the chosen budget is short and makes no readiness or study-time prediction.

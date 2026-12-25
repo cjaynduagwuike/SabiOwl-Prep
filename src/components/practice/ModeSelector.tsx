@@ -10,6 +10,7 @@ export interface RecentAttemptSummary {
   score: number | null;
   total: number | null;
   submitted_at: string | null;
+  assessment_id: string | null;
 }
 
 interface ModeSelectorProps {
@@ -294,7 +295,7 @@ export function ModeSelector({
                 >
                   <div>
                     <p className="text-label-lg font-semibold text-ink-primary">
-                      {MODE_LABELS[attempt.mode] ?? attempt.mode}
+                      {attempt.assessment_id ? 'School assessment CBT' : MODE_LABELS[attempt.mode] ?? attempt.mode}
                     </p>
                     <p className="font-mono text-mono-sm text-ink-muted">
                       {scoreText} · {attempt.status}{submittedAtText ? ` · ${submittedAtText}` : ""}

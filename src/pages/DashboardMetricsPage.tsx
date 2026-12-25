@@ -111,6 +111,7 @@ export function DashboardMetricsPage() {
   const firstName = profile?.first_name?.trim() || profile?.display_name?.trim().split(/\s+/)[0] || 'there'
   const top = recommendations[0]
   return <div className="space-y-6">
+    {(studyPath === 'assessment_prep' || studyPath === 'catch_up') && <p className="rounded border border-badge-border bg-badge-fill p-3 text-body-sm text-badge-ink">Current goal: {studyPath === 'assessment_prep' ? 'Assessment preparation' : 'Catch up with class'}. {courses[0] && <Link to={`/course/${encodeURIComponent(courses[0].code)}/study`} className="font-semibold underline">View or change your time budget →</Link>}</p>}
     <header className="flex flex-wrap items-start justify-between gap-4 border-b border-divider pb-5"><div><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Your learning dashboard</p><h1 className="mt-1 text-display-lg font-bold text-ink-primary">Hi, {firstName}</h1><p className="mt-1 text-body-md text-ink-secondary">A clear next step for your courses.</p></div>{calendarInfo && <SchoolWeekPill calendar={calendarInfo.calendar} today={calendarInfo.today} />}</header>
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
     <section className="grid gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]" aria-label="Recommended focus and up next">

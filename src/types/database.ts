@@ -265,6 +265,9 @@ export type AttemptRow = {
   submitted_at: string | null;
   score: number | null;
   total: number | null;
+  assessment_id: string | null;
+  requested_question_count: number | null;
+  duration_minutes: number | null;
 };
 
 export type AttemptQuestionRow = {

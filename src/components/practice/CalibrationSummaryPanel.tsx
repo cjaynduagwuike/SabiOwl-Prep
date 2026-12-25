@@ -6,6 +6,7 @@ import type { AttemptMode, AttemptReviewRow } from "../../lib/rpc";
 interface CalibrationSummaryPanelProps {
   courseCode: string;
   mode: AttemptMode | "sample_history";
+  assessmentName?: string;
   statusLabel: string;
   reviewRows: AttemptReviewRow[];
   hasWeakSpots?: boolean;
@@ -27,6 +28,7 @@ const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
 export function CalibrationSummaryPanel({
   courseCode,
   mode,
+  assessmentName,
   statusLabel,
   reviewRows,
   hasWeakSpots = true,
@@ -42,9 +44,9 @@ export function CalibrationSummaryPanel({
   const calibration = countAnswerConfidence(reviewRows);
 
   const firstConfidentMistakeWeek =
-    reviewRows.find((r) => !r.is_correct && !r.is_guessing)?.week_number ?? null;
+    reviewRows.find((r) => r.selected_key !== null && !r.is_correct && !r.is_guessing)?.week_number ?? null;
   const firstKnownGapWeek =
-    reviewRows.find((r) => !r.is_correct && r.is_guessing)?.week_number ?? null;
+    reviewRows.find((r) => r.selected_key !== null && !r.is_correct && r.is_guessing)?.week_number ?? null;
 
 
   return (
@@ -54,7 +56,7 @@ export function CalibrationSummaryPanel({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-              {MODE_LABELS[mode]} · {statusLabel}
+              {assessmentName ?? MODE_LABELS[mode]} · {statusLabel}
             </p>
             <h2 className="mt-1 text-headline-lg font-bold text-ink-primary">
               Attempt Diagnostic Summary
@@ -82,7 +84,7 @@ export function CalibrationSummaryPanel({
 
       </section>
 
-      {/* 4 Calibration Buckets */}
+      {/* Answer confidence and unanswered items */}
       <section aria-label="Calibration buckets" className="grid gap-3 sm:grid-cols-2">
         {/* Mastered */}
         <div className="rounded-[6px] border border-badge-border bg-badge-fill p-4">
@@ -117,11 +119,7 @@ export function CalibrationSummaryPanel({
           {calibration.incorrectSure > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Link
-                to={`/course/${encodeURIComponent(courseCode)}${
-                  firstConfidentMistakeWeek
-                    ? `/week/${firstConfidentMistakeWeek}`
-                    : "/study"
-                }`}
+                to={`/course/${encodeURIComponent(courseCode)}/study${firstConfidentMistakeWeek ? `?week=${firstConfidentMistakeWeek}` : ''}`}
                 className="inline-flex items-center gap-1 rounded-[4px] border border-alert-crimson-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-alert-crimson hover:bg-row-hover"
               >
                 Study Hub
@@ -197,9 +195,7 @@ export function CalibrationSummaryPanel({
           {calibration.incorrectUnsure > 0 && (
             <div className="mt-2.5">
               <Link
-                to={`/course/${encodeURIComponent(courseCode)}${
-                  firstKnownGapWeek ? `/week/${firstKnownGapWeek}` : "/study"
-                }`}
+                to={`/course/${encodeURIComponent(courseCode)}/study${firstKnownGapWeek ? `?week=${firstKnownGapWeek}` : ''}`}
                 className="inline-flex items-center gap-1 rounded-[4px] border border-brand-navy bg-paper px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"
               >
                 Open Study Hub
@@ -207,6 +203,10 @@ export function CalibrationSummaryPanel({
               </Link>
             </div>
           )}
+        </div>
+        <div className="rounded-[6px] border border-divider bg-canvas p-4">
+          <div className="flex items-center justify-between gap-3"><span className="text-label-lg font-semibold text-ink-primary">Unanswered</span><span className="font-mono text-headline-md font-bold text-ink-primary">{calibration.unanswered}</span></div>
+          <p className="mt-1 text-body-sm text-ink-secondary">No answer or confidence was recorded for these items. They count as incorrect in this attempt score.</p>
         </div>
       </section>
 
