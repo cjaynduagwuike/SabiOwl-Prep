@@ -5,15 +5,18 @@ import { VerifyStepFocusModal } from './VerifyStepFocusModal'
 import { parseWorkedExamples } from '../../lib/workedExamples'
 import type { BlueprintWeekRow } from '../../types/database'
 
-export function WorkedExampleLesson({ week, courseCode, courseId, userId }: {
+export function WorkedExampleLesson({ week, courseCode, courseId, userId, initialExampleIndex = 0, initialStepNumber = 0 }: {
   week: BlueprintWeekRow
   courseCode: string
   courseId: string
   userId: string
+  initialExampleIndex?: number
+  initialStepNumber?: number
 }) {
   const examples = parseWorkedExamples(week.worked_examples_json)
-  const [exampleIndex, setExampleIndex] = useState(0)
-  const [stepIndex, setStepIndex] = useState(0)
+  const firstExampleIndex = Number.isInteger(initialExampleIndex) && initialExampleIndex >= 0 && initialExampleIndex < examples.length ? initialExampleIndex : 0
+  const [exampleIndex, setExampleIndex] = useState(firstExampleIndex)
+  const [stepIndex, setStepIndex] = useState(() => Math.max(0, examples[firstExampleIndex]?.steps.findIndex((item) => item.step_index === initialStepNumber) ?? -1))
   const [verifyCheckId, setVerifyCheckId] = useState<string | null>(null)
   const [checkVersion, setCheckVersion] = useState(0)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -36,7 +39,7 @@ export function WorkedExampleLesson({ week, courseCode, courseId, userId }: {
       step={step}
       problem={example.problem}
       showProblem={false}
-      showPin={false}
+      showPin
       draft={drafts[draftKey]}
       onDraftChange={(value) => setDrafts((current) => ({ ...current, [draftKey]: value }))}
       stepNumber={stepIndex + 1}
@@ -46,7 +49,6 @@ export function WorkedExampleLesson({ week, courseCode, courseId, userId }: {
       onPreviousStep={() => setStepIndex((value) => Math.max(0, value - 1))}
       hasNextStep={stepIndex < example.steps.length - 1}
       onNextStep={() => setStepIndex((value) => Math.min(example.steps.length - 1, value + 1))}
-      stumbleCount={0}
       onOpenVerifyModal={setVerifyCheckId}
     />
     {verifyCheckId && <VerifyStepFocusModal checkId={verifyCheckId} courseCode={courseCode} isOpen onSuccess={() => setCheckVersion((value) => value + 1)} onClose={() => setVerifyCheckId(null)} />}

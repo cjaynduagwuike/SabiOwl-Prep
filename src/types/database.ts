@@ -319,6 +319,7 @@ export type Database = {
       assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
       student_study_preferences: TableDefinition<StudentStudyPreferenceRow>;
       student_course_terms: TableDefinition<StudentCourseTermRow>;
+      student_peer_study_queue: TableDefinition<{ user_id: string; term_id: string; course_id: string; bounty_id: string; created_at: string }>;
       support_requests: TableDefinition<{ id: string; user_id: string; subject: string; message: string; status: string; staff_reply: string | null; created_at: string; updated_at: string }>;
       student_week_progress: TableDefinition<StudentWeekProgressRow>;
       student_week_review_flags: TableDefinition<StudentWeekReviewFlagRow>;

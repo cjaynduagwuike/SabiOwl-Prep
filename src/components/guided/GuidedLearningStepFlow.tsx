@@ -6,6 +6,7 @@ import { MathText } from "../MathText";
 import { useVoiceTutor, type TutorReply } from "../../hooks/useVoiceTutor";
 import { useAuth } from "../../context/useAuth";
 import { pinSuggestion } from "../../lib/pinSuggestion";
+import { notifyStudyChanged } from "../../lib/studyRefresh";
 
 interface Props {
   courseCode: string;
@@ -26,7 +27,6 @@ interface Props {
   onPreviousStep: () => void;
   hasNextStep: boolean;
   onNextStep: () => void;
-  stumbleCount: number;
   approvedNote?: { text: string; isAdminVerified: boolean };
   localSessionPreviewNote?: string;
   onOpenVerifyModal: (checkId: string) => void;
@@ -63,11 +63,10 @@ function readTutorSession(key: string): TutorSession {
 
 export function GuidedLearningStepFlow({
   courseCode, courseId, userId, weekNumber, exampleIndex, step, problem, showProblem = true, showPin = true, draft, onDraftChange, stepNumber, totalSteps,
-  isLastStep, hasPreviousStep, onPreviousStep, hasNextStep, onNextStep, stumbleCount, approvedNote,
+  isLastStep, hasPreviousStep, onPreviousStep, hasNextStep, onNextStep, approvedNote,
   localSessionPreviewNote, onOpenVerifyModal,
 }: Props) {
   const [reflection, setReflection] = useState(draft ?? "");
-  const [stumbles, setStumbles] = useState(stumbleCount);
   const [hasPinned, setHasPinned] = useState(false);
   const [suggestedPinReason, setSuggestedPinReason] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
@@ -95,7 +94,7 @@ export function GuidedLearningStepFlow({
     ? user.user_metadata.avatar_url : typeof user?.user_metadata?.picture === "string" ? user.user_metadata.picture : null);
   const avatarInitial = (profile?.first_name || profile?.display_name || user?.email || "You").trim().charAt(0).toUpperCase();
   const voice = useVoiceTutor();
-  const needsCheckpoint = Boolean(step.chalk_prompt) || isLastStep || stumbles > 5;
+  const needsCheckpoint = Boolean(step.chalk_prompt) || isLastStep;
 
   useEffect(() => {
     if (!tutorSession.conversationToken) sessionStorage.removeItem(logKey);
@@ -143,10 +142,10 @@ export function GuidedLearningStepFlow({
     if (hasPinned || pinBusy) return;
     setPinBusy(true);
     try {
-      const result = await rpcLogStumblePin(courseId, weekNumber, exampleIndex, step.step_index, note);
-      setStumbles(result.stumble_count);
+      await rpcLogStumblePin(courseId, weekNumber, exampleIndex, step.step_index, note);
       setHasPinned(true);
       setSuggestedPinReason(null);
+      notifyStudyChanged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not pin this step.");
     } finally { setPinBusy(false); }
@@ -230,7 +229,7 @@ export function GuidedLearningStepFlow({
       </div>
       {showPin && <button type="button" onClick={() => void pinStumble()} disabled={hasPinned || pinBusy}
         className="min-h-11 rounded border border-accent-amber px-3 py-2 text-label-sm font-semibold text-accent-amber disabled:opacity-60">
-        {hasPinned ? "Pinned" : "I'm Stuck Here"} ({stumbles})
+        {hasPinned ? "Pinned" : "I'm Stuck Here"}
       </button>}
     </div>
     {showProblem && <p className="text-body-sm text-ink-primary"><strong>Problem: </strong><MathText text={problem} /></p>}
@@ -239,7 +238,6 @@ export function GuidedLearningStepFlow({
       <p className="mt-1">A pin is recorded only if you confirm.</p>
       <div className="mt-2 flex gap-3"><button type="button" disabled={pinBusy} onClick={() => void pinStumble(suggestedPinReason)} className="min-h-10 rounded bg-brand-navy px-3 font-semibold text-white">Confirm pin</button><button type="button" onClick={() => setSuggestedPinReason(null)} className="min-h-10 font-semibold text-brand-navy underline">Dismiss</button></div>
     </div>}
-    {showPin && stumbles > 5 && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-2 text-label-sm text-accent-amber">Common sticking point · {stumbles} students pinned this step</p>}
     <div className="overflow-x-auto rounded border border-divider bg-canvas p-3 text-center"><MathText text={step.expression_latex} block /></div>
     {step.chalk_prompt && <p className="text-body-sm font-semibold text-ink-primary"><MathText text={step.chalk_prompt} /></p>}
     {(!needsCheckpoint || showExplanation || passed) && <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>}
