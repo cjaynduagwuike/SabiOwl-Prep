@@ -38,7 +38,7 @@ const stages = [
 export function ExampleSemesterPage() {
   const { user, isAnonymous } = useAuth()
   const [stage, setStage] = useState(0)
-  const nextPath = user ? isAnonymous ? '/my-learning' : '/dashboard' : '/login?mode=sign_up'
+  const nextPath = user ? '/dashboard' : '/login?mode=sign_up'
   const nextLabel = user ? isAnonymous ? 'Continue in demo' : 'Return to my dashboard' : 'Start my semester'
   const current = stages[stage]!
   const ranked = exampleRankedTopics(stage)

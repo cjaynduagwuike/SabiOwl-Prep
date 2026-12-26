@@ -21,7 +21,7 @@ interface ShellLink {
   isActive: (pathname: string, search: string) => boolean;
 }
 
-function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[] {
+function getShellLinks(courseCode: string): ShellLink[] {
   const encodedCode = encodeURIComponent(courseCode);
   const cbt = `/course/${encodedCode}/cbt`;
 
@@ -67,15 +67,6 @@ function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[]
       isActive: (pathname) => pathname === "/my-learning",
     },
   ];
-  if (showCreatorTab) {
-    links.push({
-      label: "Creator",
-      shortLabel: "Creator",
-      icon: "edit_square",
-      to: "/creator",
-      isActive: (pathname) => pathname === "/creator",
-    });
-  }
   return links;
 }
 
@@ -170,7 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const creatorView = location.pathname === "/creator";
   const showCreatorTab = isAnonymous || isAdmin || user?.app_metadata.role === "creator";
-  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101", showCreatorTab);
+  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101");
   const name =
     profile?.first_name ||
     profile?.display_name ||
@@ -190,7 +181,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMenuMessage(null);
     try {
       await resetJudgeDemo();
-      setMenuMessage("Judge Demo has been restarted.");
+      setMenuOpen(false);
+      navigate("/dashboard", { replace: true });
     } catch {
       setMenuMessage(null);
     }

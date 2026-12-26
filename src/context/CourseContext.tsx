@@ -8,6 +8,8 @@ import {
 import type { Course } from '../types/database'
 import { fetchEligibleCourses } from '../lib/catalog'
 import { fetchSchoolCalendar } from '../lib/academicCalendar'
+import { demoSemester } from '../lib/demoSemester'
+import { seedDemoWorkspace } from '../lib/demoWorkspace'
 import {
   clearLegacyCourseSelection,
   loadCourseSelection,
@@ -22,7 +24,7 @@ function messageFromError(error: unknown): string {
 }
 
 export function CourseProvider({ children }: { children: ReactNode }) {
-  const { profile, user } = useAuth()
+  const { profile, user, isAnonymous } = useAuth()
   const userId = user?.id ?? null
   const departmentId = profile?.department_id ?? null
   const institutionId = profile?.institution_id ?? null
@@ -46,7 +48,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
 
     void Promise.all([
       fetchEligibleCourses(departmentId, level, institutionId),
-      institutionId ? fetchSchoolCalendar(institutionId) : Promise.resolve(null),
+      institutionId ? fetchSchoolCalendar(institutionId, { demo: isAnonymous }) : Promise.resolve(null),
     ])
       .then(async ([courses, calendar]) => {
         if (!active) {
@@ -54,6 +56,11 @@ export function CourseProvider({ children }: { children: ReactNode }) {
         }
         if (!calendar || calendar.weeks.length === 0) {
           throw new Error('Your school calendar has not been published. Contact support for help.')
+        }
+
+        const demoCourse = isAnonymous ? courses.find((course) => course.code === demoSemester.courseCode) : null
+        if (demoCourse && institutionId) {
+          await seedDemoWorkspace(userId, institutionId, calendar.term.id, demoCourse.id)
         }
 
         const validIds = new Set(courses.map((course) => course.id))
@@ -103,6 +110,7 @@ export function CourseProvider({ children }: { children: ReactNode }) {
     departmentId,
     contextKey,
     institutionId,
+    isAnonymous,
     level,
     profile,
     userId,

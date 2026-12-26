@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { currentSchoolWeek, fetchSchoolCalendar, schoolToday } from '../../lib/academicCalendar'
+import { currentSchoolWeek, fetchSchoolCalendar } from '../../lib/academicCalendar'
+import { demoSemester } from '../../lib/demoSemester'
 import { loadPracticeEvidence } from '../../lib/practiceEvidence'
-import { rankStudyWeek } from '../../lib/studyFlow'
+import { loadHistoricalAocEvidence, rankStudyWeek, targetExamAssessmentId } from '../../lib/studyFlow'
 import { effectiveWeek } from '../../lib/studyMetrics'
 import { loadStudentWeekState } from '../../lib/studentWeekState'
 import { supabase } from '../../lib/supabase'
 import type { BlueprintWeekRow } from '../../types/database'
 
-export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode }: {
+export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode, demo = false }: {
   userId: string
   institutionId: string
   courseId: string
   courseCode: string
+  demo?: boolean
 }) {
   const [focus, setFocus] = useState<{ week: number; title: string; reason: string } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -21,22 +23,24 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode 
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const calendar = await fetchSchoolCalendar(institutionId)
+      const calendar = await fetchSchoolCalendar(institutionId, { demo })
       if (!calendar) throw new Error('School calendar unavailable')
-      const [student, preference, scope, ratings, weeksResult, evidence] = await Promise.all([
+      const [student, preference, scope, ratings, weeksResult, evidence, historicalAoc] = await Promise.all([
         loadStudentWeekState(userId, calendar.term.id, [courseId]),
         supabase.from('student_study_preferences').select('study_path,target_assessment_id').eq('user_id', userId).eq('term_id', calendar.term.id).maybeSingle(),
-        supabase.from('assessment_week_scope').select('assessment_id,week_number').eq('course_id', courseId),
+        supabase.from('assessment_week_scope').select('assessment_id,week_number,question_pool').eq('course_id', courseId),
         supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', calendar.term.id).eq('course_id', courseId).maybeSingle(),
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
-        loadPracticeEvidence(userId, courseId),
+        loadPracticeEvidence(userId, courseId, { includeDemoReview: demo && courseCode === demoSemester.courseCode }),
+        loadHistoricalAocEvidence(courseId),
       ])
       if (preference.error) throw preference.error
       if (scope.error) throw scope.error
       if (ratings.error) throw ratings.error
       if (weeksResult.error) throw weeksResult.error
-      const current = currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone))
+      const current = currentSchoolWeek(calendar.weeks, calendar.today)
       const courseWeek = effectiveWeek(current, student.terms[0]?.current_week_override ?? null)
+      const exam = targetExamAssessmentId(calendar.assessments, (scope.data ?? []).map((row) => row.assessment_id), calendar.today, courseWeek)
       const path = preference.data?.study_path ?? 'week_by_week'
       const ranked = ((weeksResult.data ?? []) as BlueprintWeekRow[]).map((week) => {
         const { score, reason } = rankStudyWeek({
@@ -44,6 +48,9 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode 
           weekNumber: week.week_number,
           effectiveWeek: courseWeek,
           studied: student.progress.some((row) => row.week_number === week.week_number && row.status === 'studied'),
+          isStudying: student.progress.some((row) => row.week_number === week.week_number && row.status === 'studying'),
+          examPool: scope.data?.find((row) => row.assessment_id === exam && row.week_number === week.week_number)?.question_pool,
+          historicalAoc: historicalAoc[week.week_number],
           inAssessmentScope: scope.data?.some((row) => row.assessment_id === preference.data?.target_assessment_id && row.week_number === week.week_number) ?? false,
           courseRatedDifficult: (ratings.data?.rating ?? 0) >= 4,
           weekFlagged: student.flags.some((row) => row.week_number === week.week_number),
@@ -58,7 +65,7 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode 
       }
     })().catch(() => { if (!cancelled) setError(true) }).finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [userId, institutionId, courseId])
+  }, [userId, institutionId, courseId, courseCode, demo])
 
   return <section aria-live="polite" className="rounded-lg border border-divider bg-paper p-4">
     <h2 className="text-title-md font-bold text-ink-primary">Your updated study focus</h2>

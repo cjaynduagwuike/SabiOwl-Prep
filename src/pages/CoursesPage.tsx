@@ -5,9 +5,10 @@ import { CourseNotificationButton } from "../components/CourseNotificationButton
 import { CourseDifficultyRating } from "../components/CourseDifficultyRating";
 import { COMING_SOON_COURSES } from "../lib/comingSoonCourses";
 import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
-import { fetchSchoolCalendar, currentSchoolWeek, schoolToday } from '../lib/academicCalendar';
+import { fetchSchoolCalendar, currentSchoolWeek } from '../lib/academicCalendar';
 import { loadStudentWeekState } from '../lib/studentWeekState';
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
+import { demoSemester } from '../lib/demoSemester';
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
@@ -15,22 +16,12 @@ import type { Course } from "../types/database";
 
 type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
 
-function examLabel(date: string | null): string | null {
-  if (!date) return null;
-  const days = Math.ceil((new Date(date).getTime() - Date.now()) / 86_400_000);
-  if (!Number.isFinite(days)) return null;
-  if (days < 0) return "Exam date passed";
-  if (days === 0) return "Exam today";
-  return `Exam in ${days} ${days === 1 ? "day" : "days"}`;
-}
-
 function CourseCard({ course, status, active, userId, termId, institutionId }: { course: Course; status?: CourseStatus; active: boolean; userId: string | null; termId: string | null; institutionId: string | null }) {
   const path = `/course/${encodeURIComponent(course.code)}/blueprint`;
   const available = status === undefined || status.published > 0;
   const coverage = status?.published
     ? Math.round((status.studied / status.published) * 100)
     : 0;
-  const exam = examLabel(course.exam_date);
 
   return (
     <article className={`flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-paper p-4 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
@@ -63,7 +54,6 @@ function CourseCard({ course, status, active, userId, termId, institutionId }: {
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-ink-secondary">
           <span className="inline-flex items-center gap-1.5"><MaterialIcon name="school" className="text-[16px] text-brand-navy" />{course.credit_units} {course.credit_units === 1 ? "credit unit" : "credit units"}</span>
-          {exam && <span className="inline-flex items-center gap-1"><MaterialIcon name="event" className="text-[16px]" />{exam}</span>}
         </div>
         {status && status.due > 0 && <p className="text-label-sm text-ink-muted">School pace: {status.dueStudied} of {status.due} due weeks marked studied</p>}
         {userId && termId && institutionId && <CourseDifficultyRating userId={userId} termId={termId} institutionId={institutionId} courseId={course.id} courseCode={course.code} />}
@@ -72,12 +62,12 @@ function CourseCard({ course, status, active, userId, termId, institutionId }: {
         <div className="space-y-2 border-t border-divider pt-3">
           {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/study?week=${status.nextWeek.number}`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next unstudied: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.published > 0 ? <p className="text-body-sm text-ink-muted">All published weeks marked studied</p> : null}
           <div className="flex flex-wrap gap-2">
-          <Link to={path} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
-            Open Blueprint <MaterialIcon name="arrow_forward" className="text-[17px]" />
-          </Link>
-          <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="inline-flex min-h-10 items-center rounded border border-brand-navy bg-paper px-3.5 py-2 text-label-lg font-semibold text-brand-navy transition-colors hover:bg-row-hover">
-            Study Hub
-          </Link>
+            <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
+              Open Study Hub <MaterialIcon name="arrow_forward" className="text-[17px]" />
+            </Link>
+            <Link to={path} className="inline-flex min-h-10 items-center rounded border border-divider bg-paper px-3.5 py-2 text-label-lg font-semibold text-brand-navy hover:bg-row-hover">
+              Course outline
+            </Link>
           </div>
         </div>
       )}
@@ -86,7 +76,7 @@ function CourseCard({ course, status, active, userId, termId, institutionId }: {
 }
 
 export function CoursesPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, isAnonymous } = useAuth();
   const { availableCourses, selectedCourses, activeCourse, loading, error, selectCourses } = useCourses();
   const [statuses, setStatuses] = useState<Record<string, CourseStatus>>({});
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -98,9 +88,9 @@ export function CoursesPage() {
   useEffect(() => {
     if (!profile?.institution_id) return;
     let cancelled = false;
-    void fetchSchoolCalendar(profile.institution_id).then((calendar) => { if (!cancelled) setTermId(calendar?.term.id ?? null) });
+    void fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }).then((calendar) => { if (!cancelled) setTermId(calendar?.term.id ?? null) });
     return () => { cancelled = true; };
-  }, [profile?.institution_id]);
+  }, [profile?.institution_id, isAnonymous]);
 
   useEffect(() => {
     if (availableCourses.length === 0) return;
@@ -129,13 +119,13 @@ export function CoursesPage() {
     let cancelled = false;
     setStatusError(null);
     void (async () => {
-      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id) : null;
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }) : null;
       const state = calendar ? await loadStudentWeekState(user.id, calendar.term.id, selectedCourses.map((course) => course.id)) : null;
-      const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone)) : null;
+      const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, calendar.today) : null;
       return Promise.all(selectedCourses.map(async (course) => {
         const [weeks, evidence] = await Promise.all([
           supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
-          loadPracticeEvidence(user.id, course.id),
+          loadPracticeEvidence(user.id, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         ]);
         if (weeks.error) throw weeks.error;
         return [course.id, computeCourseCardMetrics(weeks.data ?? [], state?.progress.filter((row) => row.course_id === course.id) ?? [], evidence, schoolWeek)] as const;
@@ -144,14 +134,13 @@ export function CoursesPage() {
       .then((entries) => { if (!cancelled) setStatuses(Object.fromEntries(entries)); })
       .catch((cause: unknown) => { if (!cancelled) setStatusError(cause instanceof Error ? cause.message : "Course progress could not be loaded."); });
     return () => { cancelled = true; };
-  }, [selectedCourses, user?.id, profile?.institution_id]);
+  }, [selectedCourses, user?.id, profile?.institution_id, isAnonymous]);
 
   return (
     <div className="space-y-6">
       <header className="border-b border-divider pb-5">
         <p className="mb-2 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Enrolled courses{profile?.level ? ` · ${profile.level}L` : ""}</p>
         <h1 className="text-headline-lg font-bold text-ink-primary">Courses</h1>
-        <p className="mt-2 text-body-md text-ink-secondary">Open a course to explore its weekly outline and Study Hub.</p>
       </header>
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
       {statusError && <p role="alert" className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-accent-amber">{statusError}</p>}

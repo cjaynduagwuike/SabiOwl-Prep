@@ -1,15 +1,23 @@
 import { supabase } from './supabase'
 import type { WeekEvidence } from './studyMetrics'
+import { demoSemester } from './demoSemester'
 
-export async function loadPracticeEvidence(userId: string, courseId: string): Promise<Record<number, WeekEvidence>> {
+export async function loadPracticeEvidence(userId: string, courseId: string, { includeSampleHistory = false, includeDemoReview = false } = {}): Promise<Record<number, WeekEvidence>> {
+  const byWeek: Record<number, WeekEvidence> = {}
+  if (includeDemoReview) {
+    const { demoReviewEvidence } = await import('./demoReview')
+    byWeek[demoSemester.reviewWeek] = { ...demoReviewEvidence }
+  }
   const attemptRows: { id: string; submitted_at: string | null }[] = []
   for (let offset = 0; ; offset += 500) {
-    const page = await supabase.from('attempts').select('id,submitted_at').eq('user_id', userId).eq('course_id', courseId).in('status', ['submitted', 'expired']).neq('mode', 'verify_step').order('submitted_at', { ascending: false }).range(offset, offset + 499)
+    const query = supabase.from('attempts').select('id,submitted_at').eq('user_id', userId).eq('course_id', courseId).in('status', ['submitted', 'expired']).neq('mode', 'verify_step')
+    if (!includeSampleHistory) query.neq('mode', 'sample_history')
+    const page = await query.order('submitted_at', { ascending: false }).range(offset, offset + 499)
     if (page.error) throw page.error
     attemptRows.push(...(page.data ?? []))
     if ((page.data?.length ?? 0) < 500) break
   }
-  if (!attemptRows.length) return {}
+  if (!attemptRows.length) return byWeek
   const ids = attemptRows.map((row) => row.id)
   const responses: { question_id: string; attempt_id: string; is_correct: boolean | null; selected_key: string | null }[] = []
   for (let start = 0; start < ids.length; start += 20) {
@@ -35,7 +43,6 @@ export async function loadPracticeEvidence(userId: string, courseId: string): Pr
     const old = latest.get(row.question_id)
     if (!old || (attemptOrder.get(row.attempt_id) ?? Infinity) < (attemptOrder.get(old.attempt_id) ?? Infinity)) latest.set(row.question_id, row)
   }
-  const byWeek: Record<number, WeekEvidence> = {}
   for (const row of latest.values()) {
     const week = questionWeeks.get(row.question_id)
     if (!week) continue

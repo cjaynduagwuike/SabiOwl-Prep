@@ -6,9 +6,10 @@ import type { AssessmentRow, AssessmentWeekScopeRow } from '../../types/database
 
 type Option = { assessment: AssessmentRow; scope: AssessmentWeekScopeRow[]; bank: AssessmentBankStatus | null }
 
-export function AssessmentPracticeOptions({ courseId, institutionId, starting, onStart }: {
+export function AssessmentPracticeOptions({ courseId, institutionId, demo = false, starting, onStart }: {
   courseId: string
   institutionId: string
+  demo?: boolean
   starting: string | null
   onStart: (assessment: AssessmentRow, count: number) => void
 }) {
@@ -19,7 +20,7 @@ export function AssessmentPracticeOptions({ courseId, institutionId, starting, o
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const calendar = await fetchSchoolCalendar(institutionId)
+      const calendar = await fetchSchoolCalendar(institutionId, { demo })
       if (!calendar) return []
       if (calendar.assessments.length === 0) return []
       const result = await supabase.from('assessment_week_scope').select('*').eq('course_id', courseId).in('assessment_id', calendar.assessments.map((item) => item.id))
@@ -34,7 +35,7 @@ export function AssessmentPracticeOptions({ courseId, institutionId, starting, o
       .catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'Assessment options could not load.') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [courseId, institutionId])
+  }, [courseId, institutionId, demo])
 
   return <section className="space-y-3" aria-label="School assessment practice">
     <div><h2 className="text-headline-md font-bold text-ink-primary">School assessment practice</h2><p className="mt-1 text-body-sm text-ink-secondary">Each CBT draws only from the listed weeks. Results describe that attempt, not your readiness.</p></div>

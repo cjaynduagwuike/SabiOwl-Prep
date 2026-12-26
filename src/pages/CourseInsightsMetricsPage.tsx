@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useCourses } from '../context/useCourses'
-import { currentSchoolWeek, fetchSchoolCalendar, schoolToday, type SchoolCalendar } from '../lib/academicCalendar'
+import { currentSchoolWeek, fetchSchoolCalendar, type SchoolCalendar } from '../lib/academicCalendar'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
+import { demoSemester } from '../lib/demoSemester'
 import { practiceAccuracy, studiedProgress, type WeekEvidence } from '../lib/studyMetrics'
 import { loadStudentWeekState } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
@@ -16,7 +17,7 @@ import type { BlueprintWeekRow, StudentWeekProgressRow, StudentWeekReviewFlagRow
 export function CourseInsightsMetricsPage() {
   const { code = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { user, profile } = useAuth()
+  const { user, profile, isAnonymous } = useAuth()
   const { availableCourses, activeCourse, loading: coursesLoading } = useCourses()
   const course = availableCourses.find((item) => item.code.toLowerCase() === decodeURIComponent(code).toLowerCase()) ?? (activeCourse?.code.toLowerCase() === decodeURIComponent(code).toLowerCase() ? activeCourse : null)
   const [weeks, setWeeks] = useState<BlueprintWeekRow[]>([])
@@ -37,10 +38,10 @@ export function CourseInsightsMetricsPage() {
     const userId = user.id
     const courseId = course.id
     void (async () => {
-      const calendar = await fetchSchoolCalendar(profile.institution_id!)
+      const calendar = await fetchSchoolCalendar(profile.institution_id!, { demo: isAnonymous })
       const [weeksResult, practice, mock, intel, cohort] = await Promise.all([
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
-        loadPracticeEvidence(userId, courseId),
+        loadPracticeEvidence(userId, courseId, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         supabase.from('attempts').select('score,total,submitted_at').eq('user_id', userId).eq('course_id', courseId).eq('mode', 'full_mock').is('assessment_id', null).in('status', ['submitted', 'expired']).order('submitted_at', { ascending: false }).limit(1).maybeSingle(),
         rpcGetCourseIntelligence(courseId),
         rpcGetCourseInsightSamples(courseId),
@@ -55,12 +56,12 @@ export function CourseInsightsMetricsPage() {
       setFlags(state?.flags ?? [])
       setIntelligence(intel)
       setSamples(cohort)
-      setSchoolWeek(calendar ? currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone)) : null)
+      setSchoolWeek(calendar ? currentSchoolWeek(calendar.weeks, calendar.today) : null)
       setCalendar(calendar)
       setLatestMock(mock.data)
     })().catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'Insights could not load.') })
     return () => { cancelled = true }
-  }, [user?.id, profile?.institution_id, course?.id])
+  }, [user?.id, profile?.institution_id, course?.id, course?.code, isAnonymous])
 
   async function rateWeek(weekNumber: number, rating: number) {
     if (!course?.id) return

@@ -22,7 +22,7 @@ export function WorkedExampleLesson({ week, courseCode, courseId, userId, initia
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const example = examples[exampleIndex]
   const step = example?.steps[stepIndex]
-  if (!example || !step) return <section className="rounded-lg border border-divider bg-canvas p-4"><h3 className="text-title-md font-bold text-ink-primary">Worked example</h3><p className="mt-2 text-body-sm text-ink-secondary">A reviewed worked example is not available for this week yet. Use the course outline and practice when ready.</p></section>
+  if (!example || !step) return <section id="worked-example" className="scroll-mt-24 rounded-lg border border-divider bg-canvas p-4"><h3 className="text-title-md font-bold text-ink-primary">Worked example</h3><p className="mt-2 text-body-sm text-ink-secondary">A reviewed worked example is not available for this week yet. Use the course outline and practice when ready.</p></section>
 
   const draftKey = `${exampleIndex}:${step.step_index}`
   return <section id="worked-example" className="scroll-mt-24 space-y-4" aria-label="Worked example lesson">

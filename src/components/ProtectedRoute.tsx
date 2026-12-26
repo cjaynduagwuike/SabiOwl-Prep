@@ -62,10 +62,7 @@ export function ProtectedRoute({
   }
 
   const onboardingComplete = Boolean(
-    profile.institution_id &&
-      profile.department_id &&
-      profile.level !== null &&
-      profile.study_pace,
+    profile.institution_id && profile.department_id && profile.level !== null,
   )
   if (!allowIncomplete && !onboardingComplete) {
     return <Navigate to="/onboarding" replace />
@@ -95,10 +92,7 @@ export function LoginRoute({ children }: { children: ReactNode }) {
   }
 
   const onboardingComplete = Boolean(
-    profile.institution_id &&
-      profile.department_id &&
-      profile.level !== null &&
-      profile.study_pace,
+    profile.institution_id && profile.department_id && profile.level !== null,
   )
   return (
     <Navigate to={onboardingComplete ? '/dashboard' : '/onboarding'} replace />

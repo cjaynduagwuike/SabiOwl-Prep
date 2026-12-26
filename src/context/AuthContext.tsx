@@ -8,6 +8,8 @@ import {
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { resetDemoWorkspace } from '../lib/demoWorkspace'
+import { notifyStudyChanged } from '../lib/studyRefresh'
 import type { Department, Institution } from '../types/database'
 import {
   AuthContext,
@@ -191,6 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const user = session?.user ?? null
   const isAnonymous = Boolean(user?.is_anonymous)
   const currentProfile = profile?.id === user?.id ? profile : null
+  const institutionId = currentProfile?.institution_id
   const isAdmin =
     currentProfile?.is_admin === true || user?.app_metadata.role === 'admin'
   const role: AppRole = isAnonymous
@@ -203,30 +206,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null)
     setActionLoading(true)
     try {
-      const { data, error: signInError } =
-        await supabase.auth.signInAnonymously()
-      if (signInError) {
-        throw signInError
-      }
-      if (!data.user) {
-        throw new Error('Supabase did not return an anonymous user.')
+      let demoUser = user?.is_anonymous ? user : null
+      if (!demoUser) {
+        const { data, error: signInError } = await supabase.auth.signInAnonymously()
+        if (signInError) throw signInError
+        if (!data.user) throw new Error('Supabase did not return an anonymous user.')
+        demoUser = data.user
       }
 
       const { error: demoError } = await supabase.rpc('init_judge_demo')
       if (demoError) {
         throw demoError
       }
-      await refreshProfile(data.user.id)
+      await refreshProfile(demoUser.id)
     } catch (demoError: unknown) {
       setError(messageFromError(demoError))
       throw demoError
     } finally {
       setActionLoading(false)
     }
-  }, [refreshProfile])
+  }, [refreshProfile, user])
 
   const resetJudgeDemo = useCallback(async () => {
-    if (!user?.is_anonymous) {
+    if (!user?.is_anonymous || !institutionId) {
       const invalidRoleError = new Error('Restart demo is available only in an anonymous Judge Demo session.')
       setError(invalidRoleError.message)
       throw invalidRoleError
@@ -239,15 +241,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (resetError) {
         throw resetError
       }
+      await resetDemoWorkspace(user.id, institutionId)
       window.sessionStorage.removeItem(`sabiowl:demo_bounty_previews:${user.id}`)
       await refreshProfile(user.id)
+      notifyStudyChanged()
     } catch (resetError: unknown) {
       setError(messageFromError(resetError))
       throw resetError
     } finally {
       setActionLoading(false)
     }
-  }, [refreshProfile, user])
+  }, [institutionId, refreshProfile, user])
 
   const signOut = useCallback(async () => {
     setError(null)

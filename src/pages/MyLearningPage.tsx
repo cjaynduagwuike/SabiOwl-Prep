@@ -3,9 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { StudySlider } from "../components/StudySlider";
 import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
-import { fetchSchoolCalendar, currentSchoolWeek, schoolToday } from '../lib/academicCalendar';
+import { fetchSchoolCalendar, currentSchoolWeek } from '../lib/academicCalendar';
 import { loadStudentWeekState } from '../lib/studentWeekState';
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
+import { demoReviewPath, demoSemester } from '../lib/demoSemester';
+import { demoReviewEvidence } from '../lib/demoReview';
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
@@ -91,7 +93,7 @@ export function MyLearningPage() {
     let cancelled = false;
     const userId = user.id;
     void (async () => {
-      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id) : null;
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }) : null;
       if (!calendar) throw new Error('School calendar is unavailable, so course hours cannot be loaded.');
       const { data, error: loadError } = await supabase.from('student_course_terms')
         .select('course_id,allocated_weekly_minutes').eq('user_id', userId).eq('term_id', calendar.term.id)
@@ -108,20 +110,20 @@ export function MyLearningPage() {
       if (!cancelled) { setAllocationTermId(calendar.term.id); setAllocations(next); setAllocationError(null); }
     })().catch((cause: unknown) => { if (!cancelled) setAllocationError(cause instanceof Error ? cause.message : 'Could not load course hours.'); });
     return () => { cancelled = true; };
-  }, [user?.id, selectedCourses, profile?.institution_id, profile?.weekly_budget_hours]);
+  }, [user?.id, selectedCourses, profile?.institution_id, profile?.weekly_budget_hours, isAnonymous]);
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
     setCourseStatusError(null);
     void (async () => {
-      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id) : null;
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }) : null;
       const state = calendar ? await loadStudentWeekState(user.id, calendar.term.id, selectedCourses.map((course) => course.id)) : null;
-      const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, schoolToday(new Date(), calendar.term.school_timezone)) : null;
+      const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, calendar.today) : null;
       return Promise.all(selectedCourses.map(async (course) => {
         const [weeks, evidence] = await Promise.all([
           supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
-          loadPracticeEvidence(user.id, course.id),
+          loadPracticeEvidence(user.id, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         ]);
         if (weeks.error) throw weeks.error;
         return [course.id, computeCourseCardMetrics(weeks.data ?? [], state?.progress.filter((row) => row.course_id === course.id) ?? [], evidence, schoolWeek)] as const;
@@ -132,14 +134,14 @@ export function MyLearningPage() {
       if (!cancelled) setCourseStatusError(cause instanceof Error ? cause.message : "Course progress could not be loaded.");
     });
     return () => { cancelled = true; };
-  }, [user?.id, selectedCourses, profile?.institution_id]);
+  }, [user?.id, selectedCourses, profile?.institution_id, isAnonymous]);
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
     void supabase.from("attempts").select("id, course_id, mode, assessment_id, score, total, submitted_at")
       .eq("user_id", user.id).in("course_id", selectedCourses.map((course) => course.id))
-      .in("status", ["submitted", "expired"]).neq("mode", "verify_step")
+      .in("status", ["submitted", "expired"]).not("mode", "in", "(verify_step,sample_history)")
       .order("submitted_at", { ascending: false }).limit(8)
       .then(({ data, error: loadError }) => {
         if (cancelled) return;
@@ -346,9 +348,15 @@ export function MyLearningPage() {
 
           <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
             <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent Practice History</h2>
+            {isAnonymous && (
+              <Link to={demoReviewPath} className="mt-3 block rounded border border-divider bg-paper p-3 text-body-sm font-semibold text-brand-navy hover:bg-row-hover">
+                Demo practice review · MTH 101 Week {demoSemester.reviewWeek} · {demoReviewEvidence.correct}/{demoReviewEvidence.answered}
+              </Link>
+            )}
             <p className="mt-1 text-body-sm text-ink-secondary">Review your completed attempts and next steps.</p>
             {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
-            {history.length === 0 && !historyError ? <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p> : <div className="mt-3 divide-y divide-divider">{history.map((item) => {
+            {history.length === 0 && !historyError && !isAnonymous && <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p>}
+            {history.length > 0 && <div className="mt-3 divide-y divide-divider">{history.map((item) => {
               const course = selectedCourses.find((entry) => entry.id === item.course_id);
               if (!course) return null;
               const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Score unavailable";

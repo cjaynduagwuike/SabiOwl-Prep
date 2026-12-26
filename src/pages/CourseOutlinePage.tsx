@@ -11,7 +11,7 @@ import type { BlueprintWeekRow, StudentWeekProgressRow } from '../types/database
 
 export function CourseOutlinePage() {
   const { code = '', week } = useParams()
-  const { user, profile } = useAuth()
+  const { user, profile, isAnonymous } = useAuth()
   const { availableCourses, activeCourse } = useCourses()
   const course = availableCourses.find((item) => item.code.toLowerCase() === decodeURIComponent(code).toLowerCase()) ?? (activeCourse?.code.toLowerCase() === decodeURIComponent(code).toLowerCase() ? activeCourse : null)
   const [weeks, setWeeks] = useState<BlueprintWeekRow[]>([])
@@ -29,13 +29,13 @@ export function CourseOutlinePage() {
     const courseId = course.id
     const userId = user.id
     void (async () => {
-      const [school, result] = await Promise.all([fetchSchoolCalendar(profile.institution_id!), supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number')])
+      const [school, result] = await Promise.all([fetchSchoolCalendar(profile.institution_id!, { demo: isAnonymous }), supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number')])
       if (result.error) throw result.error
       const state = school ? await loadStudentWeekState(userId, school.term.id, [courseId]) : null
       if (!cancelled) { setWeeks(result.data ?? []); setProgress(state?.progress ?? []); setCalendarMissing(!school || school.weeks.length === 0); setLoaded(true) }
     })().catch((cause: unknown) => { if (!cancelled) { setError(cause instanceof Error ? cause.message : 'Course outline could not load.'); setLoaded(true) } })
     return () => { cancelled = true }
-  }, [course?.id, user?.id, profile?.institution_id])
+  }, [course?.id, user?.id, profile?.institution_id, isAnonymous])
 
   return <div className="space-y-5">
     <header className="border-b border-divider pb-4"><Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link><h1 className="mt-2 text-headline-lg font-bold text-ink-primary">{course?.code ?? code} · {selected ? `Week ${selected.week_number}` : 'Weekly outline'}</h1><p className="text-body-sm text-ink-secondary">{selected?.title ?? course?.title}</p><div className="mt-4 flex flex-wrap gap-2 text-label-sm font-semibold"><Link to={studyUrl} className="inline-flex min-h-10 items-center rounded bg-brand-navy px-4 py-2 text-white hover:bg-brand-navy-hover">{focusWeek ? `Open Week ${focusWeek} in Study Hub` : 'Open Study Hub'}</Link><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/insights`} className="inline-flex min-h-10 items-center rounded border border-brand-navy bg-paper px-4 py-2 text-brand-navy hover:bg-row-hover">Course insights</Link></div></header>

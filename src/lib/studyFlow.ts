@@ -4,17 +4,18 @@ import { supabase } from './supabase'
 
 export type StudyPath = StudentStudyPreferenceRow['study_path']
 export type ProductStudyPath = StudyPath
-export type HistoricalAocWeek = { recurrence: number; includedSources: number; observedSources: number; averageWeightPct: number | null }
+export type HistoricalAocWeek = { recurrence: number; includedSources: number; observedSources: number; averageWeightPct: number | null; sourceLabels?: string[] }
 
 export async function loadHistoricalAocEvidence(courseId: string): Promise<Record<number, HistoricalAocWeek>> {
   const sourceResult = await supabase.from('exam_evidence_sources')
-    .select('id')
+    .select('id,source_semester_label,source_assessment_label')
     .eq('course_id', courseId)
     .eq('evidence_kind', 'historical_aoc')
     .eq('is_complete', true)
     .in('source_status', ['user_identified', 'verified'])
   if (sourceResult.error) throw sourceResult.error
-  const sourceIds = (sourceResult.data ?? []).map((row) => row.id)
+  const sourceLabels = new Map((sourceResult.data ?? []).map((row) => [row.id, `${row.source_semester_label} · ${row.source_assessment_label}`]))
+  const sourceIds = [...sourceLabels.keys()]
   if (sourceIds.length === 0) return {}
 
   const [evidenceResult, mappingResult] = await Promise.all([
@@ -31,15 +32,19 @@ export async function loadHistoricalAocEvidence(courseId: string): Promise<Recor
     topicWeeks.set(mapping.course_topic_id, weeks)
   }
 
-  const counts: Record<number, { included: number; observed: number; weightTotal: number; weightedSources: number }> = {}
+  const counts: Record<number, { included: number; observed: number; weightTotal: number; weightedSources: number; sourceLabels: Set<string> }> = {}
   for (const item of evidenceResult.data ?? []) {
     for (const weekNumber of topicWeeks.get(item.course_topic_id) ?? []) {
-      counts[weekNumber] ??= { included: 0, observed: 0, weightTotal: 0, weightedSources: 0 }
-      counts[weekNumber].observed++
-      if (item.is_included) counts[weekNumber].included++
+      const count = counts[weekNumber] ??= { included: 0, observed: 0, weightTotal: 0, weightedSources: 0, sourceLabels: new Set() }
+      count.observed++
+      if (item.is_included) {
+        count.included++
+        const label = sourceLabels.get(item.source_id)
+        if (label) count.sourceLabels.add(label)
+      }
       if (item.weight_pct !== null) {
-        counts[weekNumber].weightTotal += item.weight_pct
-        counts[weekNumber].weightedSources++
+        count.weightTotal += item.weight_pct
+        count.weightedSources++
       }
     }
   }
@@ -49,6 +54,7 @@ export async function loadHistoricalAocEvidence(courseId: string): Promise<Recor
     includedSources: value.included,
     observedSources: value.observed,
     averageWeightPct: value.weightedSources ? value.weightTotal / value.weightedSources : null,
+    sourceLabels: [...value.sourceLabels],
   }]))
 }
 
@@ -115,18 +121,18 @@ export function rankStudyWeek(args: {
     const accuracy = evidence && evidence.answered > 0 ? evidence.correct / evidence.answered : null
     const gap = Math.min(1, (1 - reliability) * baseGap + (accuracy === null ? 0 : reliability * (1 - accuracy)) + (args.weekFlagged ? 0.15 : 0))
     const scopeBoost = args.examPool === 'primary' ? 0.45 : args.examPool === 'review' ? 0.2 : 0
-    const recommendedScore = priorityForWeek({ ...args, goal: 'class_pace' })
+    const recommended = rankStudyWeek({ ...args, path: 'recommended' })
     const historicalBonus = scopeBoost === 0
       ? (args.historicalAoc?.averageWeightPct ?? 0) * (args.historicalAoc?.recurrence ?? 0) * gap
       : 0
-    const score = scopeBoost > 0 ? 35 + scopeBoost * 100 * gap : recommendedScore + historicalBonus
+    const score = scopeBoost > 0 ? 35 + scopeBoost * 100 * gap : recommended.score + historicalBonus
     const reason = scopeBoost > 0
       ? 'Covered by an upcoming assessment'
       : historicalBonus > 0
         ? args.historicalAoc?.observedSources === 1
           ? `Had ${args.historicalAoc.averageWeightPct?.toFixed(1)}% weight last semester`
           : `Included in ${args.historicalAoc?.includedSources} of ${args.historicalAoc?.observedSources} prior AOCs`
-        : 'Using your Recommended priorities'
+        : `Recommended fallback · ${recommended.reason}`
     return { score: Math.round(score * 100) / 100, reason, action: poorPractice ? 'review' : needsFirstPractice ? 'practice' : 'study' }
   }
 

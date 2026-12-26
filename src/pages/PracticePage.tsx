@@ -26,6 +26,8 @@ import {
 } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
+import { demoReviewPath, demoSemester } from '../lib/demoSemester';
+import { demoReviewRows } from '../lib/demoReview';
 import { notifyStudyChanged } from '../lib/studyRefresh';
 import { UpdatedStudyFocus } from '../components/practice/UpdatedStudyFocus';
 import type { AssessmentRow } from '../types/database';
@@ -41,6 +43,11 @@ type PracticePhase =
       attemptId: string;
       assessmentName?: string;
     };
+
+const completedDemoPhase: PracticePhase = {
+  kind: "review", mode: "topic_drill", statusLabel: "Completed demo example",
+  rows: demoReviewRows, attemptId: demoSemester.reviewId,
+};
 
 function formatRpcError(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message : "";
@@ -79,7 +86,10 @@ function formatRpcError(err: unknown, fallback: string): string {
 export function PracticePage() {
   const { code = "MTH 101" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const weekFromLink = Number(searchParams.get("week"));
+  const linkedTopicWeek = searchParams.get("mode") === "topic_drill" && !searchParams.has("review") &&
+    Number.isInteger(weekFromLink) && weekFromLink > 0 ? weekFromLink : null;
+  const { user, isAnonymous } = useAuth();
   const { availableCourses, activeCourse } = useCourses();
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
@@ -89,7 +99,10 @@ export function PracticePage() {
     ) ??
     (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
 
-  const [phase, setPhase] = useState<PracticePhase>({ kind: "select" });
+  const [practicePhase, setPhase] = useState<PracticePhase>({ kind: "select" });
+  const isDemoCourse = isAnonymous && normalizedCode === demoSemester.courseCode;
+  const isDemoReview = isDemoCourse && searchParams.get("review") === demoSemester.reviewId;
+  const phase = isDemoReview ? completedDemoPhase : practicePhase;
   useHideFloatingTutor(phase.kind === "running");
   const [publishedQuestionCount, setPublishedQuestionCount] = useState<
     number | null
@@ -147,10 +160,10 @@ export function PracticePage() {
           .eq("user_id", userId)
           .eq("course_id", courseId)
           .in("status", ["submitted", "expired"])
-          .neq("mode", "verify_step")
+          .not("mode", "in", "(verify_step,sample_history)")
           .order("submitted_at", { ascending: false })
           .limit(5),
-        loadPracticeEvidence(userId, courseId),
+        loadPracticeEvidence(userId, courseId, { includeSampleHistory: true }),
       ]);
 
       const missedTotal = Object.values(evidence).reduce((sum, item) => sum + item.answered - item.correct, 0);
@@ -353,8 +366,9 @@ export function PracticePage() {
 
     const reviewId = searchParams.get("review");
     const modeParam = searchParams.get("mode");
-    const topicWeek = Number(searchParams.get('week'));
     const focusQuestionId = modeParam === "weak_spot" ? searchParams.get("question") ?? undefined : undefined;
+
+    if (reviewId === demoSemester.reviewId) return;
 
     if (reviewId) {
       handledQueryRef.current = queryKey;
@@ -390,25 +404,6 @@ export function PracticePage() {
       return () => {
         cancelled = true;
       };
-    }
-
-    if (modeParam === 'topic_drill' && Number.isInteger(topicWeek) && topicWeek >= 1 && topicWeek <= 12) {
-      handledQueryRef.current = queryKey;
-      setError(null);
-      setStartingMode('topic_drill');
-      void rpcStartTopicDrill(courseId, topicWeek)
-        .then((attempt) => {
-          if (cancelled) return;
-          setPhase({ kind: 'running', mode: 'topic_drill', attempt });
-          setSearchParams({}, { replace: true });
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return;
-          setError(formatRpcError(err, 'Unable to start Topic Drill.'));
-          setSearchParams({}, { replace: true });
-        })
-        .finally(() => { if (!cancelled) setStartingMode(null); });
-      return () => { cancelled = true; };
     }
 
     if (
@@ -465,6 +460,37 @@ export function PracticePage() {
     }
   };
 
+  function openReviewPractice() {
+    if (isDemoReview) {
+      setPhase({ kind: "select" });
+      setSearchParams({ mode: "topic_drill", week: String(demoSemester.reviewWeek) });
+      return;
+    }
+    void handleDrillWeakSpots();
+  }
+
+  if (phase.kind === "select" && linkedTopicWeek !== null) {
+    const topic = topicWeeks.find((week) => week.week_number === linkedTopicWeek);
+    const coursePath = `/course/${encodeURIComponent(course?.code ?? normalizedCode)}`;
+    return (
+      <section className="mx-auto max-w-[680px] space-y-4">
+        <Link to={`${coursePath}/study?week=${linkedTopicWeek}`} className="inline-block text-label-sm font-semibold text-brand-navy underline">Back to study topic</Link>
+        <div className="rounded-lg border border-divider bg-paper p-5 sm:p-7">
+          <p className="text-label-sm font-semibold text-brand-teal">{course?.code ?? normalizedCode} · Week {linkedTopicWeek}</p>
+          <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">{topic?.title ?? 'Topic practice'}</h1>
+          <p className="mt-2 text-body-sm text-ink-secondary">Up to 5 questions. The timer starts when you begin.</p>
+          {error && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{error}</p>}
+          <button type="button" disabled={!courseStateReady || !course || startingMode !== null}
+            onClick={() => void handleStartTopicDrill(linkedTopicWeek)}
+            className="mt-5 min-h-11 rounded bg-brand-navy px-4 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover disabled:opacity-60">
+            {startingMode === "topic_drill" ? "Starting practice…" : "Start practice"}
+          </button>
+        </div>
+        <Link to={`${coursePath}/cbt`} className="inline-block text-label-sm font-semibold text-brand-navy underline">All practice options</Link>
+      </section>
+    );
+  }
+
   return (
     <div className={phase.kind === "running" ? "space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
       <nav aria-label="Practice progression" className="grid grid-cols-3 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[520px]">
@@ -516,7 +542,8 @@ export function PracticePage() {
         </div>
       )}
       {courseStateReady && phase.kind === "select" && (<div className="space-y-6">
-        {course && <AssessmentPracticeOptions courseId={course.id} institutionId={course.institution_id} starting={startingAssessment} onStart={(assessment, count) => void handleStartAssessment(assessment, count)} />}
+        {isDemoCourse && <Link to={demoReviewPath} className="block rounded-lg border border-divider bg-paper p-4 text-body-sm font-semibold text-brand-navy hover:bg-row-hover">Review a completed demo drill · Week {demoSemester.reviewWeek}</Link>}
+        {course && <AssessmentPracticeOptions courseId={course.id} institutionId={course.institution_id} demo={isAnonymous} starting={startingAssessment} onStart={(assessment, count) => void handleStartAssessment(assessment, count)} />}
         <ModeSelector
           courseCode={course?.code ?? normalizedCode}
           publishedQuestionCount={publishedQuestionCount}
@@ -554,8 +581,11 @@ export function PracticePage() {
           ) || (weakSpotCount ?? 0) > 0;
         return (
           <div className="space-y-6">
+            {isDemoReview && (
+              <p className="rounded-lg bg-badge-fill p-3 text-body-sm text-badge-ink">This completed series and binomial theorem drill uses sample student answers. It supplies the practice evidence for the Week 6 demo.</p>
+            )}
             {phase.assessmentName && <AssessmentResultByWeek assessmentName={phase.assessmentName} rows={phase.rows} courseCode={course?.code ?? normalizedCode} />}
-            {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} />}
+            {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} demo={isAnonymous} />}
             <CalibrationSummaryPanel
               courseCode={course?.code ?? normalizedCode}
               mode={phase.mode}
@@ -564,11 +594,12 @@ export function PracticePage() {
               reviewRows={phase.rows}
               hasWeakSpots={hasWeakSpots}
               drillingWeakSpots={drillingWeakSpots || startingMode !== null}
-              onDrillWeakSpots={() => void handleDrillWeakSpots()}
-              onStartTrapAmbush={() => void handleStartMode("trap_ambush")}
+              onDrillWeakSpots={openReviewPractice}
+              onStartTrapAmbush={isDemoReview ? undefined : () => void handleStartMode("trap_ambush")}
               onBackToModes={() => {
                 setError(null);
                 setPhase({ kind: "select" });
+                if (isDemoReview) setSearchParams({});
               }}
             />
             <AttemptReviewList
@@ -576,8 +607,8 @@ export function PracticePage() {
               reviewRows={phase.rows}
               hasWeakSpots={hasWeakSpots}
               drillingWeakSpots={drillingWeakSpots || startingMode !== null}
-              onDrillWeakSpots={() => void handleDrillWeakSpots()}
-              onStartTrapAmbush={() => void handleStartMode("trap_ambush")}
+              onDrillWeakSpots={openReviewPractice}
+              onStartTrapAmbush={isDemoReview ? undefined : () => void handleStartMode("trap_ambush")}
             />
           </div>
         );

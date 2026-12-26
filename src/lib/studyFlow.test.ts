@@ -48,6 +48,14 @@ describe('study path ordering', () => {
     expect(historical.reason).toBe('Had 12.5% weight last semester')
   })
 
+  it('keeps Recommended priorities when there is no exam evidence', () => {
+    const week = { ...basis, weekNumber: 4, studied: true }
+    const recommended = rankStudyWeek({ ...week, path: 'recommended' })
+    const exam = rankStudyWeek({ ...week, path: 'exam_strategy' })
+    expect(recommended.action).toBe('practice')
+    expect(exam).toMatchObject({ score: recommended.score, action: recommended.action })
+  })
+
   it('does not let historical weights override the upcoming assessment scope', () => {
     const currentScope = rankStudyWeek({ ...basis, path: 'exam_strategy', weekNumber: 4, studied: false, examPool: 'primary' })
     const withHistory = rankStudyWeek({ ...basis, path: 'exam_strategy', weekNumber: 4, studied: false, examPool: 'primary', historicalAoc: { recurrence: 1, includedSources: 1, observedSources: 1, averageWeightPct: 12.5 } })
