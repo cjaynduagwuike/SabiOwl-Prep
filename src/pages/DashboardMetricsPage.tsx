@@ -4,6 +4,8 @@ import { useAuth } from '../context/useAuth'
 import { useCourses } from '../context/useCourses'
 import { fetchSchoolCalendar, currentSchoolWeek } from '../lib/academicCalendar'
 import { demoCoursePath, demoReviewPath, demoSemester } from '../lib/demoSemester'
+import { featuredDemoMistake } from '../lib/demoReview'
+import { MathText } from '../components/MathText'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
 import { allocateCourseMinutes, balancedRecommendations } from '../lib/courseBudget'
 import { setDashboardTutorContext } from '../lib/dashboardTutorContext'
@@ -187,6 +189,22 @@ export function DashboardMetricsPage() {
         </div>
         {calendarInfo && <div className="ml-auto"><SchoolWeekPill calendar={calendarInfo.calendar} today={calendarInfo.today} /></div>}
       </header>
+
+      {isAnonymous && !error && (
+        <section aria-labelledby="demo-mistake" className="rounded-lg border border-alert-crimson-border bg-paper p-4 sm:p-5">
+          <p className="text-label-sm font-bold text-alert-crimson">Sample practice · MTH 101 · Week 7</p>
+          <h2 id="demo-mistake" className="mt-1 text-title-md font-bold">A confident mistake worth revisiting</h2>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+            <div className="text-body-sm text-ink-secondary">
+              <MathText text={featuredDemoMistake.question} />
+              <p className="mt-1">The student chose <strong className="text-alert-crimson">{featuredDemoMistake.chosenAnswer}</strong> and marked <strong>Sure</strong>.</p>
+            </div>
+            <Link to={`${demoCoursePath}/study?week=${demoSemester.reviewWeek}&example=${featuredDemoMistake.exampleIndex}#worked-example`} className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-bold text-on-brand-navy hover:bg-brand-navy-hover">
+              Work through this mistake <MaterialIcon name="arrow_forward" className="text-[18px]" />
+            </Link>
+          </div>
+        </section>
+      )}
 
       {termId && <StudyPathPicker path={studyPath} disabled={savingPath || loading} onChange={(path) => void changeStudyPath(path)} />}
       {pathError && <p role="alert" className="text-body-sm text-alert-crimson">{pathError}</p>}

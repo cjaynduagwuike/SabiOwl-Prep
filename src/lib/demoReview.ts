@@ -4,10 +4,10 @@ import { demoSemester } from './demoSemester'
 
 const questions: Array<Pick<AttemptReviewRow, 'stem' | 'options' | 'selected_key' | 'correct_key' | 'is_guessing' | 'rationale_md'>> = [
   {
-    stem: 'Find the sum of the first five terms of $3, 7, 11, \u2026$.',
-    options: ['45', '50', '55', '60'],
+    stem: 'Find the sum to infinity of $8 + 4 + 2 + \\dots$.',
+    options: ['14', '12', '16', '20'],
     selected_key: 'A', correct_key: 'C', is_guessing: false,
-    rationale_md: 'The fifth term is $3+4(4)=19$. Multiply the mean of the first and last terms by five: $5(3+19)/2=55$.',
+    rationale_md: '$14$ is the sum of the first three terms. The common ratio is $1/2$, so the infinite sum is $8/(1-1/2)=16$.',
   },
   {
     stem: 'What is the sum of the first four terms of $2, 6, 18, \u2026$?',
@@ -48,4 +48,10 @@ export const demoReviewEvidence: WeekEvidence = {
   answered: demoReviewRows.length,
   correct: demoReviewRows.filter((row) => row.is_correct).length,
   distinctQuestions: demoReviewRows.length,
+}
+
+export const featuredDemoMistake = {
+  question: questions[0]!.stem,
+  chosenAnswer: questions[0]!.options[0],
+  exampleIndex: 0,
 }
