@@ -3,6 +3,7 @@ import type { WorkedExampleStep } from "../../types/database";
 import { rpcLogStumblePin, rpcRecordChalkCheck } from "../../lib/rpc";
 import { supabase } from "../../lib/supabase";
 import { MathText } from "../MathText";
+import { TutorRichText } from "../TutorRichText";
 import { useVoiceTutor, type TutorReply } from "../../hooks/useVoiceTutor";
 import { useAuth } from "../../context/useAuth";
 import { pinSuggestion } from "../../lib/pinSuggestion";
@@ -38,17 +39,6 @@ type TutorTurn = { question: string; reply: Omit<TutorReply, "conversation_token
 type TutorSession = { turns: TutorTurn[]; conversationToken: string | null };
 const MAX_STORED_TURNS = 50;
 const feedbackEnabled = import.meta.env.VITE_EXPLANATION_FEEDBACK_ENABLED !== 'false';
-
-export function TutorRichText({ text }: { text: string }) {
-  const normalized = text.replace(/\\\(/g, "$").replace(/\\\)/g, "$").replace(/\\\[/g, "$$").replace(/\\\]/g, "$$");
-  return <div className="space-y-2">{normalized.split(/\n{2,}/).map((block, index) => {
-    const lines = block.trim().split("\n");
-    if (lines.every((line) => /^\s*[-*] /.test(line))) return <ul key={index} className="list-disc space-y-1 pl-5">{lines.map((line, lineIndex) => <li key={lineIndex}><MathText text={line.replace(/^\s*[-*] /, "")} /></li>)}</ul>;
-    if (lines.every((line) => /^\s*\d+\. /.test(line))) return <ol key={index} className="list-decimal space-y-1 pl-5">{lines.map((line, lineIndex) => <li key={lineIndex}><MathText text={line.replace(/^\s*\d+\. /, "")} /></li>)}</ol>;
-    if (/^#{1,3} /.test(block)) return <p key={index} className="font-semibold"><MathText text={block.replace(/^#{1,3} /, "")} /></p>;
-    return <p key={index} className="whitespace-pre-wrap"><MathText text={block} /></p>;
-  })}</div>;
-}
 
 function tutorLogKey(userId: string, courseId: string, weekNumber: number, exampleIndex: number, stepIndex: number) {
   return `sabiowl:tutor-log:${userId}:${courseId}:${weekNumber}:${exampleIndex}:${stepIndex}`;

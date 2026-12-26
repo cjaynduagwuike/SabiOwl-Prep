@@ -1,23 +1,24 @@
+import { Suspense, lazy, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
-import type { ReactNode } from 'react'
-import { AppShell } from './components/AppShell'
 import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
-import { DashboardMetricsPage } from './pages/DashboardMetricsPage'
-import { CreatorPage } from './pages/CreatorPage'
-import { CourseOutlinePage } from './pages/CourseOutlinePage'
-import { CoursesPage } from './pages/CoursesPage'
-import { CourseInsightsMetricsPage } from './pages/CourseInsightsMetricsPage'
-import { InsightsCoursesPage } from './pages/InsightsCoursesPage'
-import { LoginPage } from './pages/LoginPage'
-import { LandingPage } from './pages/LandingPage'
-import { MyLearningPage } from './pages/MyLearningPage'
-import { CohortRequestPage } from './pages/CohortRequestPage'
-import { OnboardingPage } from './pages/OnboardingPage'
-import { PracticePage } from './pages/PracticePage'
-import { StudyHubPage } from './pages/StudyHubPage'
-import { ExampleSemesterPage } from './pages/ExampleSemesterPage'
-import { SupportPage } from './pages/SupportPage'
 import { useAuth } from './context/useAuth'
+
+const DashboardMetricsPage = lazy(() => import('./pages/DashboardMetricsPage').then((module) => ({ default: module.DashboardMetricsPage })))
+const AppShell = lazy(() => import('./components/AppShell').then((module) => ({ default: module.AppShell })))
+const CreatorPage = lazy(() => import('./pages/CreatorPage').then((module) => ({ default: module.CreatorPage })))
+const CourseOutlinePage = lazy(() => import('./pages/CourseOutlinePage').then((module) => ({ default: module.CourseOutlinePage })))
+const CoursesPage = lazy(() => import('./pages/CoursesPage').then((module) => ({ default: module.CoursesPage })))
+const CourseInsightsMetricsPage = lazy(() => import('./pages/CourseInsightsMetricsPage').then((module) => ({ default: module.CourseInsightsMetricsPage })))
+const InsightsCoursesPage = lazy(() => import('./pages/InsightsCoursesPage').then((module) => ({ default: module.InsightsCoursesPage })))
+const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })))
+const LandingPage = lazy(() => import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })))
+const MyLearningPage = lazy(() => import('./pages/MyLearningPage').then((module) => ({ default: module.MyLearningPage })))
+const CohortRequestPage = lazy(() => import('./pages/CohortRequestPage').then((module) => ({ default: module.CohortRequestPage })))
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then((module) => ({ default: module.OnboardingPage })))
+const PracticePage = lazy(() => import('./pages/PracticePage').then((module) => ({ default: module.PracticePage })))
+const StudyHubPage = lazy(() => import('./pages/StudyHubPage').then((module) => ({ default: module.StudyHubPage })))
+const ExampleSemesterPage = lazy(() => import('./pages/ExampleSemesterPage').then((module) => ({ default: module.ExampleSemesterPage })))
+const SupportPage = lazy(() => import('./pages/SupportPage').then((module) => ({ default: module.SupportPage })))
 
 function OldGuidedRedirect() {
   const { code = '' } = useParams()
@@ -64,9 +65,14 @@ function NotFoundPage() {
   )
 }
 
+function RouteLoading() {
+  return <main className="grid min-h-[50vh] place-items-center px-4" role="status" aria-live="polite"><p className="text-body-md text-ink-secondary">Loading page…</p></main>
+}
+
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoading />}>
+      <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/example-semester" element={<ExampleSemesterPage />} />
       <Route
@@ -155,6 +161,7 @@ export default function App() {
         }
       />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }
