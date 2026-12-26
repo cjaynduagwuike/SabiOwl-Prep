@@ -9,14 +9,14 @@ describe('study path ordering', () => {
     const difficultReview = rankStudyWeek({ ...basis, path: 'week_by_week', weekNumber: 3, studied: true, weekFlagged: true, evidence: { answered: 8, correct: 0, distinctQuestions: 8 } })
     expect(difficultReview.score).toBeGreaterThan(current.score)
     expect(difficultReview.action).toBe('review')
-    expect(current.reason).toBe('Your current course week')
+    expect(current.reason).toBe('Current week')
   })
 
   it('lets repeated misses on a studied week lead Recommendations', () => {
     const current = rankStudyWeek({ ...basis, path: 'recommended', weekNumber: 4, studied: false })
     const difficultReview = rankStudyWeek({ ...basis, path: 'recommended', weekNumber: 2, studied: true, weekFlagged: true, evidence: { answered: 8, correct: 0, distinctQuestions: 8 } })
     expect(difficultReview.score).toBeGreaterThan(current.score)
-    expect(difficultReview.reason).toBe('Graded practice suggests reviewing this week')
+    expect(difficultReview.reason).toBe('Several practice answers were incorrect')
   })
 
   it('moves to the next unstudied course week after a status change', () => {
