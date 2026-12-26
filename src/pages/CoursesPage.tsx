@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { CourseNotificationButton } from "../components/CourseNotificationButton";
+import { CourseDifficultyRating } from "../components/CourseDifficultyRating";
 import { COMING_SOON_COURSES } from "../lib/comingSoonCourses";
 import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
 import { fetchSchoolCalendar, currentSchoolWeek, schoolToday } from '../lib/academicCalendar';
@@ -23,7 +24,7 @@ function examLabel(date: string | null): string | null {
   return `Exam in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-function CourseCard({ course, status, active }: { course: Course; status?: CourseStatus; active: boolean }) {
+function CourseCard({ course, status, active, userId, termId, institutionId }: { course: Course; status?: CourseStatus; active: boolean; userId: string | null; termId: string | null; institutionId: string | null }) {
   const path = `/course/${encodeURIComponent(course.code)}/blueprint`;
   const available = status === undefined || status.published > 0;
   const coverage = status?.published
@@ -65,6 +66,7 @@ function CourseCard({ course, status, active }: { course: Course; status?: Cours
           {exam && <span className="inline-flex items-center gap-1"><MaterialIcon name="event" className="text-[16px]" />{exam}</span>}
         </div>
         {status && status.due > 0 && <p className="text-label-sm text-ink-muted">School pace: {status.dueStudied} of {status.due} due weeks marked studied</p>}
+        {userId && termId && institutionId && <CourseDifficultyRating userId={userId} termId={termId} institutionId={institutionId} courseId={course.id} courseCode={course.code} />}
       </div>
       {available && (
         <div className="space-y-2 border-t border-divider pt-3">
@@ -91,6 +93,14 @@ export function CoursesPage() {
   const [publishedCourseIds, setPublishedCourseIds] = useState<string[]>([]);
   const [addingCourseId, setAddingCourseId] = useState<string | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [termId, setTermId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profile?.institution_id) return;
+    let cancelled = false;
+    void fetchSchoolCalendar(profile.institution_id).then((calendar) => { if (!cancelled) setTermId(calendar?.term.id ?? null) });
+    return () => { cancelled = true; };
+  }, [profile?.institution_id]);
 
   useEffect(() => {
     if (availableCourses.length === 0) return;
@@ -156,7 +166,7 @@ export function CoursesPage() {
         </section>
       ) : (
         <section aria-label="Enrolled course grid" className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} />)}
+          {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} userId={user?.id ?? null} termId={termId} institutionId={profile?.institution_id ?? null} />)}
           {COMING_SOON_COURSES.filter(({ code }) => !availableCourses.some((course) => course.code === code && publishedCourseIds.includes(course.id))).map((planned) => {
             const catalogCourse = availableCourses.find((course) => course.code === planned.code);
             return (

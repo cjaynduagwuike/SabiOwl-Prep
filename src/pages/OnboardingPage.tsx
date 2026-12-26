@@ -9,6 +9,7 @@ import {
   saveCourseSelection,
 } from '../lib/courseSelection'
 import { supabase } from '../lib/supabase'
+import { loadStudyPath, saveStudyPath, type ProductStudyPath } from '../lib/studyFlow'
 import type {
   AcademicLevel,
   Course,
@@ -24,7 +25,7 @@ const paceHours: Record<StudyPace, number> = {
   crunch: 10,
 }
 
-type StudyPath = 'week_by_week' | 'recommended' | 'assessment_prep' | 'catch_up'
+type StudyPath = ProductStudyPath
 
 function messageFromError(error: unknown): string {
   return error instanceof Error ? error.message : 'Onboarding could not be saved.'
@@ -191,7 +192,7 @@ export function OnboardingPage() {
           .eq('term_id', calendar.term.id)
           .maybeSingle()
         if (preferenceError) throw preferenceError
-        if (active && data && !studyPathEdited.current) setStudyPath(data.study_path)
+        if (active && !studyPathEdited.current) setStudyPath(loadStudyPath(userId, calendar.term.id, data?.study_path))
       })
       .catch((loadError: unknown) => {
         if (active) setError(messageFromError(loadError))
@@ -274,14 +275,7 @@ export function OnboardingPage() {
         .eq('term_id', calendar.term.id)
         .maybeSingle()
       if (preferenceReadError) throw preferenceReadError
-      const preferenceResult = existingPreference
-        ? await supabase.from('student_study_preferences')
-            .update({ study_path: studyPath })
-            .eq('user_id', user.id)
-            .eq('term_id', calendar.term.id)
-        : await supabase.from('student_study_preferences')
-            .insert({ user_id: user.id, term_id: calendar.term.id, study_path: studyPath })
-      if (preferenceResult.error) throw preferenceResult.error
+      await saveStudyPath(user.id, calendar.term.id, studyPath, Boolean(existingPreference))
       await saveCourseSelection(calendar.term.id, selectedCourseIds, activeCourseId)
       await refreshProfile(user.id)
       navigate('/dashboard', { replace: true })
@@ -495,7 +489,8 @@ export function OnboardingPage() {
             <div className="grid gap-2 sm:grid-cols-2">
               {([
                 { value: 'week_by_week', title: 'Week by Week', description: 'Start with your current course week, then follow unstudied weeks in order.' },
-                { value: 'recommended', title: 'Recommendations', description: 'Start with your current week; review flags and graded practice can change the order.' },
+                { value: 'recommended', title: 'Recommended', description: 'Use your study status, review flags and graded practice to adjust priorities.' },
+                { value: 'exam_strategy', title: 'Exam Strategy', description: 'Prioritize the available school assessment scope, with a clear fallback when scope is missing.' },
               ] as const).map((option) => (
                 <button
                   key={option.value}
