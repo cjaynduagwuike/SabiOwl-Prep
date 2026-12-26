@@ -6,6 +6,7 @@
 
 - **Track:** AI + Education
 - **Demo video (3 minutes or less):** Add the public video URL here before submitting on Devpost.
+- **Live site:** [sabiowl-prep.netlify.app](https://sabiowl-prep.netlify.app).
 - **Source code:** [GitHub repository](https://github.com/cjaynduagwuike/SabiOwl-Prep).
 
 ### Problem and users
