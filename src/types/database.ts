@@ -114,7 +114,7 @@ export type AssessmentWeekScopeRow = {
 export type StudentStudyPreferenceRow = {
   user_id: string;
   term_id: string;
-  study_path: 'week_by_week' | 'recommended' | 'assessment_prep' | 'catch_up';
+  study_path: 'week_by_week' | 'recommended' | 'assessment_prep' | 'catch_up' | 'exam_strategy';
   fast_path_goal: 'assessment' | 'class_pace' | null;
   target_assessment_id: string | null;
   goal_available_minutes: number | null;

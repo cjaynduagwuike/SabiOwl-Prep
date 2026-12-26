@@ -68,7 +68,8 @@ export function DashboardMetricsPage() {
       if (courses.length === 0) {
         const preference = await supabase.from('student_study_preferences').select('study_path').eq('user_id', userId).eq('term_id', calendar.term.id).maybeSingle()
         if (preference.error) throw preference.error
-        if (!cancelled) { setStudyPath(loadStudyPath(userId, calendar.term.id, preference.data?.study_path)); setHasPreference(Boolean(preference.data)); setRecommendations([]); setSummaries([]) }
+        const path = await loadStudyPath(userId, calendar.term.id, preference.data?.study_path, Boolean(preference.data))
+        if (!cancelled) { setStudyPath(path); setHasPreference(Boolean(preference.data)); setRecommendations([]); setSummaries([]) }
         return
       }
       const current = currentSchoolWeek(calendar.weeks, today)
@@ -82,7 +83,7 @@ export function DashboardMetricsPage() {
       if (preferences.error) throw preferences.error
       if (scope.error) throw scope.error
       if (ratings.error) throw ratings.error
-      const path = loadStudyPath(userId, calendar.term.id, preferences.data?.study_path)
+      const path = await loadStudyPath(userId, calendar.term.id, preferences.data?.study_path, Boolean(preferences.data))
       const results = await Promise.all(courses.map(async (course) => {
         const [weeksResult, evidence] = await Promise.all([
           supabase.from('blueprint_weeks').select('*').eq('course_id', course.id).eq('is_published', true).order('week_number'),

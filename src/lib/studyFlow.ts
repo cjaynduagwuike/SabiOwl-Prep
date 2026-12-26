@@ -3,7 +3,7 @@ import type { StudentStudyPreferenceRow } from '../types/database'
 import { supabase } from './supabase'
 
 export type StudyPath = StudentStudyPreferenceRow['study_path']
-export type ProductStudyPath = StudyPath | 'exam_strategy'
+export type ProductStudyPath = StudyPath
 
 export function targetExamAssessmentId(assessments: { id: string; scheduled_on: string | null; deadline_on: string | null; recommended_week_number: number | null }[], scopedAssessmentIds: string[], today: string, currentWeek: number): string | null {
   const scoped = assessments.filter((assessment) => scopedAssessmentIds.includes(assessment.id))
@@ -17,24 +17,23 @@ export function targetExamAssessmentId(assessments: { id: string; scheduled_on: 
 
 const localPathKey = (userId: string, termId: string) => `sabiowl:study-path:${userId}:${termId}`
 
-export function loadStudyPath(userId: string, termId: string, savedPath: StudyPath | null | undefined): ProductStudyPath {
-  try {
-    const local = window.localStorage.getItem(localPathKey(userId, termId))
-    if (local === 'exam_strategy') return local
-  } catch { /* Storage can be unavailable in private browsing. */ }
+export async function loadStudyPath(userId: string, termId: string, savedPath: StudyPath | null | undefined, hasPreference: boolean): Promise<ProductStudyPath> {
+  let local: string | null = null
+  try { local = window.localStorage.getItem(localPathKey(userId, termId)) } catch { /* Storage can be unavailable in private browsing. */ }
+  if (local === 'exam_strategy') {
+    await saveStudyPath(userId, termId, 'exam_strategy', hasPreference)
+    try { window.localStorage.removeItem(localPathKey(userId, termId)) } catch { /* Ignore unavailable browser storage. */ }
+    return local
+  }
   return savedPath === 'assessment_prep' || savedPath === 'catch_up' ? 'recommended' : savedPath ?? 'week_by_week'
 }
 
 export async function saveStudyPath(userId: string, termId: string, path: ProductStudyPath, hasPreference: boolean) {
-  if (path === 'exam_strategy') {
-    try { window.localStorage.setItem(localPathKey(userId, termId), path) } catch { /* Keep the active session usable if storage is unavailable. */ }
-    return
-  }
-  try { window.localStorage.removeItem(localPathKey(userId, termId)) } catch { /* Ignore unavailable browser storage. */ }
   const result = hasPreference
     ? await supabase.from('student_study_preferences').update({ study_path: path }).eq('user_id', userId).eq('term_id', termId)
     : await supabase.from('student_study_preferences').insert({ user_id: userId, term_id: termId, study_path: path })
   if (result.error) throw result.error
+  try { window.localStorage.removeItem(localPathKey(userId, termId)) } catch { /* Ignore unavailable browser storage. */ }
 }
 
 export function rankStudyWeek(args: {

@@ -192,7 +192,8 @@ export function OnboardingPage() {
           .eq('term_id', calendar.term.id)
           .maybeSingle()
         if (preferenceError) throw preferenceError
-        if (active && !studyPathEdited.current) setStudyPath(loadStudyPath(userId, calendar.term.id, data?.study_path))
+        const path = await loadStudyPath(userId, calendar.term.id, data?.study_path, Boolean(data))
+        if (active && !studyPathEdited.current) setStudyPath(path)
       })
       .catch((loadError: unknown) => {
         if (active) setError(messageFromError(loadError))

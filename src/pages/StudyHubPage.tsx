@@ -72,7 +72,7 @@ export function StudyHubPage() {
         setFlags(state?.flags ?? [])
         setAssessmentScopes(scopeResult.data ?? [])
         setPracticeEvidence(evidence)
-        setStudyPath(school ? loadStudyPath(userId, school.term.id, preference.data?.study_path) : 'week_by_week')
+        setStudyPath(school ? await loadStudyPath(userId, school.term.id, preference.data?.study_path, Boolean(preference.data)) : 'week_by_week')
         setHasPreference(Boolean(preference.data))
         setTargetAssessmentId(preference.data?.target_assessment_id ?? null)
         setGoalMinutes(preference.data?.goal_available_minutes ?? null)
