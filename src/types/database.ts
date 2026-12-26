@@ -122,6 +122,57 @@ export type StudentStudyPreferenceRow = {
   updated_at: string;
 };
 
+export type CourseTopicRow = {
+  id: string;
+  institution_id: string;
+  course_id: string;
+  topic_key: string;
+  topic_label: string;
+  created_at: string;
+};
+
+export type BlueprintWeekTopicRow = {
+  institution_id: string;
+  course_id: string;
+  week_number: number;
+  course_topic_id: string;
+  mapping_status: 'legacy_week' | 'confirmed' | 'needs_review' | 'unmapped';
+  created_at: string;
+};
+
+export type ExamEvidenceSourceRow = {
+  id: string;
+  institution_id: string;
+  course_id: string;
+  source_term_id: string | null;
+  source_semester_label: string;
+  source_assessment_id: string | null;
+  source_assessment_label: string;
+  source_key: string;
+  evidence_kind: 'current_quantified_aoc' | 'current_unweighted_aoc' | 'historical_aoc' | 'lecturer_guidance';
+  scope_mode: 'priority_only' | 'exclusive_confirmed';
+  source_status: 'pending_review' | 'user_identified' | 'verified' | 'retired';
+  source_reference: string | null;
+  syllabus_version: string | null;
+  is_complete: boolean;
+  created_at: string;
+  verified_at: string | null;
+  verified_by: string | null;
+};
+
+export type ExamEvidenceTopicRow = {
+  source_id: string;
+  institution_id: string;
+  course_id: string;
+  course_topic_id: string;
+  week_number: number;
+  topic_label_snapshot: string;
+  is_included: boolean;
+  weight_pct: number | null;
+  mapping_status: 'legacy_week' | 'confirmed' | 'needs_review' | 'unmapped';
+  created_at: string;
+};
+
 export type StudentCourseTermRow = {
   user_id: string;
   term_id: string;
@@ -318,6 +369,10 @@ export type Database = {
       assessments: TableDefinition<AssessmentRow>;
       assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
       student_study_preferences: TableDefinition<StudentStudyPreferenceRow>;
+      course_topics: TableDefinition<CourseTopicRow>;
+      blueprint_week_topics: TableDefinition<BlueprintWeekTopicRow>;
+      exam_evidence_sources: TableDefinition<ExamEvidenceSourceRow>;
+      exam_evidence_topics: TableDefinition<ExamEvidenceTopicRow>;
       student_course_terms: TableDefinition<StudentCourseTermRow>;
       student_peer_study_queue: TableDefinition<{ user_id: string; term_id: string; course_id: string; bounty_id: string; created_at: string }>;
       support_requests: TableDefinition<{ id: string; user_id: string; subject: string; message: string; status: string; staff_reply: string | null; created_at: string; updated_at: string }>;

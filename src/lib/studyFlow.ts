@@ -4,6 +4,53 @@ import { supabase } from './supabase'
 
 export type StudyPath = StudentStudyPreferenceRow['study_path']
 export type ProductStudyPath = StudyPath
+export type HistoricalAocWeek = { recurrence: number; includedSources: number; observedSources: number; averageWeightPct: number | null }
+
+export async function loadHistoricalAocEvidence(courseId: string): Promise<Record<number, HistoricalAocWeek>> {
+  const sourceResult = await supabase.from('exam_evidence_sources')
+    .select('id')
+    .eq('course_id', courseId)
+    .eq('evidence_kind', 'historical_aoc')
+    .eq('is_complete', true)
+    .in('source_status', ['user_identified', 'verified'])
+  if (sourceResult.error) throw sourceResult.error
+  const sourceIds = (sourceResult.data ?? []).map((row) => row.id)
+  if (sourceIds.length === 0) return {}
+
+  const [evidenceResult, mappingResult] = await Promise.all([
+    supabase.from('exam_evidence_topics').select('source_id,course_topic_id,is_included,weight_pct,mapping_status').in('source_id', sourceIds).in('mapping_status', ['legacy_week', 'confirmed']),
+    supabase.from('blueprint_week_topics').select('week_number,course_topic_id,mapping_status').eq('course_id', courseId).in('mapping_status', ['legacy_week', 'confirmed']),
+  ])
+  if (evidenceResult.error) throw evidenceResult.error
+  if (mappingResult.error) throw mappingResult.error
+
+  const topicWeeks = new Map<string, number[]>()
+  for (const mapping of mappingResult.data ?? []) {
+    const weeks = topicWeeks.get(mapping.course_topic_id) ?? []
+    weeks.push(mapping.week_number)
+    topicWeeks.set(mapping.course_topic_id, weeks)
+  }
+
+  const counts: Record<number, { included: number; observed: number; weightTotal: number; weightedSources: number }> = {}
+  for (const item of evidenceResult.data ?? []) {
+    for (const weekNumber of topicWeeks.get(item.course_topic_id) ?? []) {
+      counts[weekNumber] ??= { included: 0, observed: 0, weightTotal: 0, weightedSources: 0 }
+      counts[weekNumber].observed++
+      if (item.is_included) counts[weekNumber].included++
+      if (item.weight_pct !== null) {
+        counts[weekNumber].weightTotal += item.weight_pct
+        counts[weekNumber].weightedSources++
+      }
+    }
+  }
+
+  return Object.fromEntries(Object.entries(counts).map(([week, value]) => [Number(week), {
+    recurrence: value.observed ? value.included / value.observed : 0,
+    includedSources: value.included,
+    observedSources: value.observed,
+    averageWeightPct: value.weightedSources ? value.weightTotal / value.weightedSources : null,
+  }]))
+}
 
 export function targetExamAssessmentId(assessments: { id: string; scheduled_on: string | null; deadline_on: string | null; recommended_week_number: number | null }[], scopedAssessmentIds: string[], today: string, currentWeek: number): string | null {
   const scoped = assessments.filter((assessment) => scopedAssessmentIds.includes(assessment.id))
@@ -12,7 +59,7 @@ export function targetExamAssessmentId(assessments: { id: string; scheduled_on: 
     .sort((a, b) => a.date!.localeCompare(b.date!))
   if (upcoming[0]) return upcoming[0].assessment.id
   return scoped.filter((assessment) => assessment.recommended_week_number !== null && assessment.recommended_week_number >= currentWeek)
-    .sort((a, b) => (a.recommended_week_number ?? 99) - (b.recommended_week_number ?? 99))[0]?.id ?? scoped[0]?.id ?? null
+    .sort((a, b) => (a.recommended_week_number ?? 99) - (b.recommended_week_number ?? 99))[0]?.id ?? null
 }
 
 const localPathKey = (userId: string, termId: string) => `sabiowl:study-path:${userId}:${termId}`
@@ -47,6 +94,7 @@ export function rankStudyWeek(args: {
   evidence?: WeekEvidence
   examPool?: 'primary' | 'review' | null
   isStudying?: boolean
+  historicalAoc?: HistoricalAocWeek
 }): { score: number; reason: string; action: 'study' | 'practice' | 'review' } {
   const { path, weekNumber, effectiveWeek, studied, evidence } = args
   const poorPractice = Boolean(studied && evidence && evidence.distinctQuestions >= 5
@@ -67,10 +115,18 @@ export function rankStudyWeek(args: {
     const accuracy = evidence && evidence.answered > 0 ? evidence.correct / evidence.answered : null
     const gap = Math.min(1, (1 - reliability) * baseGap + (accuracy === null ? 0 : reliability * (1 - accuracy)) + (args.weekFlagged ? 0.15 : 0))
     const scopeBoost = args.examPool === 'primary' ? 0.45 : args.examPool === 'review' ? 0.2 : 0
-    const score = scopeBoost > 0 ? 35 + scopeBoost * 100 * gap : priorityForWeek({ ...args, goal: 'class_pace' })
+    const recommendedScore = priorityForWeek({ ...args, goal: 'class_pace' })
+    const historicalBonus = scopeBoost === 0
+      ? (args.historicalAoc?.averageWeightPct ?? 0) * (args.historicalAoc?.recurrence ?? 0) * gap
+      : 0
+    const score = scopeBoost > 0 ? 35 + scopeBoost * 100 * gap : recommendedScore + historicalBonus
     const reason = scopeBoost > 0
       ? 'Covered by an upcoming assessment'
-      : 'Using your Recommended priorities'
+      : historicalBonus > 0
+        ? args.historicalAoc?.observedSources === 1
+          ? `Had ${args.historicalAoc.averageWeightPct?.toFixed(1)}% weight last semester`
+          : `Included in ${args.historicalAoc?.includedSources} of ${args.historicalAoc?.observedSources} prior AOCs`
+        : 'Using your Recommended priorities'
     return { score: Math.round(score * 100) / 100, reason, action: poorPractice ? 'review' : needsFirstPractice ? 'practice' : 'study' }
   }
 

@@ -13,7 +13,7 @@ import { useCourses } from '../context/useCourses'
 import { currentSchoolWeek, fetchSchoolCalendar, schoolToday, type SchoolCalendar } from '../lib/academicCalendar'
 import { effectiveWeek, studiedProgress } from '../lib/studyMetrics'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
-import { loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type ProductStudyPath } from '../lib/studyFlow'
+import { loadHistoricalAocEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type HistoricalAocWeek, type ProductStudyPath } from '../lib/studyFlow'
 import { notifyStudyChanged } from '../lib/studyRefresh'
 import { loadStudentWeekState, setCourseWeekOverride, setStudentWeekStatus, setWeekReviewFlag } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
@@ -37,6 +37,7 @@ export function StudyHubPage() {
   const [goalMinutes, setGoalMinutes] = useState<number | null>(null)
   const [courseRatedDifficult, setCourseRatedDifficult] = useState(false)
   const [practiceEvidence, setPracticeEvidence] = useState<Awaited<ReturnType<typeof loadPracticeEvidence>>>({})
+  const [historicalAoc, setHistoricalAoc] = useState<Record<number, HistoricalAocWeek>>({})
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [savingWeek, setSavingWeek] = useState<number | null>(null)
@@ -51,10 +52,11 @@ export function StudyHubPage() {
     const userId = user.id
     void (async () => {
       const school = await fetchSchoolCalendar(profile.institution_id!)
-      const [weekResult, scopeResult, evidence, preference, rating] = await Promise.all([
+      const [weekResult, scopeResult, evidence, historical, preference, rating] = await Promise.all([
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
         supabase.from('assessment_week_scope').select('assessment_id,week_number,question_pool').eq('course_id', courseId),
         loadPracticeEvidence(userId, courseId),
+        loadHistoricalAocEvidence(courseId),
         school ? supabase.from('student_study_preferences').select('study_path,target_assessment_id,goal_available_minutes').eq('user_id', userId).eq('term_id', school.term.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
         school ? supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', school.term.id).eq('course_id', courseId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ])
@@ -72,6 +74,7 @@ export function StudyHubPage() {
         setFlags(state?.flags ?? [])
         setAssessmentScopes(scopeResult.data ?? [])
         setPracticeEvidence(evidence)
+        setHistoricalAoc(historical)
         setStudyPath(school ? await loadStudyPath(userId, school.term.id, preference.data?.study_path, Boolean(preference.data)) : 'week_by_week')
         setHasPreference(Boolean(preference.data))
         setTargetAssessmentId(preference.data?.target_assessment_id ?? null)
@@ -90,7 +93,7 @@ export function StudyHubPage() {
   const allWeekRanks = weeks.map((week) => {
     const status = progress.find((row) => row.week_number === week.week_number)?.status
     const examPool = assessmentScopes.find((scope) => scope.assessment_id === examAssessmentId && scope.week_number === week.week_number)?.question_pool ?? null
-    const { score, reason, action } = rankStudyWeek({ path: studyPath, weekNumber: week.week_number, effectiveWeek: focusWeek, studied: status === 'studied', isStudying: status === 'studying', inAssessmentScope: assessmentScopes.some((scope) => scope.assessment_id === targetAssessmentId && scope.week_number === week.week_number), examPool, courseRatedDifficult, weekFlagged: flags.some((row) => row.week_number === week.week_number), evidence: practiceEvidence[week.week_number] })
+    const { score, reason, action } = rankStudyWeek({ path: studyPath, weekNumber: week.week_number, effectiveWeek: focusWeek, studied: status === 'studied', isStudying: status === 'studying', inAssessmentScope: assessmentScopes.some((scope) => scope.assessment_id === targetAssessmentId && scope.week_number === week.week_number), examPool, historicalAoc: historicalAoc[week.week_number], courseRatedDifficult, weekFlagged: flags.some((row) => row.course_id === course?.id && row.week_number === week.week_number), evidence: practiceEvidence[week.week_number] })
     return { week, score, reason, action }
   })
   const rankedWeeks = allWeekRanks.filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.week.week_number - b.week.week_number)
@@ -166,7 +169,7 @@ export function StudyHubPage() {
     {!coursesLoading && !course && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">This course is unavailable for your account. <Link to="/onboarding" className="font-semibold underline">Check Study Preferences</Link>.</p>}
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-divider pb-5"><div><Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">← All courses</Link><p className="mt-3 text-label-sm font-bold uppercase tracking-wide text-brand-teal">Study Hub</p><h1 className="mt-1 text-display-lg font-bold text-ink-primary">{course?.code ?? code}</h1><p className="mt-1 text-body-md text-ink-secondary">{course?.title} · Choose a week, find a learning source, and track your study.</p></div><Link to={`/course/${encodeURIComponent(course?.code ?? code)}/insights`} className="inline-flex min-h-10 items-center gap-1 rounded border border-divider bg-paper px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">Course insights <MaterialIcon name="arrow_forward" className="text-[18px]" /></Link></header>
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4" aria-label="Choose your study path"><div><h2 className="text-title-md font-bold text-ink-primary">Study path</h2><p className="mt-1 text-body-sm text-ink-secondary">Recommended responds to your study status, review flags and graded practice. Exam Strategy uses the available scope for the next scheduled school assessment.</p><p className="mt-1 text-label-sm text-ink-muted">Exam scope is a school-provided signal, not a prediction. If no assessment scope is available, Exam Strategy falls back to Recommended.</p></div><div className="flex flex-wrap gap-2">{([{ value: 'week_by_week', label: 'Week by Week' }, { value: 'recommended', label: 'Recommended' }, { value: 'exam_strategy', label: 'Exam Strategy' }] as const).map((option) => <button key={option.value} type="button" disabled={!calendar || savingPath} aria-pressed={studyPath === option.value} onClick={() => void changeStudyPath(option.value)} className={`min-h-10 rounded border px-3 py-2 text-label-sm font-semibold ${studyPath === option.value ? 'border-brand-navy bg-brand-navy text-white' : 'border-divider text-brand-navy hover:bg-row-hover'} disabled:opacity-60`}>{option.label}</button>)}</div></section>
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-divider bg-paper p-4" aria-label="Choose your study path"><div><h2 className="text-title-md font-bold text-ink-primary">Study path</h2><p className="mt-1 text-body-sm text-ink-secondary">Recommended responds to your study status, review flags and graded practice. Exam Strategy uses the upcoming school assessment and prior-semester topic weights when available.</p><p className="mt-1 text-label-sm text-ink-muted">Past exam evidence is limited historical guidance, not a prediction. If no current scope or usable history is available, Exam Strategy falls back to Recommended.</p></div><div className="flex flex-wrap gap-2">{([{ value: 'week_by_week', label: 'Week by Week' }, { value: 'recommended', label: 'Recommended' }, { value: 'exam_strategy', label: 'Exam Strategy' }] as const).map((option) => <button key={option.value} type="button" disabled={!calendar || savingPath} aria-pressed={studyPath === option.value} onClick={() => void changeStudyPath(option.value)} className={`min-h-10 rounded border px-3 py-2 text-label-sm font-semibold ${studyPath === option.value ? 'border-brand-navy bg-brand-navy text-white' : 'border-divider text-brand-navy hover:bg-row-hover'} disabled:opacity-60`}>{option.label}</button>)}</div></section>
     {calendar && course && user?.id && profile?.institution_id && selectedCourses.some((item) => item.id === course.id) && <section className="rounded-lg border border-divider bg-paper p-4"><p className="mb-2 text-label-sm font-semibold text-ink-secondary">Overall course difficulty · this semester</p><CourseDifficultyRating userId={user.id} termId={calendar.term.id} institutionId={profile.institution_id} courseId={course.id} courseCode={course.code} /></section>}
     {calendar && course && user?.id && <StudyGoalPlan key={`${course.id}:${calendar.term.id}:${goalMinutes ?? 'new'}:${targetAssessmentId ?? 'none'}:${studyPath}`} calendar={calendar} courseCode={course.code} userId={user.id} focusWeek={focusWeek} publishedWeekNumbers={weeks.map((week) => week.week_number)} selectedCourseCodes={selectedCourses.map((item) => item.code)} progress={progress} scopes={assessmentScopes} initialPath={studyPath} initialAssessmentId={targetAssessmentId} initialMinutes={goalMinutes} weeklyBudgetHours={profile?.weekly_budget_hours ?? 6} hasPreference={hasPreference} onSaved={(path, assessmentId, minutes) => { setStudyPath(path); setTargetAssessmentId(assessmentId); setGoalMinutes(minutes); setHasPreference(true) }} />}
     {nextWeek && <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-navy bg-badge-fill p-4" aria-live="polite"><div><p className="text-label-sm font-bold uppercase text-brand-teal">{nextWeek.action === 'practice' ? 'Suggested practice' : nextWeek.action === 'review' ? 'Suggested review' : studyPath === 'week_by_week' ? 'Next in your weekly path' : 'Suggested next'}</p><p className="mt-1 text-body-md font-semibold text-ink-primary">Week {nextWeek.week.week_number}: {nextWeek.week.title}</p><p className="mt-1 text-body-sm text-ink-secondary">{nextWeek.reason}</p></div>{nextWeek.action === 'practice' ? <Link to={`/course/${encodeURIComponent(course?.code ?? code)}/cbt?mode=topic_drill&week=${nextWeek.week.week_number}`} className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Practise Week {nextWeek.week.week_number}</Link> : <button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">{nextWeek.action === 'review' ? 'Review' : 'Open'} Week {nextWeek.week.week_number}</button>}</section>}
