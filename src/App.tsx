@@ -11,6 +11,7 @@ import { InsightsCoursesPage } from './pages/InsightsCoursesPage'
 import { LoginPage } from './pages/LoginPage'
 import { LandingPage } from './pages/LandingPage'
 import { MyLearningPage } from './pages/MyLearningPage'
+import { CohortRequestPage } from './pages/CohortRequestPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { PracticePage } from './pages/PracticePage'
 import { StudyHubPage } from './pages/StudyHubPage'
@@ -84,6 +85,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/cohort-request" element={<ProtectedRoute allowIncomplete><AppShell><CohortRequestPage /></AppShell></ProtectedRoute>} />
       <Route
         path="/dashboard"
         element={

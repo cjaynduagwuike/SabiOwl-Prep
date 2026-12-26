@@ -273,8 +273,8 @@ export function OnboardingPage() {
       setError('Choose an institution, department, and academic level.')
       return
     }
-    if (!cohortId || !cohorts.some((cohort) => cohort.id === cohortId)) {
-      setError('Choose your intake cohort.')
+    if (cohortId && !cohorts.some((cohort) => cohort.id === cohortId)) {
+      setError('Choose an available intake cohort or request that your cohort be added.')
       return
     }
     if (selectedCourseIds.length === 0) {
@@ -317,10 +317,12 @@ export function OnboardingPage() {
       if (updateError) {
         throw updateError
       }
-      const { error: cohortSaveError } = await supabase.rpc('save_student_cohort_membership', {
-        p_cohort_id: cohortId,
-      })
-      if (cohortSaveError) throw cohortSaveError
+      if (cohortId) {
+        const { error: cohortSaveError } = await supabase.rpc('save_student_cohort_membership', {
+          p_cohort_id: cohortId,
+        })
+        if (cohortSaveError) throw cohortSaveError
+      }
       const calendar = await fetchSchoolCalendar(institutionId)
       if (!calendar || calendar.weeks.length === 0) throw new Error('Your school calendar is not published yet. Contact support to report missing term or week data.')
       const { data: existingPreference, error: preferenceReadError } = await supabase
@@ -485,13 +487,12 @@ export function OnboardingPage() {
             <select
               id="intake-cohort"
               value={cohortId}
-              required
               disabled={!institutionId || cohortLoading || cohorts.length === 0}
               onChange={(event) => setCohortId(event.target.value)}
               className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
             >
               <option value="">
-                {cohortLoading ? 'Loading intake cohorts…' : cohorts.length ? 'Select intake cohort' : 'No intake cohorts available'}
+                {cohortLoading ? 'Loading intake cohorts…' : cohorts.length ? 'Select intake cohort (optional)' : 'No intake cohorts available'}
               </option>
               {cohorts.map((cohort) => (
                 <option key={cohort.id} value={cohort.id}>
@@ -500,6 +501,7 @@ export function OnboardingPage() {
               ))}
             </select>
             <p className="mt-1 text-body-sm text-ink-secondary">Choose when you entered the school (January, May, or September). Your academic level is selected separately.</p>
+            {institutionId && <Link to={`/cohort-request?institution_id=${encodeURIComponent(institutionId)}`} className="mt-1 inline-block text-body-sm font-semibold text-brand-navy underline">Can’t find your cohort?</Link>}
           </div>
 
           <fieldset>

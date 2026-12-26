@@ -49,12 +49,42 @@ export function MyLearningPage() {
   const [budgetMessage, setBudgetMessage] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [cohortLabel, setCohortLabel] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [courseStatuses, setCourseStatuses] = useState<Record<string, CourseStatus>>({});
   const [courseStatusError, setCourseStatusError] = useState<string | null>(null);
   const budget = budgetHours ?? profile?.weekly_budget_hours ?? 6;
   const allocated = selectedCourses.reduce((sum, course) => sum + (allocations[course.id] ?? 0), 0);
   const remaining = Math.round((budget - allocated) * 10) / 10;
+
+  useEffect(() => {
+    setCohortLabel(null);
+    if (!user?.id || !profile?.institution_id) return;
+    const userId = user.id;
+    const institutionId = profile.institution_id;
+    let cancelled = false;
+    void (async () => {
+      const { data: membership, error: membershipError } = await supabase
+        .from('student_cohort_memberships')
+        .select('cohort_id')
+        .eq('user_id', userId)
+        .eq('membership_status', 'active')
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership) return;
+      const { data: cohort, error: cohortError } = await supabase
+        .from('intake_cohorts')
+        .select('cohort_label')
+        .eq('id', membership.cohort_id)
+        .eq('institution_id', institutionId)
+        .maybeSingle();
+      if (cohortError) throw cohortError;
+      if (!cancelled) setCohortLabel(cohort?.cohort_label ?? null);
+    })().catch(() => {
+      if (!cancelled) setCohortLabel(null);
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, profile?.institution_id]);
 
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
@@ -274,6 +304,7 @@ export function MyLearningPage() {
               <span className="min-w-0 break-words"><span className="text-ink-muted">Institution</span> · {profile?.institution?.name ?? "Not set"}</span>
               <span className="min-w-0 break-words"><span className="text-ink-muted">Department</span> · {profile?.department?.name ?? "Not set"}</span>
               <span><span className="text-ink-muted">Level</span> · {profile?.level == null ? "Not set" : `${profile.level}L`}</span>
+              <span><span className="text-ink-muted">Intake cohort</span> · {cohortLabel ?? "Not set"}</span>
             </div>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
