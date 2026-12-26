@@ -79,6 +79,23 @@ export type AcademicTermRow = {
   created_at: string;
 };
 
+export type IntakeCohortRow = {
+  id: string;
+  institution_id: string;
+  intake_year: number;
+  intake_month: number;
+  cohort_label: string;
+  created_at: string;
+};
+
+export type StudentCohortMembershipRow = {
+  user_id: string;
+  institution_id: string;
+  cohort_id: string;
+  membership_status: 'active' | 'completed' | 'withdrawn';
+  joined_at: string;
+};
+
 export type TermWeekRow = {
   term_id: string;
   week_number: number;
@@ -364,6 +381,8 @@ export type Database = {
     Tables: {
       institutions: TableDefinition<InstitutionRow>;
       academic_terms: TableDefinition<AcademicTermRow>;
+      intake_cohorts: TableDefinition<IntakeCohortRow>;
+      student_cohort_memberships: TableDefinition<StudentCohortMembershipRow>;
       term_weeks: TableDefinition<TermWeekRow>;
       assessments: TableDefinition<AssessmentRow>;
       assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
@@ -394,6 +413,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      list_intake_cohorts: {
+        Args: { p_institution_id: string };
+        Returns: IntakeCohortRow[];
+      };
+      save_student_cohort_membership: {
+        Args: { p_cohort_id: string };
+        Returns: undefined;
+      };
       save_student_course_selection: {
         Args: { p_term_id: string; p_course_ids: string[]; p_active_course_id: string };
         Returns: undefined;

@@ -14,6 +14,7 @@ import type {
   AcademicLevel,
   Course,
   Department,
+  IntakeCohortRow,
   Institution,
   StudyPace,
 } from '../types/database'
@@ -36,6 +37,7 @@ export function OnboardingPage() {
   const navigate = useNavigate()
   const [institutions, setInstitutions] = useState<Institution[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
+  const [cohorts, setCohorts] = useState<IntakeCohortRow[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const [departmentDataFor, setDepartmentDataFor] = useState<string | null>(null)
   const [courseDataFor, setCourseDataFor] = useState<string | null>(null)
@@ -54,6 +56,8 @@ export function OnboardingPage() {
       ? ''
       : String(profile.level),
   )
+  const [cohortId, setCohortId] = useState('')
+  const [cohortDataFor, setCohortDataFor] = useState<string | null>(null)
   const [studyPace, setStudyPace] = useState<StudyPace>(
     profile?.study_pace ?? 'light',
   )
@@ -72,11 +76,53 @@ export function OnboardingPage() {
   const departmentLoading = Boolean(
     institutionId && departmentDataFor !== institutionId,
   )
+  const cohortLoading = Boolean(institutionId && cohortDataFor !== institutionId)
   const courseLoading = courseDataFor !== courseQueryKey
   const visibleDepartments =
     departmentDataFor === institutionId ? departments : []
   const visibleCourses =
     courseDataFor === courseQueryKey ? courses : []
+
+  useEffect(() => {
+    let active = true
+    setCohorts([])
+    setCohortId('')
+    setCohortDataFor(null)
+    if (!institutionId || !userId) {
+      return () => {
+        active = false
+      }
+    }
+
+    void (async () => {
+      const [{ data: cohortRows, error: cohortError }, { data: membership, error: membershipError }] = await Promise.all([
+        supabase.rpc('list_intake_cohorts', { p_institution_id: institutionId }),
+        supabase
+          .from('student_cohort_memberships')
+          .select('cohort_id')
+          .eq('user_id', userId)
+          .eq('membership_status', 'active')
+          .maybeSingle(),
+      ])
+      if (cohortError) throw cohortError
+      if (membershipError) throw membershipError
+      if (!active) return
+      const options = cohortRows ?? []
+      setCohorts(options)
+      setCohortDataFor(institutionId)
+      const savedCohort = options.find((item) => item.id === membership?.cohort_id)
+      if (savedCohort) setCohortId(savedCohort.id)
+    })().catch((cohortError: unknown) => {
+      if (active) {
+        setCohortDataFor(institutionId)
+        setError(messageFromError(cohortError))
+      }
+    })
+
+    return () => {
+      active = false
+    }
+  }, [institutionId, userId])
 
   useEffect(() => {
     let active = true
@@ -227,6 +273,10 @@ export function OnboardingPage() {
       setError('Choose an institution, department, and academic level.')
       return
     }
+    if (!cohortId || !cohorts.some((cohort) => cohort.id === cohortId)) {
+      setError('Choose your intake cohort.')
+      return
+    }
     if (selectedCourseIds.length === 0) {
       setError('Select at least one course.')
       return
@@ -267,6 +317,10 @@ export function OnboardingPage() {
       if (updateError) {
         throw updateError
       }
+      const { error: cohortSaveError } = await supabase.rpc('save_student_cohort_membership', {
+        p_cohort_id: cohortId,
+      })
+      if (cohortSaveError) throw cohortSaveError
       const calendar = await fetchSchoolCalendar(institutionId)
       if (!calendar || calendar.weeks.length === 0) throw new Error('Your school calendar is not published yet. Contact support to report missing term or week data.')
       const { data: existingPreference, error: preferenceReadError } = await supabase
@@ -422,6 +476,30 @@ export function OnboardingPage() {
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label htmlFor="intake-cohort" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
+              Intake cohort
+            </label>
+            <select
+              id="intake-cohort"
+              value={cohortId}
+              required
+              disabled={!institutionId || cohortLoading || cohorts.length === 0}
+              onChange={(event) => setCohortId(event.target.value)}
+              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
+            >
+              <option value="">
+                {cohortLoading ? 'Loading intake cohorts…' : cohorts.length ? 'Select intake cohort' : 'No intake cohorts available'}
+              </option>
+              {cohorts.map((cohort) => (
+                <option key={cohort.id} value={cohort.id}>
+                  {cohort.cohort_label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-body-sm text-ink-secondary">Choose when you entered the school (January, May, or September). Your academic level is selected separately.</p>
           </div>
 
           <fieldset>
