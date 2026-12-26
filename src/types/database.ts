@@ -262,7 +262,6 @@ export type DifficultyRatingRow = {
   course_id: string;
   week_number: number;
   rating: number;
-  cohort_label: string;
   created_at: string;
 };
 

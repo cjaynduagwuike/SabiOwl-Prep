@@ -68,7 +68,7 @@ export function CourseInsightsMetricsPage() {
     setSavingRating(weekNumber)
     setError(null)
     try {
-      await rpcSubmitDifficultyRating(course.id, weekNumber, rating, calendar.term.name)
+      await rpcSubmitDifficultyRating(course.id, weekNumber, rating)
       const [intel, cohort] = await Promise.all([rpcGetCourseIntelligence(course.id), rpcGetCourseInsightSamples(course.id)])
       setIntelligence(intel)
       setSamples(cohort)
