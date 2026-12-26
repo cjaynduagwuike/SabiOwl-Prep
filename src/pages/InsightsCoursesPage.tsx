@@ -20,8 +20,8 @@ export function InsightsCoursesPage() {
       ) : selectedCourses.length === 0 ? (
         <section className="rounded-lg border border-divider bg-paper p-5">
           <h2 className="text-title-md font-bold">No courses selected</h2>
-          <p className="mt-2 text-body-sm text-ink-secondary">Choose your courses in My Learning to build your insights.</p>
-          <Link to="/my-learning" className="mt-4 inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Go to My Learning</Link>
+          <p className="mt-2 text-body-sm text-ink-secondary">Choose courses in Study Preferences. If course data is missing, contact support.</p>
+          <div className="mt-4 flex flex-wrap gap-3"><Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Study Preferences</Link><Link to="/support" className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">Contact support</Link></div>
         </section>
       ) : (
         <section aria-label="Courses with insights" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

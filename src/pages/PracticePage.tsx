@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { AttemptReviewList } from "../components/practice/AttemptReviewList";
-import {
-  CalibrationSummaryPanel,
-  type PostAttemptReadinessSnapshot,
-} from "../components/practice/CalibrationSummaryPanel";
+import { CalibrationSummaryPanel } from "../components/practice/CalibrationSummaryPanel";
 import { CbtRunner } from "../components/practice/CbtRunner";
+import { AssessmentPracticeOptions } from "../components/practice/AssessmentPracticeOptions";
+import { AssessmentResultByWeek } from "../components/practice/AssessmentResultByWeek";
 import {
   ModeSelector,
   type RecentAttemptSummary,
@@ -14,18 +13,9 @@ import {
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { useHideFloatingTutor } from "../context/FloatingTutorContext";
-import { syncDailyReadinessBaseline } from "../lib/dailyDeltaSync";
-import {
-  computeCourseReadiness,
-  computeGuidedLearningScore,
-  computeRecencyAccuracy,
-  computeTopicMastery,
-} from "../lib/metrics";
-import { getViewedStepWeeks } from "../lib/progressSnapshotStore";
 import {
   rpcGetAttemptReview,
-  rpcGetCourseIntelligence,
-  rpcGetCourseProgress,
+  rpcStartAssessmentAttempt,
   rpcStartAttempt,
   rpcStartTopicDrill,
   rpcStartWeakSpotItem,
@@ -35,16 +25,29 @@ import {
   type StartAttemptResult,
 } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
+import { loadPracticeEvidence } from '../lib/practiceEvidence';
+import { demoReviewPath, demoSemester } from '../lib/demoSemester';
+import { demoReviewRows } from '../lib/demoReview';
+import { notifyStudyChanged } from '../lib/studyRefresh';
+import { UpdatedStudyFocus } from '../components/practice/UpdatedStudyFocus';
+import type { AssessmentRow } from '../types/database';
 
 type PracticePhase =
   | { kind: "select" }
-  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult; focusQuestionId?: string }
+  | { kind: "running"; mode: AttemptMode; attempt: StartAttemptResult; focusQuestionId?: string; assessmentName?: string }
   | {
       kind: "review";
       mode: AttemptMode | "sample_history";
       statusLabel: string;
       rows: AttemptReviewRow[];
+      attemptId: string;
+      assessmentName?: string;
     };
+
+const completedDemoPhase: PracticePhase = {
+  kind: "review", mode: "topic_drill", statusLabel: "Completed demo example",
+  rows: demoReviewRows, attemptId: demoSemester.reviewId,
+};
 
 function formatRpcError(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message : "";
@@ -58,6 +61,9 @@ function formatRpcError(err: unknown, fallback: string): string {
     message.includes("full_mock_bank_incomplete")
   ) {
     return "Full Timed Mock is gated until at least 60 published questions exist for this course.";
+  }
+  if (message.includes("assessment_question_bank_incomplete")) {
+    return "A complete assessment CBT is unavailable for that count. The scoped question bank is still being expanded.";
   }
   if (code === "no_weak_spots" || message.includes("no_weak_spots")) {
     return "No weak spots found yet — you have no missed or blank items in completed attempts for this course.";
@@ -80,7 +86,10 @@ function formatRpcError(err: unknown, fallback: string): string {
 export function PracticePage() {
   const { code = "MTH 101" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, profile } = useAuth();
+  const weekFromLink = Number(searchParams.get("week"));
+  const linkedTopicWeek = searchParams.get("mode") === "topic_drill" && !searchParams.has("review") &&
+    Number.isInteger(weekFromLink) && weekFromLink > 0 ? weekFromLink : null;
+  const { user, isAnonymous } = useAuth();
   const { availableCourses, activeCourse } = useCourses();
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
@@ -90,7 +99,10 @@ export function PracticePage() {
     ) ??
     (activeCourse?.code.toUpperCase() === normalizedCode ? activeCourse : null);
 
-  const [phase, setPhase] = useState<PracticePhase>({ kind: "select" });
+  const [practicePhase, setPhase] = useState<PracticePhase>({ kind: "select" });
+  const isDemoCourse = isAnonymous && normalizedCode === demoSemester.courseCode;
+  const isDemoReview = isDemoCourse && searchParams.get("review") === demoSemester.reviewId;
+  const phase = isDemoReview ? completedDemoPhase : practicePhase;
   useHideFloatingTutor(phase.kind === "running");
   const [publishedQuestionCount, setPublishedQuestionCount] = useState<
     number | null
@@ -101,11 +113,10 @@ export function PracticePage() {
   );
   const [topicWeeks, setTopicWeeks] = useState<{ week_number: number; title: string }[]>([]);
   const [startingMode, setStartingMode] = useState<AttemptMode | null>(null);
+  const [startingAssessment, setStartingAssessment] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [drillingWeakSpots, setDrillingWeakSpots] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [readinessSnapshot, setReadinessSnapshot] =
-    useState<PostAttemptReadinessSnapshot | null>(null);
   const handledQueryRef = useRef<string | null>(null);
   const [pageCourseId, setPageCourseId] = useState<string | null>(
     course?.id ?? null,
@@ -126,16 +137,16 @@ export function PracticePage() {
     setRecentAttempts([]);
     setTopicWeeks([]);
     setStartingMode(null);
+    setStartingAssessment(null);
     setSubmitting(false);
     setDrillingWeakSpots(false);
     setError(null);
-    setReadinessSnapshot(null);
     handledQueryRef.current = null;
   }, [course?.id, pageCourseId]);
 
   const loadCoursePracticeMeta = useCallback(
     async (courseId: string, lastExamWeek: number, userId: string) => {
-      const [countRes, attemptsRes, progressRes] = await Promise.all([
+      const [countRes, attemptsRes, evidence] = await Promise.all([
         supabase
           .from("questions")
           .select("id", { count: "exact", head: true })
@@ -145,22 +156,17 @@ export function PracticePage() {
           .lte("week_number", lastExamWeek),
         supabase
           .from("attempts")
-          .select("id, mode, status, score, total, submitted_at")
+          .select("id, mode, status, score, total, submitted_at, assessment_id")
           .eq("user_id", userId)
           .eq("course_id", courseId)
           .in("status", ["submitted", "expired"])
-          .neq("mode", "verify_step")
+          .not("mode", "in", "(verify_step,sample_history)")
           .order("submitted_at", { ascending: false })
           .limit(5),
-        rpcGetCourseProgress(courseId).catch(() => null),
+        loadPracticeEvidence(userId, courseId, { includeSampleHistory: true }),
       ]);
 
-      const missedTotal = progressRes
-        ? (progressRes.missed_by_week ?? []).reduce(
-            (sum, item) => sum + (item.missed_count ?? 0),
-            0,
-          )
-        : null;
+      const missedTotal = Object.values(evidence).reduce((sum, item) => sum + item.answered - item.correct, 0);
 
       return {
         count: countRes.count ?? 0,
@@ -210,79 +216,10 @@ export function PracticePage() {
     return () => { cancelled = true; };
   }, [course?.id, course?.last_exam_week]);
 
-  const recalculateReadiness = useCallback(
-    async (reviewRows: AttemptReviewRow[]) => {
-      const courseId = course?.id;
-      const userId = user?.id;
-      if (!courseId || !userId) return;
-
-      const [progress, intel] = await Promise.all([
-        rpcGetCourseProgress(courseId),
-        rpcGetCourseIntelligence(courseId),
-      ]);
-      if (currentCourseIdRef.current !== courseId) return;
-
-      const viewedWeeks = new Set(getViewedStepWeeks(userId, courseId));
-      const passedWeeks = new Set(progress.passed_chalk_weeks ?? []);
-
-      const topicMasteries = intel.weeks.map((week) => {
-        const hasVerified = passedWeeks.has(week.week_number);
-        const hasViewed = viewedWeeks.has(week.week_number);
-        const guidedScore = computeGuidedLearningScore(hasVerified, hasViewed);
-
-        const failurePct =
-          week.personal_cbt_attempts_count > 0 &&
-          week.personal_cbt_failure_rate_pct !== null
-            ? week.personal_cbt_failure_rate_pct
-            : week.cbt_failure_rate_pct;
-        const accuracy =
-          failurePct !== null ? Math.max(0, 1 - failurePct / 100) : null;
-        const mastery = computeTopicMastery(
-          accuracy,
-          guidedScore,
-          week.personal_cbt_attempts_count ?? 0,
-        );
-
-        return {
-          weightPct: week.weight_pct ?? 0,
-          mastery,
-        };
-      });
-
-      const courseReadiness = computeCourseReadiness(
-        topicMasteries,
-        progress.latest_score_pct,
-      );
-
-      await syncDailyReadinessBaseline(
-        userId,
-        courseReadiness,
-        profile?.baseline_readiness ?? null,
-        profile?.baseline_date ?? null,
-      );
-      if (currentCourseIdRef.current !== courseId) return;
-
-      const recencyInput = reviewRows.map((row, index) => ({
-        isCorrect: row.is_correct === true,
-        answeredAt: new Date(Date.now() - index * 1000).toISOString(),
-      }));
-      const recencyAccuracy = computeRecencyAccuracy(recencyInput, 0.85);
-
-      setReadinessSnapshot({
-        courseReadiness,
-        hasFullMock: progress.latest_score_pct !== null,
-        recencyAccuracyPct:
-          recencyAccuracy !== null ? Math.round(recencyAccuracy * 100) : null,
-      });
-    },
-    [course, profile, user],
-  );
-
   const handleStartMode = async (mode: AttemptMode) => {
     if (!course?.id) return;
     setError(null);
     setStartingMode(mode);
-    setReadinessSnapshot(null);
 
     try {
       const attempt = await rpcStartAttempt(course.id, mode);
@@ -297,11 +234,34 @@ export function PracticePage() {
     }
   };
 
+  const handleStartAssessment = async (assessment: AssessmentRow, count: number) => {
+    if (!course?.id) return;
+    setError(null);
+    setStartingAssessment(assessment.id);
+    try {
+      const attempt = await rpcStartAssessmentAttempt(assessment.id, course.id, count);
+      if (currentCourseIdRef.current !== course.id) return;
+      setPhase({ kind: "running", mode: "full_mock", attempt, assessmentName: assessment.name });
+    } catch (err: unknown) {
+      if (currentCourseIdRef.current === course.id) setError(formatRpcError(err, "Unable to start assessment CBT."));
+    } finally {
+      if (currentCourseIdRef.current === course.id) setStartingAssessment(null);
+    }
+  };
+
+  const loadAssessmentName = async (attemptId: string) => {
+    const attempt = await supabase.from('attempts').select('assessment_id').eq('id', attemptId).maybeSingle();
+    if (attempt.error) throw attempt.error;
+    if (!attempt.data?.assessment_id) return undefined;
+    const assessment = await supabase.from('assessments').select('name').eq('id', attempt.data.assessment_id).maybeSingle();
+    if (assessment.error) throw assessment.error;
+    return assessment.data?.name ?? 'School assessment CBT';
+  };
+
   const handleStartTopicDrill = async (weekNumber: number) => {
     if (!course?.id) return;
     setError(null);
     setStartingMode("topic_drill");
-    setReadinessSnapshot(null);
     try {
       const attempt = await rpcStartTopicDrill(course.id, weekNumber);
       if (currentCourseIdRef.current !== course.id) return;
@@ -317,6 +277,7 @@ export function PracticePage() {
     async (attemptId: string) => {
       if (phase.kind !== "running") return;
       const activeMode = phase.mode;
+      const assessmentName = phase.assessmentName;
       setSubmitting(true);
       setError(null);
 
@@ -328,13 +289,14 @@ export function PracticePage() {
         setPhase({
           kind: "review",
           mode: activeMode,
+          attemptId,
+          assessmentName,
           statusLabel:
             submitResult.status === "expired" ? "Auto-submitted" : "Submitted",
           rows: reviewRows,
         });
+        notifyStudyChanged();
 
-        await recalculateReadiness(reviewRows);
-        if (currentCourseIdRef.current !== course?.id) return;
 
         if (course?.id && user?.id) {
           const meta = await loadCoursePracticeMeta(
@@ -356,7 +318,7 @@ export function PracticePage() {
         if (currentCourseIdRef.current === course?.id) setSubmitting(false);
       }
     },
-    [course, loadCoursePracticeMeta, phase, recalculateReadiness, user],
+    [course, loadCoursePracticeMeta, phase, user],
   );
 
   const handleOpenReview = async (
@@ -367,15 +329,16 @@ export function PracticePage() {
     const courseId = course?.id;
     try {
       const reviewRows = await rpcGetAttemptReview(attemptId);
+      const assessmentName = await loadAssessmentName(attemptId);
       if (currentCourseIdRef.current !== courseId) return;
       setPhase({
         kind: "review",
         mode,
+        attemptId,
+        assessmentName,
         statusLabel: "Completed",
         rows: reviewRows,
       });
-      await recalculateReadiness(reviewRows);
-      if (currentCourseIdRef.current !== courseId) return;
     } catch (err: unknown) {
       if (currentCourseIdRef.current === courseId) {
         setError(formatRpcError(err, "Unable to load attempt review."));
@@ -405,6 +368,8 @@ export function PracticePage() {
     const modeParam = searchParams.get("mode");
     const focusQuestionId = modeParam === "weak_spot" ? searchParams.get("question") ?? undefined : undefined;
 
+    if (reviewId === demoSemester.reviewId) return;
+
     if (reviewId) {
       handledQueryRef.current = queryKey;
       const reviewMode: AttemptMode | "sample_history" =
@@ -419,14 +384,16 @@ export function PracticePage() {
 
       void rpcGetAttemptReview(reviewId)
         .then(async (reviewRows) => {
+          const assessmentName = await loadAssessmentName(reviewId);
           if (cancelled) return;
           setPhase({
             kind: "review",
             mode: reviewMode,
+            attemptId: reviewId,
+            assessmentName,
             statusLabel: "Completed",
             rows: reviewRows,
           });
-          await recalculateReadiness(reviewRows);
           setSearchParams({}, { replace: true });
         })
         .catch((err: unknown) => {
@@ -454,7 +421,6 @@ export function PracticePage() {
       }) : rpcStartAttempt(courseId, modeParam))
         .then((attempt) => {
           if (cancelled) return;
-          setReadinessSnapshot(null);
           setPhase({ kind: "running", mode: modeParam, attempt, focusQuestionId });
           setSearchParams({}, { replace: true });
         })
@@ -473,7 +439,6 @@ export function PracticePage() {
   }, [
     course?.id,
     courseStateReady,
-    recalculateReadiness,
     searchParams,
     setSearchParams,
   ]);
@@ -485,7 +450,6 @@ export function PracticePage() {
     try {
       const attempt = await rpcStartAttempt(course.id, "weak_spot");
       if (currentCourseIdRef.current !== course.id) return;
-      setReadinessSnapshot(null);
       setPhase({ kind: "running", mode: "weak_spot", attempt });
     } catch (err: unknown) {
       if (currentCourseIdRef.current === course.id) {
@@ -496,17 +460,46 @@ export function PracticePage() {
     }
   };
 
+  function openReviewPractice() {
+    if (isDemoReview) {
+      setPhase({ kind: "select" });
+      setSearchParams({ mode: "topic_drill", week: String(demoSemester.reviewWeek) });
+      return;
+    }
+    void handleDrillWeakSpots();
+  }
+
+  if (phase.kind === "select" && linkedTopicWeek !== null) {
+    const topic = topicWeeks.find((week) => week.week_number === linkedTopicWeek);
+    const coursePath = `/course/${encodeURIComponent(course?.code ?? normalizedCode)}`;
+    return (
+      <section className="mx-auto max-w-[680px] space-y-4">
+        <Link to={`${coursePath}/study?week=${linkedTopicWeek}`} className="inline-block text-label-sm font-semibold text-brand-navy underline">Back to study topic</Link>
+        <div className="rounded-lg border border-divider bg-paper p-5 sm:p-7">
+          <p className="text-label-sm font-semibold text-brand-teal">{course?.code ?? normalizedCode} · Week {linkedTopicWeek}</p>
+          <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">{topic?.title ?? 'Topic practice'}</h1>
+          <p className="mt-2 text-body-sm text-ink-secondary">Up to 5 questions. The timer starts when you begin.</p>
+          {error && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{error}</p>}
+          <button type="button" disabled={!courseStateReady || !course || startingMode !== null}
+            onClick={() => void handleStartTopicDrill(linkedTopicWeek)}
+            className="mt-5 min-h-11 rounded bg-brand-navy px-4 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover disabled:opacity-60">
+            {startingMode === "topic_drill" ? "Starting practice…" : "Start practice"}
+          </button>
+        </div>
+        <Link to={`${coursePath}/cbt`} className="inline-block text-label-sm font-semibold text-brand-navy underline">All practice options</Link>
+      </section>
+    );
+  }
+
   return (
     <div className={phase.kind === "running" ? "space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
-      <nav aria-label="Practice progression" className="grid grid-cols-2 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[640px] sm:grid-cols-4">
-        {(["Setup", "Active drill", "Step check", "Review"] as const).map((stage, index) => {
-          const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 3;
-          const missedWeek = phase.kind === "review" ? phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number : null;
-          if (index === 2 && missedWeek) return <Link key={stage} to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/week/${missedWeek}`} target="_blank" rel="noopener noreferrer" title={`Open Week ${missedWeek} guided steps in a new tab`} className="rounded px-1 py-2 text-ink-secondary underline hover:bg-row-hover hover:text-brand-navy">Step check · W{missedWeek}</Link>;
-          const hint = index === 2 ? "Open a missed question in Review to find its guided step." : index === 1 ? "Start a drill from Setup to open this stage." : index === 3 ? "Complete a drill or open a past attempt to review it." : undefined;
-          return <span key={stage} title={current === index ? undefined : hint} aria-current={current === index ? "step" : undefined} aria-disabled={current !== index} className={`rounded px-1 ${phase.kind === "select" ? "py-1.5" : "py-2"} ${current === index ? "bg-row-hover text-brand-navy" : "text-ink-muted"}`}>{stage}{current !== index && index > 0 ? " · locked" : ""}</span>;
+      <nav aria-label="Practice progression" className="grid grid-cols-3 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[520px]">
+        {(["Choose practice", "Answer questions", "Review answers"] as const).map((stage, index) => {
+          const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 2;
+          return <span key={stage} aria-current={current === index ? "step" : undefined} className={`rounded px-2 py-2 ${current === index ? "bg-brand-navy text-white" : "text-ink-muted"}`}>{stage}</span>;
         })}
       </nav>
+      {phase.kind === "review" && (() => { const missedWeek = phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number; return missedWeek ? <Link to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/study?week=${missedWeek}`} className="inline-flex text-label-sm font-semibold text-brand-navy underline">Study Hub for Week {missedWeek} →</Link> : null })()}
       <header className={`border-b border-divider ${phase.kind === "running" ? "pb-2" : phase.kind === "select" ? "pb-3" : "pb-5"}`}>
         <p className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
@@ -548,7 +541,9 @@ export function PracticePage() {
           Loading this course’s practice options…
         </div>
       )}
-      {courseStateReady && phase.kind === "select" && (
+      {courseStateReady && phase.kind === "select" && (<div className="space-y-6">
+        {isDemoCourse && <Link to={demoReviewPath} className="block rounded-lg border border-divider bg-paper p-4 text-body-sm font-semibold text-brand-navy hover:bg-row-hover">Review a completed demo drill · Week {demoSemester.reviewWeek}</Link>}
+        {course && <AssessmentPracticeOptions courseId={course.id} institutionId={course.institution_id} demo={isAnonymous} starting={startingAssessment} onStart={(assessment, count) => void handleStartAssessment(assessment, count)} />}
         <ModeSelector
           courseCode={course?.code ?? normalizedCode}
           publishedQuestionCount={publishedQuestionCount}
@@ -563,11 +558,12 @@ export function PracticePage() {
             void handleOpenReview(attemptId, mode)
           }
         />
-      )}
+      </div>)}
       {courseStateReady && phase.kind === "running" && (
         <div className="max-w-[900px]"><CbtRunner
           attempt={phase.attempt}
           mode={phase.mode}
+          assessmentName={phase.assessmentName}
           focusQuestionId={phase.focusQuestionId}
           submitting={submitting}
           submitError={error}
@@ -585,19 +581,25 @@ export function PracticePage() {
           ) || (weakSpotCount ?? 0) > 0;
         return (
           <div className="space-y-6">
+            {isDemoReview && (
+              <p className="rounded-lg bg-badge-fill p-3 text-body-sm text-badge-ink">This completed series and binomial theorem drill uses sample student answers. It supplies the practice evidence for the Week 6 demo.</p>
+            )}
+            {phase.assessmentName && <AssessmentResultByWeek assessmentName={phase.assessmentName} rows={phase.rows} courseCode={course?.code ?? normalizedCode} />}
+            {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} demo={isAnonymous} />}
             <CalibrationSummaryPanel
               courseCode={course?.code ?? normalizedCode}
               mode={phase.mode}
+              assessmentName={phase.assessmentName}
               statusLabel={phase.statusLabel}
               reviewRows={phase.rows}
-              readinessSnapshot={readinessSnapshot}
               hasWeakSpots={hasWeakSpots}
               drillingWeakSpots={drillingWeakSpots || startingMode !== null}
-              onDrillWeakSpots={() => void handleDrillWeakSpots()}
-              onStartTrapAmbush={() => void handleStartMode("trap_ambush")}
+              onDrillWeakSpots={openReviewPractice}
+              onStartTrapAmbush={isDemoReview ? undefined : () => void handleStartMode("trap_ambush")}
               onBackToModes={() => {
                 setError(null);
                 setPhase({ kind: "select" });
+                if (isDemoReview) setSearchParams({});
               }}
             />
             <AttemptReviewList
@@ -605,8 +607,8 @@ export function PracticePage() {
               reviewRows={phase.rows}
               hasWeakSpots={hasWeakSpots}
               drillingWeakSpots={drillingWeakSpots || startingMode !== null}
-              onDrillWeakSpots={() => void handleDrillWeakSpots()}
-              onStartTrapAmbush={() => void handleStartMode("trap_ambush")}
+              onDrillWeakSpots={openReviewPractice}
+              onStartTrapAmbush={isDemoReview ? undefined : () => void handleStartMode("trap_ambush")}
             />
           </div>
         );

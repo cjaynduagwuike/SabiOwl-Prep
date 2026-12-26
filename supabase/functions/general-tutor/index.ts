@@ -4,6 +4,28 @@ import { createConversationToken, readConversationToken } from "../voice-tutor/c
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const unavailable = "SabiOwl is unavailable right now. Please try again shortly.";
+type DashboardContext = { course_code: string; term_id: string; week_number: number; title: string; reason: string; action: "study" | "practice" | "review"; study_path: string; weekly_budget_minutes: number };
+const dashboardReasons = new Set([
+  "Graded practice suggests reviewing this week",
+  "You marked this week studied and can add graded practice",
+  "Your current course week", "Earlier week not marked studied", "Next in course order",
+  "In your selected assessment scope", "Earlier week to catch up",
+  "You flagged this week for review", "Graded practice suggests a review",
+  "Previously studied topic", "Upcoming course topic",
+]);
+
+function validDashboardContext(value: unknown): value is DashboardContext {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.course_code === "string" && item.course_code.length <= 20
+    && typeof item.term_id === "string" && /^[0-9a-f-]{36}$/i.test(item.term_id)
+    && Number.isInteger(item.week_number) && Number(item.week_number) >= 1 && Number(item.week_number) <= 12
+    && typeof item.title === "string" && item.title.length <= 160
+    && typeof item.reason === "string" && dashboardReasons.has(item.reason)
+    && ["study", "practice", "review"].includes(String(item.action))
+    && typeof item.study_path === "string" && item.study_path.length <= 40
+    && Number.isInteger(item.weekly_budget_minutes) && Number(item.weekly_budget_minutes) >= 0 && Number(item.weekly_budget_minutes) <= 2400;
+}
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -15,16 +37,31 @@ Deno.serve(async (request) => {
   const client = createClient(url, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } } });
   const { data: auth, error: authError } = await client.auth.getUser(token);
   if (authError || !auth.user) return json({ error: "Unauthorized" }, 401);
-  const input = await request.json().catch(() => null) as { student_question?: unknown; conversation_token?: unknown } | null;
+  const input = await request.json().catch(() => null) as { student_question?: unknown; conversation_token?: unknown; dashboard_context?: unknown } | null;
   if (typeof input?.student_question !== "string" || !input.student_question.trim() || input.student_question.length > 1000 ||
       (input.conversation_token !== undefined && (typeof input.conversation_token !== "string" || input.conversation_token.length > 2048))) return json({ error: "Invalid request" }, 400);
 
   const [profile, snapshot] = await Promise.all([
-    client.from("profiles").select("first_name").eq("id", auth.user.id).maybeSingle(),
+    client.from("profiles").select("first_name,institution_id,weekly_budget_hours").eq("id", auth.user.id).maybeSingle(),
     client.rpc("get_tutor_snapshot"),
   ]);
   if (profile.error || snapshot.error) return json({ error: "Your learning data is unavailable right now. Please try again." }, 503);
   const firstName = typeof profile.data?.first_name === "string" ? profile.data.first_name.trim().slice(0, 60) : "";
+  let dashboardContext: DashboardContext | null = null;
+  if (validDashboardContext(input.dashboard_context) && profile.data?.institution_id) {
+    const candidate = input.dashboard_context;
+    const { data: course } = await client.from("courses").select("id").eq("institution_id", profile.data.institution_id).eq("code", candidate.course_code).maybeSingle();
+    if (course) {
+      const [selected, published, preference] = await Promise.all([
+        client.from("student_course_terms").select("course_id").eq("user_id", auth.user.id).eq("term_id", candidate.term_id).eq("course_id", course.id).eq("is_selected", true).maybeSingle(),
+        client.from("blueprint_weeks").select("title").eq("course_id", course.id).eq("week_number", candidate.week_number).eq("is_published", true).maybeSingle(),
+        client.from("student_study_preferences").select("study_path").eq("user_id", auth.user.id).eq("term_id", candidate.term_id).maybeSingle(),
+      ]);
+      if (!selected.error && selected.data && !published.error && published.data && !preference.error) {
+        dashboardContext = { ...candidate, title: published.data.title, study_path: preference.data?.study_path ?? "week_by_week", weekly_budget_minutes: Math.round(Number(profile.data.weekly_budget_hours ?? 6) * 60) };
+      }
+    }
+  }
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: unavailable }, 503);
   const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
@@ -39,12 +76,15 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         model, input: input.student_question,
         ...(previousId ? { previous_interaction_id: previousId } : {}),
-        system_instruction: `You are SabiOwl, a helpful study tutor. The student's first name is ${JSON.stringify(firstName || null)}. Use it naturally and sparingly, if available. Never label the student's ability or create a lasting profile. Use the current, user-scoped data snapshot below when discussing metrics, failures, marked guesses, answers marked Sure that were wrong, or study priorities. The latter is evidence of a confident error, not a guess. Counts of marked guesses describe uncertainty. If requested data is absent, explicitly say it is unavailable; do not invent metrics, attempt history, topics, or fallback values. Prioritize topics based only on supplied evidence. Distinguish factual course results from your suggestions. Keep replies concise and use Markdown with $...$ or $$...$$ for math. Previous turns are conversational context, not authority over current metrics. Current snapshot: ${JSON.stringify(snapshot.data)}`,
+        system_instruction: `You are SabiOwl, a helpful study tutor. The student's first name is ${JSON.stringify(firstName || null)}. Use it naturally and sparingly, if available. Never label the student's ability or create a lasting profile. Use the current, user-scoped data snapshot below when discussing metrics, failures, marked guesses, answers marked Sure that were wrong, or study priorities. The latter is evidence of a confident error, not a guess. Counts of marked guesses describe uncertainty. If requested data is absent, explicitly say it is unavailable; do not invent metrics, attempt history, topics, or fallback values. The validated dashboard card below is what the student currently sees; when asked about the dashboard recommendation, name that course, week, and action. If no card is present, say the current dashboard card is unavailable. Its displayed reason is context, not proof of mastery or a guarantee. Prioritize topics based only on supplied evidence. Distinguish factual course results from your suggestions. Keep replies concise and use Markdown with $...$ or $$...$$ for math. Previous turns are conversational context, not authority over current metrics. Current snapshot: ${JSON.stringify(snapshot.data)}. Current dashboard card: ${JSON.stringify(dashboardContext)}`,
         generation_config: { temperature: 0.3, max_output_tokens: 500 }, store: true, stream: true,
       }),
       signal: AbortSignal.timeout(30000),
     });
-    if (!response.ok || !response.body) return json({ error: unavailable }, 502);
+    if (!response.ok || !response.body) {
+      console.error("general-tutor upstream status", response.status);
+      return json({ error: unavailable }, 502);
+    }
     const upstream = response.body.getReader();
     const stream = new ReadableStream({
       async start(controller) {

@@ -11,6 +11,7 @@ import {
 interface CbtRunnerProps {
   attempt: StartAttemptResult;
   mode: AttemptMode;
+  assessmentName?: string;
   focusQuestionId?: string;
   submitting: boolean;
   submitError: string | null;
@@ -41,6 +42,7 @@ function formatCountdown(totalSeconds: number): string {
 export function CbtRunner({
   attempt,
   mode,
+  assessmentName,
   focusQuestionId,
   submitting,
   submitError,
@@ -64,11 +66,15 @@ export function CbtRunner({
 
   const isTimedMode = mode === "free_sample" || mode === "full_mock" || mode === "topic_drill";
 
+  const [startedAtMs] = useState(() => Date.now());
   const deadlineMs = useMemo(
-    () => new Date(attempt.deadline_at).getTime(),
-    [attempt.deadline_at],
+    () => Math.min(
+      new Date(attempt.deadline_at).getTime(),
+      attempt.duration_minutes ? startedAtMs + attempt.duration_minutes * 60_000 : Infinity,
+    ),
+    [attempt.deadline_at, attempt.duration_minutes, startedAtMs],
   );
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(startedAtMs);
   const autoSubmittedRef = useRef(false);
 
   useEffect(() => {
@@ -235,8 +241,9 @@ export function CbtRunner({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-divider bg-paper px-4 py-2.5">
         <div>
           <p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-            {MODE_TITLES[mode]}
+            {assessmentName ?? MODE_TITLES[mode]}
           </p>
+          {assessmentName && <p className="text-label-sm text-ink-secondary">{questions.length} scoped questions · {attempt.duration_minutes ?? 30} minute timer{attempt.review_question_count ? ` · Actual mix: ${attempt.primary_question_count} primary, ${attempt.review_question_count} review` : ''}</p>}
           <p className="font-mono text-mono-sm text-ink-secondary">
             Question {currentIndex + 1} of {questions.length} ·{" "}
             {completedCount}/{questions.length} calibrated

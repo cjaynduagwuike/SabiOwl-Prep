@@ -10,6 +10,7 @@ export interface RecentAttemptSummary {
   score: number | null;
   total: number | null;
   submitted_at: string | null;
+  assessment_id: string | null;
 }
 
 interface ModeSelectorProps {
@@ -110,12 +111,12 @@ export function ModeSelector({
       title: "Full Timed Mock",
       badge: `60 Qs · ${mockMinutes} min`,
       meta: isFullMockUnlocked
-        ? "Exam-parity simulation · Unlocks 100% readiness"
+        ? "Timed broad practice"
         : publishedQuestionCount === null
           ? "Checking published question bank…"
           : `${fullMockCurrentCount}/${FULL_MOCK_MIN_QUESTIONS} published · ${fullMockQuestionsRemaining} more to unlock`,
       description:
-        "Full exam-parity simulation across all exam-weighted weeks. Required to lift the 85% cold-start readiness cap.",
+        "Timed broad practice across published questions. Your score describes this attempt only.",
       icon: "timer",
       disabled: startingMode !== null || !isFullMockUnlocked,
       disabledReason: isFullMockUnlocked
@@ -151,7 +152,7 @@ export function ModeSelector({
       badge: "5 Qs · High Risk",
       meta: "Skipped weeks & high miss-rate traps",
       description:
-        "Micro-drill weighted toward your uncovered weeks and highest cohort failure-rate traps.",
+        "Short practice drill. Review the attempt results to decide what to revisit.",
       icon: "warning",
       disabled: startingMode !== null || hasNoPublishedQuestions,
       disabledReason: hasNoPublishedQuestions
@@ -294,7 +295,7 @@ export function ModeSelector({
                 >
                   <div>
                     <p className="text-label-lg font-semibold text-ink-primary">
-                      {MODE_LABELS[attempt.mode] ?? attempt.mode}
+                      {attempt.assessment_id ? 'School assessment CBT' : MODE_LABELS[attempt.mode] ?? attempt.mode}
                     </p>
                     <p className="font-mono text-mono-sm text-ink-muted">
                       {scoreText} · {attempt.status}{submittedAtText ? ` · ${submittedAtText}` : ""}

@@ -69,6 +69,179 @@ export type CourseRow = {
   mock_minutes: number;
 };
 
+export type AcademicTermRow = {
+  id: string;
+  institution_id: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  school_timezone: string;
+  created_at: string;
+};
+
+export type IntakeCohortRow = {
+  id: string;
+  institution_id: string;
+  intake_year: number;
+  intake_month: number;
+  cohort_label: string;
+  created_at: string;
+};
+
+export type StudentCohortMembershipRow = {
+  user_id: string;
+  institution_id: string;
+  cohort_id: string;
+  membership_status: 'active' | 'completed' | 'withdrawn';
+  joined_at: string;
+};
+
+export type CohortRequestRow = {
+  id: string;
+  user_id: string;
+  institution_id: string;
+  cohort_name: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  admin_note: string | null;
+};
+
+export type TermWeekRow = {
+  term_id: string;
+  week_number: number;
+  starts_on: string;
+  ends_on: string;
+  week_kind: 'learning' | 'revision';
+};
+
+export type AssessmentRow = {
+  id: string;
+  term_id: string;
+  institution_id: string;
+  kind: 'mid_semester' | 'end_of_semester';
+  name: string;
+  scheduled_on: string | null;
+  recommended_week_number: number | null;
+  deadline_on: string | null;
+  default_question_count: number;
+  short_question_count: number;
+  duration_minutes: number;
+  primary_question_pct: number;
+  created_at: string;
+};
+
+export type AssessmentWeekScopeRow = {
+  assessment_id: string;
+  institution_id: string;
+  course_id: string;
+  week_number: number;
+  question_pool: 'primary' | 'review';
+};
+
+export type StudentStudyPreferenceRow = {
+  user_id: string;
+  term_id: string;
+  study_path: 'week_by_week' | 'recommended' | 'assessment_prep' | 'catch_up' | 'exam_strategy';
+  fast_path_goal: 'assessment' | 'class_pace' | null;
+  target_assessment_id: string | null;
+  goal_available_minutes: number | null;
+  goal_deadline_on: string | null;
+  updated_at: string;
+};
+
+export type CourseTopicRow = {
+  id: string;
+  institution_id: string;
+  course_id: string;
+  topic_key: string;
+  topic_label: string;
+  created_at: string;
+};
+
+export type BlueprintWeekTopicRow = {
+  institution_id: string;
+  course_id: string;
+  week_number: number;
+  course_topic_id: string;
+  mapping_status: 'legacy_week' | 'confirmed' | 'needs_review' | 'unmapped';
+  created_at: string;
+};
+
+export type ExamEvidenceSourceRow = {
+  id: string;
+  institution_id: string;
+  course_id: string;
+  source_term_id: string | null;
+  source_semester_label: string;
+  source_assessment_id: string | null;
+  source_assessment_label: string;
+  source_key: string;
+  evidence_kind: 'current_quantified_aoc' | 'current_unweighted_aoc' | 'historical_aoc' | 'lecturer_guidance';
+  scope_mode: 'priority_only' | 'exclusive_confirmed';
+  source_status: 'pending_review' | 'user_identified' | 'verified' | 'retired';
+  source_reference: string | null;
+  syllabus_version: string | null;
+  is_complete: boolean;
+  created_at: string;
+  verified_at: string | null;
+  verified_by: string | null;
+};
+
+export type ExamEvidenceTopicRow = {
+  source_id: string;
+  institution_id: string;
+  course_id: string;
+  course_topic_id: string;
+  week_number: number;
+  topic_label_snapshot: string;
+  is_included: boolean;
+  weight_pct: number | null;
+  mapping_status: 'legacy_week' | 'confirmed' | 'needs_review' | 'unmapped';
+  created_at: string;
+};
+
+export type StudentCourseTermRow = {
+  user_id: string;
+  term_id: string;
+  institution_id: string;
+  course_id: string;
+  is_selected: boolean;
+  is_active: boolean;
+  current_week_override: number | null;
+  allocated_weekly_minutes: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StudentWeekProgressRow = {
+  user_id: string;
+  term_id: string;
+  course_id: string;
+  week_number: number;
+  status: 'studying' | 'studied';
+  marked_at: string;
+};
+
+export type StudentWeekReviewFlagRow = {
+  user_id: string;
+  term_id: string;
+  course_id: string;
+  week_number: number;
+  flagged_at: string;
+};
+
+export type CourseDifficultyRatingRow = {
+  user_id: string;
+  term_id: string;
+  institution_id: string;
+  course_id: string;
+  rating: number;
+  created_at: string;
+  updated_at: string;
+};
+
 export type DepartmentCourseRow = {
   department_id: string;
   course_id: string;
@@ -118,7 +291,6 @@ export type DifficultyRatingRow = {
   course_id: string;
   week_number: number;
   rating: number;
-  cohort_label: string;
   created_at: string;
 };
 
@@ -174,6 +346,9 @@ export type AttemptRow = {
   submitted_at: string | null;
   score: number | null;
   total: number | null;
+  assessment_id: string | null;
+  requested_question_count: number | null;
+  duration_minutes: number | null;
 };
 
 export type AttemptQuestionRow = {
@@ -217,6 +392,24 @@ export type Database = {
   public: {
     Tables: {
       institutions: TableDefinition<InstitutionRow>;
+      academic_terms: TableDefinition<AcademicTermRow>;
+      intake_cohorts: TableDefinition<IntakeCohortRow>;
+      student_cohort_memberships: TableDefinition<StudentCohortMembershipRow>;
+      cohort_requests: TableDefinition<CohortRequestRow>;
+      term_weeks: TableDefinition<TermWeekRow>;
+      assessments: TableDefinition<AssessmentRow>;
+      assessment_week_scope: TableDefinition<AssessmentWeekScopeRow>;
+      student_study_preferences: TableDefinition<StudentStudyPreferenceRow>;
+      course_topics: TableDefinition<CourseTopicRow>;
+      blueprint_week_topics: TableDefinition<BlueprintWeekTopicRow>;
+      exam_evidence_sources: TableDefinition<ExamEvidenceSourceRow>;
+      exam_evidence_topics: TableDefinition<ExamEvidenceTopicRow>;
+      student_course_terms: TableDefinition<StudentCourseTermRow>;
+      student_peer_study_queue: TableDefinition<{ user_id: string; term_id: string; course_id: string; bounty_id: string; created_at: string }>;
+      support_requests: TableDefinition<{ id: string; user_id: string; subject: string; message: string; status: string; staff_reply: string | null; created_at: string; updated_at: string }>;
+      student_week_progress: TableDefinition<StudentWeekProgressRow>;
+      student_week_review_flags: TableDefinition<StudentWeekReviewFlagRow>;
+      course_difficulty_ratings: TableDefinition<CourseDifficultyRatingRow>;
       departments: TableDefinition<DepartmentRow>;
       courses: TableDefinition<CourseRow>;
       department_courses: TableDefinition<DepartmentCourseRow>;
@@ -233,6 +426,22 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      list_intake_cohorts: {
+        Args: { p_institution_id: string };
+        Returns: IntakeCohortRow[];
+      };
+      save_student_cohort_membership: {
+        Args: { p_cohort_id: string };
+        Returns: undefined;
+      };
+      submit_cohort_request: {
+        Args: { p_institution_id: string; p_cohort_name: string };
+        Returns: string;
+      };
+      save_student_course_selection: {
+        Args: { p_term_id: string; p_course_ids: string[]; p_active_course_id: string };
+        Returns: undefined;
+      };
       init_judge_demo: {
         Args: Record<string, never>;
         Returns: Json;

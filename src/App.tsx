@@ -1,18 +1,34 @@
-import { Link, Route, Routes } from 'react-router-dom'
-import type { ReactNode } from 'react'
-import { AppShell } from './components/AppShell'
+import { Suspense, lazy, type ReactNode } from 'react'
+import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
-import { CommandCentrePage } from './pages/CommandCentrePage'
-import { CreatorPage } from './pages/CreatorPage'
-import { CourseWorkspacePage } from './pages/CourseWorkspacePage'
-import { CoursesPage } from './pages/CoursesPage'
-import { InsightsPage } from './pages/InsightsPage'
-import { InsightsCoursesPage } from './pages/InsightsCoursesPage'
-import { LoginPage } from './pages/LoginPage'
-import { LandingPage } from './pages/LandingPage'
-import { MyLearningPage } from './pages/MyLearningPage'
-import { OnboardingPage } from './pages/OnboardingPage'
-import { PracticePage } from './pages/PracticePage'
+import { useAuth } from './context/useAuth'
+
+const DashboardMetricsPage = lazy(() => import('./pages/DashboardMetricsPage').then((module) => ({ default: module.DashboardMetricsPage })))
+const AppShell = lazy(() => import('./components/AppShell').then((module) => ({ default: module.AppShell })))
+const CreatorPage = lazy(() => import('./pages/CreatorPage').then((module) => ({ default: module.CreatorPage })))
+const CourseOutlinePage = lazy(() => import('./pages/CourseOutlinePage').then((module) => ({ default: module.CourseOutlinePage })))
+const CoursesPage = lazy(() => import('./pages/CoursesPage').then((module) => ({ default: module.CoursesPage })))
+const CourseInsightsMetricsPage = lazy(() => import('./pages/CourseInsightsMetricsPage').then((module) => ({ default: module.CourseInsightsMetricsPage })))
+const InsightsCoursesPage = lazy(() => import('./pages/InsightsCoursesPage').then((module) => ({ default: module.InsightsCoursesPage })))
+const LoginPage = lazy(() => import('./pages/LoginPage').then((module) => ({ default: module.LoginPage })))
+const LandingPage = lazy(() => import('./pages/LandingPage').then((module) => ({ default: module.LandingPage })))
+const MyLearningPage = lazy(() => import('./pages/MyLearningPage').then((module) => ({ default: module.MyLearningPage })))
+const CohortRequestPage = lazy(() => import('./pages/CohortRequestPage').then((module) => ({ default: module.CohortRequestPage })))
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then((module) => ({ default: module.OnboardingPage })))
+const PracticePage = lazy(() => import('./pages/PracticePage').then((module) => ({ default: module.PracticePage })))
+const StudyHubPage = lazy(() => import('./pages/StudyHubPage').then((module) => ({ default: module.StudyHubPage })))
+const ExampleSemesterPage = lazy(() => import('./pages/ExampleSemesterPage').then((module) => ({ default: module.ExampleSemesterPage })))
+const SupportPage = lazy(() => import('./pages/SupportPage').then((module) => ({ default: module.SupportPage })))
+
+function OldGuidedRedirect() {
+  const { code = '' } = useParams()
+  return <Navigate to={`/course/${encodeURIComponent(code)}/study`} replace />
+}
+
+function OldWeekOutlineRedirect() {
+  const { code = '', week = '' } = useParams()
+  return <Navigate to={`/course/${encodeURIComponent(code)}/study?week=${encodeURIComponent(week)}#week-outline`} replace />
+}
 
 function ProtectedView({ children }: { children: ReactNode }) {
   return (
@@ -20,6 +36,12 @@ function ProtectedView({ children }: { children: ReactNode }) {
       <AppShell>{children}</AppShell>
     </ProtectedRoute>
   )
+}
+
+function CreatorAccess() {
+  const { user, isAnonymous, isAdmin } = useAuth()
+  if (!isAnonymous && !isAdmin && user?.app_metadata.role !== 'creator') return <Navigate to="/dashboard" replace />
+  return <CreatorPage />
 }
 
 function NotFoundPage() {
@@ -43,10 +65,16 @@ function NotFoundPage() {
   )
 }
 
+function RouteLoading() {
+  return <main className="grid min-h-[50vh] place-items-center px-4" role="status" aria-live="polite"><p className="text-body-md text-ink-secondary">Loading page…</p></main>
+}
+
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoading />}>
+      <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/example-semester" element={<ExampleSemesterPage />} />
       <Route
         path="/login"
         element={
@@ -63,11 +91,12 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/cohort-request" element={<ProtectedRoute allowIncomplete><AppShell><CohortRequestPage /></AppShell></ProtectedRoute>} />
       <Route
         path="/dashboard"
         element={
           <ProtectedView>
-            <CommandCentrePage />
+            <DashboardMetricsPage />
           </ProtectedView>
         }
       />
@@ -79,11 +108,12 @@ export default function App() {
           </ProtectedView>
         }
       />
+      <Route path="/support" element={<ProtectedRoute allowIncomplete><AppShell><SupportPage /></AppShell></ProtectedRoute>} />
       <Route
         path="/creator"
         element={
           <ProtectedView>
-            <CreatorPage />
+            <CreatorAccess />
           </ProtectedView>
         }
       />
@@ -99,12 +129,13 @@ export default function App() {
         path="/course/:code/blueprint"
         element={
           <ProtectedView>
-            <CourseWorkspacePage />
+            <CourseOutlinePage />
           </ProtectedView>
         }
       />
-      <Route path="/course/:code/guided" element={<ProtectedView><CourseWorkspacePage /></ProtectedView>} />
-      <Route path="/course/:code/week/:week" element={<ProtectedView><CourseWorkspacePage /></ProtectedView>} />
+      <Route path="/course/:code/guided" element={<ProtectedView><OldGuidedRedirect /></ProtectedView>} />
+      <Route path="/course/:code/study" element={<ProtectedView><StudyHubPage /></ProtectedView>} />
+      <Route path="/course/:code/week/:week" element={<ProtectedView><OldWeekOutlineRedirect /></ProtectedView>} />
       <Route
         path="/insights"
         element={
@@ -117,7 +148,7 @@ export default function App() {
         path="/course/:code/insights"
         element={
           <ProtectedView>
-            <InsightsPage />
+            <CourseInsightsMetricsPage />
           </ProtectedView>
         }
       />
@@ -130,6 +161,7 @@ export default function App() {
         }
       />
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   )
 }

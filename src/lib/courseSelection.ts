@@ -1,4 +1,4 @@
-import type { Course } from '../types/database'
+import { supabase } from './supabase'
 
 function selectedCoursesKey(userId: string): string {
   return `sabiowl:selected_courses:${userId}`
@@ -8,63 +8,40 @@ function activeCourseKey(userId: string): string {
   return `sabiowl:active_course:${userId}`
 }
 
-function getLocalStorage(): Storage {
-  if (typeof window === 'undefined') {
-    throw new Error('Course preferences are available only in the browser.')
-  }
-  return window.localStorage
-}
-
-export function readSelectedCourseIds(userId: string): string[] {
-  const raw = getLocalStorage().getItem(selectedCoursesKey(userId))
-  if (raw === null) {
-    return []
-  }
-
-  let parsed: unknown
+export function readLegacyCourseSelection(userId: string): { ids: string[]; activeId: string | null } {
   try {
-    parsed = JSON.parse(raw)
+    const raw = window.localStorage.getItem(selectedCoursesKey(userId))
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return {
+      ids: Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [],
+      activeId: window.localStorage.getItem(activeCourseKey(userId)),
+    }
   } catch {
-    throw new Error('Saved course preferences are unreadable. Edit Study Preferences to reset them.')
+    return { ids: [], activeId: null }
   }
-
-  if (
-    !Array.isArray(parsed) ||
-    !parsed.every((courseId: unknown) => typeof courseId === 'string')
-  ) {
-    throw new Error('Saved course preferences have an invalid format.')
-  }
-  return parsed
 }
 
-export function readActiveCourseId(userId: string): string | null {
-  return getLocalStorage().getItem(activeCourseKey(userId))
-}
-
-export function saveCourseSelection(
-  userId: string,
-  courseIds: string[],
-  activeCourseId: string,
-): void {
+export function clearLegacyCourseSelection(userId: string): void {
   try {
-    const storage = getLocalStorage()
-    // TODO: Course enrollment and active-course persistence are deferred to V1.1; v3 has no enrollment columns.
-    storage.setItem(selectedCoursesKey(userId), JSON.stringify(courseIds))
-    storage.setItem(activeCourseKey(userId), activeCourseId)
-  } catch (error) {
-    const detail = error instanceof Error ? ` ${error.message}` : ''
-    throw new Error(`Could not save this browser's course selection.${detail}`)
+    window.localStorage.removeItem(selectedCoursesKey(userId))
+    window.localStorage.removeItem(activeCourseKey(userId))
+  } catch {
+    // A blocked browser store cannot prevent server-backed selection.
   }
 }
 
-export function selectActiveCourse(
-  userId: string,
-  course: Course,
-): void {
-  try {
-    getLocalStorage().setItem(activeCourseKey(userId), course.id)
-  } catch (error) {
-    const detail = error instanceof Error ? ` ${error.message}` : ''
-    throw new Error(`Could not save the active course in this browser.${detail}`)
-  }
+export async function loadCourseSelection(userId: string, termId: string): Promise<{ ids: string[]; activeId: string | null }> {
+  const { data, error } = await supabase.from('student_course_terms')
+    .select('course_id,is_selected,is_active').eq('user_id', userId).eq('term_id', termId).eq('is_selected', true)
+  if (error) throw error
+  return { ids: data.map((row) => row.course_id), activeId: data.find((row) => row.is_active)?.course_id ?? null }
+}
+
+export async function saveCourseSelection(termId: string, courseIds: string[], activeCourseId: string): Promise<void> {
+  const { error } = await supabase.rpc('save_student_course_selection', {
+    p_term_id: termId,
+    p_course_ids: courseIds,
+    p_active_course_id: activeCourseId,
+  })
+  if (error) throw error
 }

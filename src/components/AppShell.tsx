@@ -21,7 +21,7 @@ interface ShellLink {
   isActive: (pathname: string, search: string) => boolean;
 }
 
-function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[] {
+function getShellLinks(courseCode: string): ShellLink[] {
   const encodedCode = encodeURIComponent(courseCode);
   const cbt = `/course/${encodedCode}/cbt`;
 
@@ -40,7 +40,7 @@ function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[]
       to: "/courses",
       isActive: (pathname) =>
         pathname === "/courses" ||
-        (pathname.startsWith("/course/") && (pathname.endsWith("/blueprint") || pathname.endsWith("/guided") || pathname.includes("/week/"))),
+        (pathname.startsWith("/course/") && (pathname.endsWith("/blueprint") || pathname.endsWith("/study") || pathname.includes("/week/"))),
     },
     {
       label: "Practice",
@@ -67,15 +67,6 @@ function getShellLinks(courseCode: string, showCreatorTab: boolean): ShellLink[]
       isActive: (pathname) => pathname === "/my-learning",
     },
   ];
-  if (showCreatorTab) {
-    links.push({
-      label: "Creator",
-      shortLabel: "Creator",
-      icon: "edit_square",
-      to: "/creator",
-      isActive: (pathname) => pathname === "/creator",
-    });
-  }
   return links;
 }
 
@@ -170,7 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const creatorView = location.pathname === "/creator";
   const showCreatorTab = isAnonymous || isAdmin || user?.app_metadata.role === "creator";
-  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101", showCreatorTab);
+  const shellLinks = getShellLinks(activeCourse?.code ?? "MTH 101");
   const name =
     profile?.first_name ||
     profile?.display_name ||
@@ -190,7 +181,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMenuMessage(null);
     try {
       await resetJudgeDemo();
-      setMenuMessage("Judge Demo has been restarted.");
+      setMenuOpen(false);
+      navigate("/dashboard", { replace: true });
     } catch {
       setMenuMessage(null);
     }
@@ -205,14 +197,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }
 
-  function handleActiveCourseChange(courseId: string) {
+  async function handleActiveCourseChange(courseId: string) {
     try {
-      selectActiveCourseById(courseId);
+      await selectActiveCourseById(courseId);
       const selectedCourse = selectedCourses.find(
         (course) => course.id === courseId,
       );
       const courseRoute = location.pathname.match(
-        /^\/course\/[^/]+\/(blueprint|guided|cbt|insights)$/,
+        /^\/course\/[^/]+\/(blueprint|study|cbt|insights)$/,
       );
       if (selectedCourse && courseRoute) {
         navigate(
@@ -343,7 +335,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </div>
 
                   <div className="space-y-1 py-2">
-                    <button
+                    {showCreatorTab && <button
                       type="button"
                       role="menuitem"
                       className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-body-sm text-ink-primary hover:bg-row-hover"
@@ -358,7 +350,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {creatorView
                         ? "Switch to Student view"
                         : "Switch to Creator view"}
-                    </button>
+                    </button>}
                     <Link
                       role="menuitem"
                       to="/onboarding"
@@ -368,6 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <MaterialIcon name="tune" />
                       Study Preferences
                     </Link>
+                    <Link role="menuitem" to="/support" className="flex items-center gap-2 rounded px-2 py-2 text-body-sm text-ink-primary hover:bg-row-hover" onClick={() => setMenuOpen(false)}><MaterialIcon name="help" />Support</Link>
                     {isAnonymous && (
                       <button
                         type="button"
@@ -422,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      <GeneralTutor key={user?.id} hidden={/\/course\/[^/]+\/guided\/?$/.test(location.pathname) || tutorHiddenByPage} />
+      <GeneralTutor key={user?.id} hidden={tutorHiddenByPage} />
 
       <nav
         aria-label="Mobile Navigation"

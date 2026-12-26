@@ -41,6 +41,7 @@ export async function fetchEligibleCourses(
   level: AcademicLevel | null,
   institutionId: string | null,
 ): Promise<Course[]> {
+  if (!institutionId) return []
   if (departmentId && level !== null) {
     const mappings = await supabase
       .from('department_courses')
@@ -51,48 +52,29 @@ export async function fetchEligibleCourses(
     if (mappings.error) {
       throw mappings.error
     }
+    if (mappings.data.length === 0) return []
 
-    if (mappings.data.length > 0) {
-      const { data, error } = await supabase
-        .from('courses')
-        .select(courseColumns)
-        .in(
-          'id',
-          mappings.data.map((mapping) => mapping.course_id),
-        )
-        .order('code')
-
-      if (error) {
-        throw error
-      }
-      if (data.length > 0) {
-        return data
-      }
-    }
-  }
-
-  if (institutionId) {
-    const institutionCourses = await supabase
+    const { data, error } = await supabase
       .from('courses')
       .select(courseColumns)
       .eq('institution_id', institutionId)
+      .in('id', mappings.data.map((mapping) => mapping.course_id))
       .order('code')
 
-    if (institutionCourses.error) {
-      throw institutionCourses.error
+    if (error) {
+      throw error
     }
-    if (institutionCourses.data.length > 0) {
-      return institutionCourses.data
-    }
+    return data
   }
 
-  const allCourses = await supabase
+  const institutionCourses = await supabase
     .from('courses')
     .select(courseColumns)
+    .eq('institution_id', institutionId)
     .order('code')
 
-  if (allCourses.error) {
-    throw allCourses.error
+  if (institutionCourses.error) {
+    throw institutionCourses.error
   }
-  return allCourses.data
+  return institutionCourses.data
 }

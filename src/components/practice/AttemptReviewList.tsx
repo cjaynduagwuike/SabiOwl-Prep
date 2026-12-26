@@ -10,7 +10,8 @@ type BucketKey =
   | "confident_mistake"
   | "lucky_guess"
   | "known_gap"
-  | "mastered";
+  | "mastered"
+  | "unanswered";
 
 interface AttemptReviewListProps {
   courseCode: string;
@@ -24,6 +25,7 @@ interface AttemptReviewListProps {
 const OPTION_KEYS = ["A", "B", "C", "D"] as const;
 
 function classifyRow(row: AttemptReviewRow): Exclude<BucketKey, "all"> {
+  if (row.selected_key === null) return "unanswered";
   const isSure = row.is_guessing === false;
   if (row.is_correct && isSure) return "mastered";
   if (!row.is_correct && isSure) return "confident_mistake";
@@ -40,9 +42,14 @@ const BUCKET_META: Record<
   }
 > = {
   mastered: {
-    label: "Mastered",
+    label: "Correct and sure",
     pillClass: "border-badge-border bg-badge-fill text-badge-ink",
     borderClass: "border-l-brand-teal",
+  },
+  unanswered: {
+    label: "Unanswered",
+    pillClass: "border-divider bg-canvas text-ink-secondary",
+    borderClass: "border-l-border-strong",
   },
   confident_mistake: {
     label: "Confident Mistake",
@@ -80,6 +87,7 @@ export function AttemptReviewList({
 
   const filterTabs: { key: BucketKey; label: string }[] = [
     { key: "all", label: `All (${reviewRows.length})` },
+    { key: "unanswered", label: `Unanswered (${reviewRows.filter((r) => classifyRow(r) === "unanswered").length})` },
     {
       key: "confident_mistake",
       label: `Confident Mistakes (${reviewRows.filter((r) => classifyRow(r) === "confident_mistake").length})`,
@@ -94,7 +102,7 @@ export function AttemptReviewList({
     },
     {
       key: "mastered",
-      label: `Mastered (${reviewRows.filter((r) => classifyRow(r) === "mastered").length})`,
+      label: `Correct and Sure (${reviewRows.filter((r) => classifyRow(r) === "mastered").length})`,
     },
   ];
 
@@ -150,9 +158,9 @@ export function AttemptReviewList({
                     >
                       {meta.label}
                     </span>
-                    <span className="rounded-[4px] border border-divider bg-canvas px-2 py-0.5 text-label-sm font-medium text-ink-muted">
+                    {row.selected_key !== null && <span className="rounded-[4px] border border-divider bg-canvas px-2 py-0.5 text-label-sm font-medium text-ink-muted">
                       {row.is_guessing ? "Guessing" : "Sure"}
-                    </span>
+                    </span>}
                   </div>
 
                   <span className="font-mono text-mono-sm text-ink-secondary">
@@ -209,7 +217,7 @@ export function AttemptReviewList({
                 {bucket === "confident_mistake" && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-2.5">
                     <Link
-                      to={`/course/${encodeURIComponent(courseCode)}/week/${row.week_number}`}
+                      to={`/course/${encodeURIComponent(courseCode)}/study?week=${row.week_number}`}
                       className="inline-flex items-center gap-1 rounded-[4px] border border-alert-crimson-border bg-alert-crimson-bg px-2.5 py-1 text-label-sm font-semibold text-alert-crimson hover:bg-row-hover"
                     >
                       <MaterialIcon name="menu_book" className="text-[14px]" />

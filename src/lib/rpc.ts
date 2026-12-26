@@ -30,6 +30,11 @@ export type AttemptMode =
 export interface StartAttemptResult {
   attempt_id: string;
   deadline_at: string;
+  assessment_id?: string;
+  requested_question_count?: number;
+  duration_minutes?: number;
+  primary_question_count?: number;
+  review_question_count?: number;
   questions: {
     id: string;
     position: number;
@@ -37,6 +42,35 @@ export interface StartAttemptResult {
     stem: string;
     options: [string, string, string, string];
   }[];
+}
+
+export interface AssessmentBankStatus {
+  primary_available: number;
+  review_available: number;
+  total_available: number;
+  default_question_count: number;
+  short_question_count: number;
+  duration_minutes: number;
+  default_complete: boolean;
+  short_complete: boolean;
+  primary_question_pct: number;
+}
+
+export async function rpcAssessmentBankStatus(assessmentId: string, courseId: string) {
+  const { data, error } = await callRpc("get_assessment_question_bank_status", {
+    p_assessment_id: assessmentId,
+    p_course_id: courseId,
+  });
+  return handleRpcResponse<AssessmentBankStatus | null>(data as AssessmentBankStatus | null, error);
+}
+
+export async function rpcStartAssessmentAttempt(assessmentId: string, courseId: string, questionCount: number) {
+  const { data, error } = await callRpc("start_assessment_attempt", {
+    p_assessment_id: assessmentId,
+    p_course_id: courseId,
+    p_question_count: questionCount,
+  });
+  return handleRpcResponse<StartAttemptResult>(data as StartAttemptResult | null, error);
 }
 
 export interface AttemptReviewRow {
@@ -80,6 +114,15 @@ export interface CourseIntelligenceResponse {
     reviewed_by: string | null;
     aha_translation_md: string | null;
   }[];
+}
+
+export interface CourseInsightSample {
+  week_number: number;
+  rating_students: number;
+  practice_students: number;
+  practice_answers: number;
+  mean_rating: number | null;
+  wrong_pct: number | null;
 }
 
 // Temporary cast while the remaining 13 RPCs aren't declared in Database.public.Functions yet
@@ -193,13 +236,11 @@ export async function rpcSubmitDifficultyRating(
   courseId: string,
   weekNumber: number,
   rating: number,
-  cohortLabel = "2026-Jan",
 ) {
   const { data, error } = await callRpc("submit_difficulty_rating", {
     p_course_id: courseId,
     p_week_number: weekNumber,
     p_rating: rating,
-    p_cohort_label: cohortLabel,
   });
   return handleRpcResponse<{
     week_number: number;
@@ -329,6 +370,11 @@ export async function rpcGetCourseIntelligence(courseId: string) {
     data as CourseIntelligenceResponse | null,
     error,
   );
+}
+
+export async function rpcGetCourseInsightSamples(courseId: string) {
+  const { data, error } = await callRpc('get_course_insight_samples', { p_course_id: courseId });
+  return handleRpcResponse<CourseInsightSample[]>(data as CourseInsightSample[] | null, error);
 }
 
 export async function rpcStartVerifyStep(
