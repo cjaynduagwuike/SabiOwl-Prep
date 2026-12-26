@@ -99,7 +99,7 @@ supabase functions deploy check-explanation
 supabase secrets set GEMINI_API_KEY=your-gemini-api-key
 ```
 
-The tutor functions default to `gemini-3.5-flash-lite`. Explanation feedback defaults to `gemma-4-26b-a4b-it`; `GEMINI_MODEL` and `EXPLANATION_CHECK_MODEL` can override those model names. If the model service is unavailable, tutor and explanation-feedback features report that state; the reviewed course material remains available.
+The tutor and explanation-feedback functions default to `gemini-3.5-flash-lite`. `GEMINI_MODEL` overrides the tutor model. `EXPLANATION_CHECK_MODEL` overrides the first explanation-feedback model. Feedback can fall back to `gemini-4-hydrogen` when using the default, or to `gemini-3.5-flash-lite` when using an override. If the model service is unavailable, students can still use the reviewed course material.
 
 ## Current limitations
 
