@@ -5,6 +5,7 @@ import { useCourses } from '../context/useCourses'
 import { fetchSchoolCalendar, currentSchoolWeek } from '../lib/academicCalendar'
 import { demoCoursePath, demoReviewPath, demoSemester } from '../lib/demoSemester'
 import { featuredDemoMistake } from '../lib/demoReview'
+import { demoCourseMatrices, rankDemoRecommendations, type RankingTopic } from '../lib/demoRecommendations'
 import { MathText } from '../components/MathText'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
 import { allocateCourseMinutes, balancedRecommendations } from '../lib/courseBudget'
@@ -19,15 +20,12 @@ import { SchoolWeekPill } from '../components/SchoolWeekPill'
 import { PeerStudyQueue } from '../components/PeerStudyQueue'
 import { MaterialIcon } from '../components/MaterialIcon'
 import { StudyPathPicker } from '../components/StudyPathPicker'
+import { CourseInsightMatrix } from '../components/CourseInsightMatrix'
 import type { SchoolCalendar } from '../lib/academicCalendar'
 import type { BlueprintWeekRow } from '../types/database'
 
 type Recommendation = { courseCode: string; weekNumber: number; title: string; score: number; reason: string; examSource: string | null; action: 'study' | 'practice' | 'review' }
 type CourseSummary = { code: string; studied: number; published: number; dueStudied: number; due: number; answered: number; correct: number }
-type RankingTopic = Pick<Recommendation, 'courseCode' | 'weekNumber' | 'title' | 'examSource'> & {
-  input: Omit<Parameters<typeof rankStudyWeek>[0], 'path'>
-}
-
 function topicLink(topic: Recommendation) {
   const coursePath = `/course/${encodeURIComponent(topic.courseCode)}`
   if (topic.action === 'practice') return `${coursePath}/cbt?mode=topic_drill&week=${topic.weekNumber}`
@@ -48,6 +46,7 @@ export function DashboardMetricsPage() {
   const [termId, setTermId] = useState<string | null>(null)
   const [hasPreference, setHasPreference] = useState(false)
   const [savingPath, setSavingPath] = useState(false)
+  const [demoMatrixIndex, setDemoMatrixIndex] = useState(0)
   const refreshVersion = useSyncExternalStore(subscribeStudyChanged, getStudyVersion, getStudyVersion)
   const courses = useMemo(() => selectedCourses.length ? selectedCourses : activeCourse ? [activeCourse] : [], [selectedCourses, activeCourse])
   const weeklyMinutes = Math.round((profile?.weekly_budget_hours ?? 6) * 60)
@@ -55,9 +54,15 @@ export function DashboardMetricsPage() {
   const recommendations = useMemo(() => balancedRecommendations(topics.map(({ input, ...topic }) => ({
     ...topic, ...rankStudyWeek({ ...input, path: studyPath }),
   })), courseMinutes), [topics, studyPath, courseMinutes])
+  const demoMathCourse = isAnonymous ? courses.find((course) => course.code === demoSemester.courseCode) : undefined
+  const demoUpNext = isAnonymous && !loading && !error
+    ? rankDemoRecommendations(topics, studyPath, weeklyMinutes, demoMathCourse?.credit_units ?? 2) : []
 
   useEffect(() => {
-    const top = !loading && !error && termId ? recommendations[0] : null
+    const demoReview = isAnonymous ? topics.find((topic) => topic.courseCode === demoSemester.courseCode && topic.weekNumber === demoSemester.reviewWeek) : null
+    const top = !loading && !error && termId
+      ? demoReview ? { ...demoReview, reason: 'Review a confident mistake from the sample drill', action: 'review' as const } : recommendations[0]
+      : null
     setDashboardTutorContext(user?.id ?? '', top && termId ? {
       course_code: top.courseCode,
       term_id: termId,
@@ -68,7 +73,7 @@ export function DashboardMetricsPage() {
       study_path: studyPath,
       weekly_budget_minutes: weeklyMinutes,
     } : null)
-  }, [recommendations, loading, error, studyPath, weeklyMinutes, termId, user?.id])
+  }, [recommendations, topics, isAnonymous, loading, error, studyPath, weeklyMinutes, termId, user?.id])
 
   useEffect(() => {
     if (coursesLoading) return
@@ -176,6 +181,7 @@ export function DashboardMetricsPage() {
 
   const firstName = profile?.first_name?.trim() || profile?.display_name?.trim().split(/\s+/)[0] || 'there'
   const [top, ...upNext] = recommendations
+  const demoMatrix = demoCourseMatrices[demoMatrixIndex]
   const beforeTerm = calendarInfo && calendarInfo.today < calendarInfo.calendar.term.starts_on
   const primaryAction = top?.action === 'practice' ? 'Open practice' : top?.action === 'review' ? 'Review topic' : 'Open study topic'
 
@@ -184,30 +190,58 @@ export function DashboardMetricsPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-display-lg font-bold text-ink-primary">{isAnonymous ? 'Week 6 demo' : `Hi, ${firstName}`}</h1>
-          {isAnonymous && <p className="mt-1 text-body-sm text-ink-secondary">Sample MTH 101 workspace · Compare the study paths to see what each prioritises.</p>}
+          {isAnonymous && <p className="mt-1 text-body-sm text-ink-secondary">Sample MTH 101, COS 101 and STA 111 workspace · Compare the study paths to see what each prioritises.</p>}
           {isAnonymous && !loading && !error && <a href="#explore-demo" className="mt-1 inline-block text-label-sm font-semibold text-brand-navy underline">Jump to the demo shortcuts</a>}
         </div>
         {calendarInfo && <div className="ml-auto"><SchoolWeekPill calendar={calendarInfo.calendar} today={calendarInfo.today} /></div>}
       </header>
 
-      {isAnonymous && !error && (
-        <section aria-labelledby="demo-mistake" className="rounded-lg border border-alert-crimson-border bg-paper p-4 sm:p-5">
-          <p className="text-label-sm font-bold text-alert-crimson">Sample practice · MTH 101 · Week 7</p>
-          <h2 id="demo-mistake" className="mt-1 text-title-md font-bold">A confident mistake worth revisiting</h2>
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-            <div className="text-body-sm text-ink-secondary">
-              <MathText text={featuredDemoMistake.question} />
-              <p className="mt-1">The student chose <strong className="text-alert-crimson">{featuredDemoMistake.chosenAnswer}</strong> and marked <strong>Sure</strong>.</p>
-            </div>
-            <Link to={`${demoCoursePath}/study?week=${demoSemester.reviewWeek}&example=${featuredDemoMistake.exampleIndex}#worked-example`} className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-bold text-on-brand-navy hover:bg-brand-navy-hover">
-              Work through this mistake <MaterialIcon name="arrow_forward" className="text-[18px]" />
-            </Link>
-          </div>
-        </section>
-      )}
-
       {termId && <StudyPathPicker path={studyPath} disabled={savingPath || loading} onChange={(path) => void changeStudyPath(path)} />}
       {pathError && <p role="alert" className="text-body-sm text-alert-crimson">{pathError}</p>}
+
+      {isAnonymous && !error && (
+        <section aria-label="Demo study recommendations" className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)]">
+          <article aria-labelledby="demo-mistake" className="rounded-lg border border-alert-crimson-border bg-paper p-4 sm:p-5">
+            <p className="text-label-sm font-bold text-alert-crimson">Sample practice · MTH 101 · Week 7</p>
+            <h2 id="demo-mistake" className="mt-1 text-title-md font-bold">A confident mistake worth revisiting</h2>
+            <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+              <div className="text-body-sm text-ink-secondary">
+                <MathText text={featuredDemoMistake.question} />
+                <p className="mt-1">The student chose <strong className="text-alert-crimson">{featuredDemoMistake.chosenAnswer}</strong> and marked <strong>Sure</strong>.</p>
+              </div>
+              <Link to={`${demoCoursePath}/study?week=${demoSemester.reviewWeek}&example=${featuredDemoMistake.exampleIndex}#worked-example`} className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-bold text-on-brand-navy hover:bg-brand-navy-hover">
+                Work through this mistake <MaterialIcon name="arrow_forward" className="text-[18px]" />
+              </Link>
+            </div>
+          </article>
+          <aside className="rounded-lg border border-divider bg-paper p-4 lg:p-5" aria-labelledby="demo-up-next">
+            <h2 id="demo-up-next" className="text-title-md font-bold text-ink-primary">Up next</h2>
+            <p className="mt-1 text-body-sm text-ink-secondary">Each course gets a turn. Your study path ranks topics within each course, and credit units set each course’s share of the sample week.</p>
+            {loading && <p className="mt-3 text-body-sm text-ink-secondary" role="status">Finding your next topics…</p>}
+            <ol className="mt-2 divide-y divide-divider" aria-live="polite">
+              {demoUpNext.map((item) => (
+                <li key={item.courseCode} className="py-3">
+                  <p className="text-label-sm font-semibold text-brand-teal">{item.courseCode} · Week {item.weekNumber} · {item.creditUnits} credit units</p>
+                  {item.task ? (
+                    <p className="text-body-sm font-semibold text-ink-primary">{item.title}</p>
+                  ) : (
+                    <Link className="text-body-sm font-semibold text-brand-navy underline" to={topicLink(item)}>{item.title}</Link>
+                  )}
+                  <p className="mt-1 text-label-sm text-ink-secondary">{item.reason} · {item.weeklyMinutes} min/week for this course</p>
+                  {item.task && <p className="mt-1 text-body-sm text-ink-secondary">{item.task}</p>}
+                  {studyPath === 'exam_strategy' && item.examSource && <p className="mt-1 text-label-sm text-ink-secondary">{item.examSource}</p>}
+                  {item.task && (
+                    <a href="#demo-course-matrices" onClick={() => setDemoMatrixIndex(demoCourseMatrices.findIndex((matrix) => matrix.code === item.courseCode))}
+                      className="mt-1 inline-block text-label-sm font-semibold text-brand-navy underline">
+                      View {item.courseCode} difficulty matrix
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </aside>
+        </section>
+      )}
 
       {error ? (
         <section className="rounded-lg border border-divider bg-paper p-5">
@@ -216,7 +250,7 @@ export function DashboardMetricsPage() {
             {isAnonymous ? 'Open the example semester' : 'Get help'}
           </Link>
         </section>
-      ) : (
+      ) : !isAnonymous && (
         <section aria-label="Study recommendations" className={`grid gap-4 ${upNext.length ? 'lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)]' : ''}`}>
           <article className="rounded-lg bg-brand-navy p-5 text-on-brand-navy sm:p-7" aria-live="polite">
             <p className="flex items-center gap-2 text-label-sm font-bold text-teal-200">
@@ -268,7 +302,7 @@ export function DashboardMetricsPage() {
             {[
               { to: demoReviewPath, title: 'Review a completed drill', detail: 'See what a student missed and how confident they were.' },
               { to: `${demoCoursePath}/study?week=${demoSemester.schoolWeek}#worked-example`, title: 'Learn with a worked example', detail: 'Follow the steps for a Week 6 problem.' },
-              { to: `${demoCoursePath}/insights?week=${demoSemester.reviewWeek}`, title: 'Explore course insights', detail: 'See where Week 7 needs more practice.' },
+              { to: `${demoCoursePath}/insights?week=${demoSemester.reviewWeek}`, title: 'Explore the difficulty matrix', detail: 'Compare illustrative ratings with seeded wrong-answer estimates.' },
               { to: '/my-learning', title: 'Open My Learning', detail: 'See study progress, planning and practice history.' },
             ].map(({ to, title, detail }) => (
               <Link key={to} to={to} className="rounded border border-divider p-3 hover:bg-row-hover">
@@ -277,6 +311,19 @@ export function DashboardMetricsPage() {
               </Link>
             ))}
           </div>
+        </section>
+      )}
+
+      {isAnonymous && !loading && !error && demoMatrix && (
+        <section id="demo-course-matrices" aria-label="Sample course difficulty matrices" className="scroll-mt-24 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="demo-matrix-course" className="text-label-sm font-semibold text-ink-primary">Sample course matrix</label>
+            <select id="demo-matrix-course" value={demoMatrixIndex} onChange={(event) => setDemoMatrixIndex(Number(event.target.value))}
+              className="min-h-10 rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary">
+              {demoCourseMatrices.map(({ code }, index) => <option key={code} value={index}>{code}</option>)}
+            </select>
+          </div>
+          <CourseInsightMatrix key={demoMatrix.code} points={demoMatrix.points} demoCourseCode={demoMatrix.code} />
         </section>
       )}
 

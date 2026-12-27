@@ -1,8 +1,24 @@
 import type { CourseInsightSample } from './rpc'
 import type { WeekEvidence } from './studyMetrics'
+import type { BlueprintWeekRow } from '../types/database'
 
 export type MatrixWeek = { week_number: number; title: string; personal_rating: number | null; normalized_difficulty: number | null; illustrative_cbt_failure_rate_pct: number | null }
 export type WeekPoint = { weekNumber: number; title: string; rating: number; wrongPct: number; source: 'personal' | 'cohort' | 'illustrative'; sample: string }
+
+const demoRatings: Record<number, number> = {
+  1: 1.8, 2: 2.4, 3: 2.8, 4: 3.7, 5: 2.1, 6: 2.6, 7: 4.3, 8: 3.5, 9: 3.9, 10: 4.7,
+}
+
+export function buildDemoMatrixPoints(weeks: Pick<BlueprintWeekRow, 'week_number' | 'title' | 'illustrative_cbt_failure_rate_pct'>[]): WeekPoint[] {
+  return weeks.flatMap(({ week_number, title, illustrative_cbt_failure_rate_pct }) => {
+    const rating = demoRatings[week_number]
+    if (rating == null || illustrative_cbt_failure_rate_pct == null) return []
+    return [{
+      weekNumber: week_number, title, rating, wrongPct: illustrative_cbt_failure_rate_pct,
+      source: 'illustrative', sample: 'Sample difficulty rating and seeded wrong-answer estimate',
+    }]
+  })
+}
 
 export function buildMatrixPoints(weeks: MatrixWeek[], evidence: Record<number, WeekEvidence>, samples: CourseInsightSample[]): WeekPoint[] {
   const byWeek = new Map(samples.map((item) => [item.week_number, item]))
