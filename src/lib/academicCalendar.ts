@@ -35,7 +35,24 @@ export function selectPublishedTerm(terms: AcademicTermRow[], weeks: TermWeekRow
     ?? null
 }
 
-export async function fetchSchoolCalendar(institutionId: string, { demo = false } = {}): Promise<SchoolCalendar | null> {
+const CALENDAR_REUSE_MS = 60_000
+const recentCalendars = new Map<string, { loadedAt: number; calendar: Promise<SchoolCalendar | null> }>()
+
+/** Pages and the course list ask for the same calendar while opening, so one recent answer is shared. */
+export function fetchSchoolCalendar(institutionId: string, { demo = false } = {}): Promise<SchoolCalendar | null> {
+  const key = `${institutionId}:${demo}`
+  const recent = recentCalendars.get(key)
+  const age = recent ? Date.now() - recent.loadedAt : 0
+  // A negative age means the device clock moved back, so the answer can no longer be dated.
+  if (recent && age >= 0 && age < CALENDAR_REUSE_MS) return recent.calendar
+  const calendar = loadSchoolCalendar(institutionId, demo)
+  recentCalendars.set(key, { loadedAt: Date.now(), calendar })
+  const forget = () => { if (recentCalendars.get(key)?.calendar === calendar) recentCalendars.delete(key) }
+  calendar.then((value) => { if (!value) forget() }, forget)
+  return calendar
+}
+
+async function loadSchoolCalendar(institutionId: string, demo: boolean): Promise<SchoolCalendar | null> {
   const { data: terms, error: termError } = await supabase
     .from('academic_terms')
     .select('*')

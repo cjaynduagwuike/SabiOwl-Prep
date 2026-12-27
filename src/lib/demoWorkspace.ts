@@ -36,7 +36,7 @@ export async function seedDemoWorkspace(userId: string, institutionId: string, t
       { onConflict: 'user_id,term_id,course_id,week_number', ignoreDuplicates: true },
     ),
     supabase.from('student_study_preferences').upsert(
-      { user_id: userId, term_id: termId, study_path: 'week_by_week' },
+      { user_id: userId, term_id: termId, study_path: 'recommended' },
       { onConflict: 'user_id,term_id', ignoreDuplicates: !reset },
     ),
   ])

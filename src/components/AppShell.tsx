@@ -27,9 +27,9 @@ function getShellLinks(courseCode: string): ShellLink[] {
 
   const links: ShellLink[] = [
     {
-      label: "Dashboard",
-      shortLabel: "Dashboard",
-      icon: "space_dashboard",
+      label: "Today",
+      shortLabel: "Today",
+      icon: "today",
       to: "/dashboard",
       isActive: (pathname) => pathname === "/dashboard",
     },
@@ -61,7 +61,7 @@ function getShellLinks(courseCode: string): ShellLink[] {
     },
     {
       label: "My Learning",
-      shortLabel: "My Learning",
+      shortLabel: "Learning",
       icon: "school",
       to: "/my-learning",
       isActive: (pathname) => pathname === "/my-learning",
@@ -228,7 +228,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             to="/dashboard"
             className="flex min-w-0 shrink-0 items-center gap-2"
-            aria-label="SabiOwl Prep Dashboard"
+            aria-label="SabiOwl Prep, Today"
           >
             <span className="h-[52px] w-[52px] shrink-0 overflow-hidden rounded">
               <img
@@ -292,11 +292,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(288px,calc(100vw-24px))] border border-divider bg-paper p-3"
                 >
                   <div className="border-b border-divider pb-3">
-                    <p className="truncate text-title-md font-semibold text-ink-primary">
+                    <p className="break-words text-title-md font-semibold text-ink-primary">
                       {isAnonymous ? "Anonymous Judge Demo" : name}
                     </p>
                     {user?.email && (
-                      <p className="mt-1 truncate text-body-sm text-ink-secondary">
+                      <p className="mt-1 break-words text-body-sm text-ink-secondary">
                         {user.email}
                       </p>
                     )}
@@ -409,13 +409,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="min-h-screen min-w-0 pb-24" id="main-content">
-        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1240px]" : "max-w-[1440px]"}`}>
+      <main className="min-h-screen min-w-0 pb-24 focus:outline-none" id="main-content" tabIndex={-1}>
+        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1088px]" : "max-w-[1440px]"}`}>
           <FloatingTutorProvider onHiddenChange={setTutorHiddenByPage}>{children}</FloatingTutorProvider>
         </div>
       </main>
 
-      <GeneralTutor key={user?.id} hidden={tutorHiddenByPage} />
+      <GeneralTutor key={user?.id} hidden={tutorHiddenByPage} showLauncher={location.pathname !== "/dashboard"} />
 
       <nav
         aria-label="Mobile Navigation"
