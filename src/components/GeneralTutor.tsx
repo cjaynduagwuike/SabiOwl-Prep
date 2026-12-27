@@ -9,6 +9,18 @@ export function GeneralTutor({ hidden = false }: { hidden?: boolean }) {
   const [hasOpened, setHasOpened] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
 
+  const [ask, setAsk] = useState<{ text: string } | null>(null);
+
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      setAsk({ text: (event as CustomEvent<string>).detail });
+      setHasOpened(true);
+      setOpen(true);
+    };
+    window.addEventListener("sabiowl:ask", onAsk);
+    return () => window.removeEventListener("sabiowl:ask", onAsk);
+  }, []);
+
   useEffect(() => {
     if (hidden) setOpen(false);
   }, [hidden]);
@@ -37,6 +49,8 @@ export function GeneralTutor({ hidden = false }: { hidden?: boolean }) {
         <Suspense fallback={open ? <div role="status" className="fixed bottom-36 right-3 z-50 rounded-lg border border-divider bg-paper p-4 text-body-sm text-ink-secondary shadow-xl lg:bottom-20 lg:right-6">Opening SabiOwl…</div> : null}>
           <GeneralTutorPanel
             open={open}
+            ask={ask}
+            onAsked={() => setAsk(null)}
             onClose={() => setOpen(false)}
             launcherRef={launcher}
           />

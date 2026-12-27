@@ -5,14 +5,16 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const unavailable = "SabiOwl is unavailable right now. Please try again shortly.";
 type DashboardContext = { course_code: string; term_id: string; week_number: number; title: string; reason: string; action: "study" | "practice" | "review"; study_path: string; weekly_budget_minutes: number };
-const dashboardReasons = new Set([
-  "Graded practice suggests reviewing this week",
-  "You marked this week studied and can add graded practice",
-  "Your current course week", "Earlier week not marked studied", "Next in course order",
-  "In your selected assessment scope", "Earlier week to catch up",
-  "You flagged this week for review", "Graded practice suggests a review",
-  "Previously studied topic", "Upcoming course topic",
-]);
+// Keep in step with the reason texts in src/lib/studyFlow.ts.
+const baseReasons = [
+  "Several practice answers were incorrect", "Try practice questions", "Already studied",
+  "Current week", "Earlier week", "Next in course", "Covered by an upcoming assessment",
+  "In your assessment’s scope", "Earlier week to catch up", "You marked this for review",
+  "Some practice answers were incorrect", "Coming up in your course",
+  "Review a confident mistake from the sample drill",
+];
+const dashboardReasons = new Set([...baseReasons, ...baseReasons.map(reason => `Recommended fallback · ${reason}`)]);
+const historyReason = /^(Had \d{1,3}\.\d% weight last semester|Included in \d{1,3} of \d{1,3} prior AOCs)$/;
 
 function validDashboardContext(value: unknown): value is DashboardContext {
   if (!value || typeof value !== "object") return false;
@@ -21,7 +23,7 @@ function validDashboardContext(value: unknown): value is DashboardContext {
     && typeof item.term_id === "string" && /^[0-9a-f-]{36}$/i.test(item.term_id)
     && Number.isInteger(item.week_number) && Number(item.week_number) >= 1 && Number(item.week_number) <= 12
     && typeof item.title === "string" && item.title.length <= 160
-    && typeof item.reason === "string" && dashboardReasons.has(item.reason)
+    && typeof item.reason === "string" && (dashboardReasons.has(item.reason) || historyReason.test(item.reason))
     && ["study", "practice", "review"].includes(String(item.action))
     && typeof item.study_path === "string" && item.study_path.length <= 40
     && Number.isInteger(item.weekly_budget_minutes) && Number(item.weekly_budget_minutes) >= 0 && Number(item.weekly_budget_minutes) <= 2400;
@@ -62,6 +64,10 @@ Deno.serve(async (request) => {
       }
     }
   }
+  const { data: allowed, error: quotaError } = await client.rpc("consume_ai_quota");
+  if (quotaError) console.error("general-tutor quota check failed", quotaError.code);
+  if (allowed === false) return json({ error: "You have reached the AI limit for now. Please try again later." }, 429);
+
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: unavailable }, 503);
   const model = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
