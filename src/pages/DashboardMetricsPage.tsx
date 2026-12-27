@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
+import { ExamCountdown, ShortSession } from '../components/StudyExtras'
 import { useAuth } from '../context/useAuth'
 import { useCourses } from '../context/useCourses'
 import { fetchSchoolCalendar, currentSchoolWeek } from '../lib/academicCalendar'
@@ -58,11 +59,15 @@ export function DashboardMetricsPage() {
   const demoRanked = isAnonymous && !loading && !error
     ? rankDemoRecommendations(topics, studyPath, weeklyMinutes, demoMathCourse?.credit_units ?? 2) : []
 
+  const [skipped, setSkipped] = useState<string[]>([])
+  const [rated, setRated] = useState<string | null>(null)
+  const topicKey = (item: { courseCode: string; weekNumber: number }) => `${item.courseCode}:${item.weekNumber}`
+  const visible = useMemo(() => recommendations.filter((item) => !skipped.includes(topicKey(item))), [recommendations, skipped])
+
   useEffect(() => {
-    const demoReview = isAnonymous ? topics.find((topic) => topic.courseCode === demoSemester.courseCode && topic.weekNumber === demoSemester.reviewWeek) : null
-    const top = !loading && !error && termId
-      ? demoReview ? { ...demoReview, reason: 'Review a confident mistake from the sample drill', action: 'review' as const } : recommendations[0]
-      : null
+    // The tutor must be told about the same topic the card shows.
+    const card = isAnonymous ? demoRanked.find((item) => item.courseCode === demoSemester.courseCode) : visible[0]
+    const top = !loading && !error && termId ? card : null
     setDashboardTutorContext(user?.id ?? '', top && termId ? {
       course_code: top.courseCode,
       term_id: termId,
@@ -73,7 +78,7 @@ export function DashboardMetricsPage() {
       study_path: studyPath,
       weekly_budget_minutes: weeklyMinutes,
     } : null)
-  }, [recommendations, topics, isAnonymous, loading, error, studyPath, weeklyMinutes, termId, user?.id])
+  }, [visible, topics, courses, isAnonymous, loading, error, studyPath, weeklyMinutes, termId, user?.id])
 
   useEffect(() => {
     if (coursesLoading) return
@@ -180,11 +185,19 @@ export function DashboardMetricsPage() {
   }
 
   const firstName = profile?.first_name?.trim() || profile?.display_name?.trim().split(/\s+/)[0] || 'there'
-  const [regularTop, ...upNext] = recommendations
+  const [regularTop, ...upNext] = visible
   const demoTop = demoRanked.find((item) => item.courseCode === demoSemester.courseCode)
   const demoUpNext = demoRanked.filter((item) => item.courseCode !== demoSemester.courseCode)
   const top = isAnonymous ? demoTop : regularTop
   const showUpNext = isAnonymous ? loading || demoUpNext.length > 0 : upNext.length > 0
+  const topInput = top && topics.find((item) => item.courseCode === top.courseCode && item.weekNumber === top.weekNumber)?.input
+  const signals = topInput ? [
+    topInput.weekNumber === topInput.effectiveWeek && 'This week',
+    topInput.weekNumber < topInput.effectiveWeek && !topInput.studied && 'Not yet studied',
+    topInput.evidence?.answered ? `${topInput.evidence.correct}/${topInput.evidence.answered} practice answers correct` : false,
+    topInput.weekFlagged && 'Flagged by you',
+    topInput.courseRatedDifficult && 'You rated this course hard',
+  ].filter((signal): signal is string => Boolean(signal)) : []
   const demoMatrix = demoCourseMatrices[demoMatrixIndex]
   const beforeTerm = calendarInfo && calendarInfo.today < calendarInfo.calendar.term.starts_on
   const primaryAction = top?.action === 'practice' ? 'Open practice' : top?.action === 'review' ? 'Review topic' : 'Open study topic'
@@ -238,9 +251,15 @@ export function DashboardMetricsPage() {
                 <p className="mt-4 text-label-lg font-semibold text-blue-100">{top.courseCode} · Week {top.weekNumber}</p>
                 <h2 className="mt-1 max-w-[30ch] text-headline-lg font-bold leading-tight sm:text-[30px]">{top.title}</h2>
                 <p className="mt-3 text-body-sm text-blue-100">{beforeTerm && top.reason === 'Current week' ? 'Start with Week 1 before the term begins.' : top.reason}</p>
+                {signals.length > 0 && (
+                  <ul aria-label="What we know about this topic" className="mt-3 flex flex-wrap gap-2">
+                    {signals.map((signal) => <li key={signal} className="rounded-full border border-white/30 px-3 py-1 text-label-sm font-semibold">{signal}</li>)}
+                  </ul>
+                )}
                 {studyPath === 'exam_strategy' && top.examSource && (
                   <p className="mt-1 text-label-sm text-blue-100">{top.examSource}</p>
                 )}
+                <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('sabiowl:ask', { detail: 'Why is this topic recommended?' }))} className="mr-3 mt-5 rounded border border-white/40 px-4 py-2 text-label-lg font-bold">Why this topic?</button>
                 {demoTop && <p className="mt-1 text-label-sm text-blue-100">{demoTop.creditUnits} credit units · {demoTop.weeklyMinutes} min/week for this course</p>}
                 <Link to={topicLink(top)} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded bg-white px-4 py-2 text-label-lg font-bold text-brand-navy hover:bg-blue-50">
                   {primaryAction} <MaterialIcon name="arrow_forward" className="text-[18px]" />
@@ -293,6 +312,39 @@ export function DashboardMetricsPage() {
           )}
         </section>
       )}
+
+      {isAnonymous && !error && (
+        <section aria-labelledby="demo-mistake" className="rounded-lg border border-alert-crimson-border bg-paper p-4 sm:p-5">
+          <p className="text-label-sm font-bold text-alert-crimson">Sample practice · MTH 101 · Week 7</p>
+          <h2 id="demo-mistake" className="mt-1 text-title-md font-bold">A confident mistake worth revisiting</h2>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+            <div className="text-body-sm text-ink-secondary">
+              <MathText text={featuredDemoMistake.question} />
+              <p className="mt-1">The student chose <strong className="text-alert-crimson">{featuredDemoMistake.chosenAnswer}</strong> and marked <strong>Sure</strong>.</p>
+            </div>
+            <Link to={`${demoCoursePath}/study?week=${demoSemester.reviewWeek}&example=${featuredDemoMistake.exampleIndex}#worked-example`} className="inline-flex min-h-11 items-center gap-2 rounded bg-brand-navy px-4 py-2 text-label-lg font-bold text-on-brand-navy hover:bg-brand-navy-hover">
+              Work through this mistake <MaterialIcon name="arrow_forward" className="text-[18px]" />
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {termId && <StudyPathPicker path={studyPath} disabled={savingPath || loading} onChange={(path) => void changeStudyPath(path)} />}
+      {pathError && <p role="alert" className="text-body-sm text-alert-crimson">{pathError}</p>}
+
+      {!isAnonymous && !loading && !error && top && (
+        <div className="flex flex-wrap items-center gap-3 text-body-sm">
+          <span className="text-ink-secondary">{rated === topicKey(top) ? 'Thanks, saved on this device.' : 'Is this a good pick?'}</span>
+          {rated !== topicKey(top) && <button type="button" className="rounded border border-divider bg-paper px-4 font-semibold" onClick={() => {
+            setRated(topicKey(top))
+            try { localStorage.setItem(`sabiowl:helpful:${user?.id}:${topicKey(top)}`, 'true') } catch { /* Storage is optional. */ }
+          }}>Helpful</button>}
+          <button type="button" className="rounded border border-divider bg-paper px-4 font-semibold" onClick={() => setSkipped((list) => [...list, topicKey(top)])}>Not now</button>
+        </div>
+      )}
+      {!isAnonymous && skipped.length > 0 && <button type="button" className="text-body-sm font-semibold text-brand-navy underline" onClick={() => setSkipped([])}>Show skipped topics again</button>}
+      {!loading && !error && top && <ShortSession coursePath={`/course/${encodeURIComponent(top.courseCode)}`} week={top.weekNumber} />}
+      {!loading && !error && calendarInfo && <ExamCountdown assessments={calendarInfo.calendar.assessments} today={calendarInfo.today} courses={courses} studied={new Set(topics.filter((item) => item.input.studied).map(topicKey))} />}
 
       {isAnonymous && !loading && !error && (
         <section id="explore-demo" aria-labelledby="demo-explore" className="scroll-mt-24 rounded-lg border border-divider bg-paper p-4">

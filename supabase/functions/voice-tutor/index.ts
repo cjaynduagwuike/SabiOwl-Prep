@@ -137,6 +137,10 @@ Deno.serve(async (request) => {
   const anchor = `Week ${input.week_number} · ${week.title}`;
   const unavailable = { error: "SabiOwl is unavailable right now. Please try again shortly." };
 
+  const { data: allowed, error: quotaError } = await client.rpc("consume_ai_quota");
+  if (quotaError) console.error("voice-tutor quota check failed", quotaError.code);
+  if (allowed === false) return json({ error: "You have reached the AI limit for now. Please try again later." }, 429);
+
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) {
     console.warn("voice-tutor: GEMINI_API_KEY not set");

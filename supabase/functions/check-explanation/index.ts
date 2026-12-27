@@ -40,6 +40,10 @@ Deno.serve(async (request) => {
   const step = Array.isArray(example?.steps) ? example.steps.find((item: { step_index?: number }) => item.step_index === input.step_index) : null;
   if (!example || !step || typeof example.problem !== "string" || typeof step.explanation_text !== "string") return json({ error: "Worked step unavailable" }, 404);
 
+  const { data: allowed, error: quotaError } = await client.rpc("consume_ai_quota");
+  if (quotaError) console.error("check-explanation quota check failed", quotaError.code);
+  if (allowed === false) return json({ error: "You have reached the AI limit for now. Please try again later." }, 429);
+
   const apiKey = Deno.env.get("GEMINI_API_KEY");
   if (!apiKey) return json({ error: "Explanation feedback is unavailable right now." }, 503);
   const primaryModel = Deno.env.get("EXPLANATION_CHECK_MODEL")?.trim() || defaultModel;

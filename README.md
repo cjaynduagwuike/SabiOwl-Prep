@@ -104,7 +104,7 @@ The tutor and explanation-feedback functions default to `gemini-3.5-flash-lite`.
 
 ## Current limitations
 
-- Course selection is stored in the browser; server-side enrollment is not implemented yet.
+- Course selection is saved to the student’s account, but it is not official institutional enrollment.
 - Course content and OpenStax matches are only available where reviewed data has been provided.
 - Assessment practice depends on the configured school scope and eligible question-bank size.
 - Recommendations are rules-based and have not been calibrated against measured student outcomes.

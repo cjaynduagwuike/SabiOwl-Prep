@@ -82,6 +82,22 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <section aria-labelledby="how-heading" className="border-t border-border-strong pt-8 lg:col-span-2">
+          <h2 id="how-heading" className="text-headline-lg font-bold">Short on time? Start here.</h2>
+          <ol className="mt-5 grid gap-6 md:grid-cols-3">
+            {[
+              ['What to read', 'One topic comes first, ranked from your school week, practice answers and review flags.'],
+              ['How to read it', 'Follow a worked example, then check yourself with practice questions.'],
+              ['Where to read', 'Open the OpenStax reading matched to the topic, where one is available.'],
+            ].map(([title, text], index) => (
+              <li key={title} className="border-l-[3px] border-brand-teal pl-4">
+                <h3 className="text-headline-md font-bold text-brand-navy">{index + 1}. {title}</h3>
+                <p className="mt-2 text-body-md text-ink-secondary">{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
       </main>
     </div>
   )

@@ -15,7 +15,7 @@ function readSession(key: string): Session {
   } catch { return { turns: [], token: null }; }
 }
 
-export function GeneralTutorPanel({ open, onClose, launcherRef }: { open: boolean; onClose: () => void; launcherRef: RefObject<HTMLButtonElement | null> }) {
+export function GeneralTutorPanel({ open, onClose, launcherRef, ask, onAsked }: { ask: { text: string } | null; onAsked: () => void; open: boolean; onClose: () => void; launcherRef: RefObject<HTMLButtonElement | null> }) {
   const { user, profile } = useAuth();
   const key = `sabiowl:general:${user?.id ?? "guest"}`;
   const [session, setSession] = useState<Session>(() => readSession(key));
@@ -59,8 +59,14 @@ export function GeneralTutorPanel({ open, onClose, launcherRef }: { open: boolea
     sessionStorage.removeItem(key);
   }
 
-  async function send() {
-    const text = question.trim();
+  useEffect(() => {
+    if (!ask) return;
+    onAsked();
+    void send(ask.text);
+  }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function send(preset?: string) {
+    const text = (preset ?? question).trim();
     if (!text || pending) return;
     const requestVersion = version.current;
     setPending(text); setQuestion(""); setAnswer(""); setError(null);
