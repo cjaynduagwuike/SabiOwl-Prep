@@ -25,6 +25,7 @@ type SampleTopic = {
 
 type SampleCourse = {
   code: string
+  title: string
   creditUnits: number
   ratedDifficult?: boolean
   topics: SampleTopic[]
@@ -34,6 +35,7 @@ type SampleCourse = {
 const sampleCourses: SampleCourse[] = [
   {
     code: 'COS 101',
+    title: 'Introduction to Computing Sciences',
     creditUnits: 3,
     topics: [
       {
@@ -56,6 +58,7 @@ const sampleCourses: SampleCourse[] = [
   },
   {
     code: 'STA 111',
+    title: 'Descriptive Statistics',
     creditUnits: 3,
     ratedDifficult: true,
     topics: [
@@ -79,8 +82,11 @@ const sampleCourses: SampleCourse[] = [
   },
 ]
 
-export const demoCourseMatrices = sampleCourses.map(({ code, topics }) => ({
+export const demoCourseMatrices = sampleCourses.map(({ code, title, creditUnits, topics }) => ({
   code,
+  title,
+  creditUnits,
+  topics,
   points: topics.map(({ weekNumber, title, rating, wrongPct }): WeekPoint => ({
     weekNumber, title, rating, wrongPct, source: 'illustrative',
     sample: 'Sample difficulty rating and seeded wrong-answer estimate',

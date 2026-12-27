@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { CourseNotificationButton } from "../components/CourseNotificationButton";
 import { CourseDifficultyRating } from "../components/CourseDifficultyRating";
+import { CourseInsightMatrix } from "../components/CourseInsightMatrix";
 import { COMING_SOON_COURSES } from "../lib/comingSoonCourses";
 import { computeCourseCardMetrics } from "../lib/courseCardMetrics";
 import { fetchSchoolCalendar, currentSchoolWeek } from '../lib/academicCalendar';
 import { loadStudentWeekState } from '../lib/studentWeekState';
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
 import { demoSemester } from '../lib/demoSemester';
+import { demoCourseMatrices } from '../lib/demoRecommendations';
 import { useAuth } from "../context/useAuth";
 import { useCourses } from "../context/useCourses";
 import { supabase } from "../lib/supabase";
@@ -77,6 +79,7 @@ function CourseCard({ course, status, active, userId, termId, institutionId }: {
 
 export function CoursesPage() {
   const { user, profile, isAnonymous } = useAuth();
+  const [searchParams] = useSearchParams();
   const { availableCourses, selectedCourses, activeCourse, loading, error, selectCourses } = useCourses();
   const [statuses, setStatuses] = useState<Record<string, CourseStatus>>({});
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -136,6 +139,34 @@ export function CoursesPage() {
     return () => { cancelled = true; };
   }, [selectedCourses, user?.id, profile?.institution_id, isAnonymous]);
 
+  const demoCourses = isAnonymous ? demoCourseMatrices : [];
+  const preview = demoCourses.find((course) => course.code === searchParams.get("preview"));
+
+  if (preview) return (
+    <div className="space-y-6">
+      <header className="border-b border-divider pb-5">
+        <Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">← All courses</Link>
+        <p className="mt-3 text-label-sm font-semibold text-brand-teal">{preview.code} · {preview.creditUnits} credit units · Demo course</p>
+        <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">{preview.title}</h1>
+      </header>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <section className="rounded-lg border border-divider bg-paper p-4" aria-labelledby="demo-course-topics">
+          <h2 id="demo-course-topics" className="text-title-md font-bold text-ink-primary">Sample topics</h2>
+          <ol className="mt-2 divide-y divide-divider">
+            {preview.topics.map((topic) => (
+              <li key={topic.weekNumber} className="py-3">
+                <p className="text-label-sm font-semibold text-brand-teal">Week {topic.weekNumber}</p>
+                <h3 className="text-body-sm font-semibold text-ink-primary">{topic.title}</h3>
+                <p className="mt-1 text-body-sm text-ink-secondary">{topic.task}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <CourseInsightMatrix key={preview.code} points={preview.points} demoCourseCode={preview.code} />
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <header className="border-b border-divider pb-5">
@@ -147,16 +178,28 @@ export function CoursesPage() {
       {selectionError && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{selectionError}</p>}
       {loading ? (
         <p role="status" className="text-body-md text-ink-secondary">Loading your courses…</p>
-      ) : selectedCourses.length === 0 ? (
+      ) : selectedCourses.length === 0 && demoCourses.length === 0 ? (
         <section className="rounded-lg border border-divider bg-paper p-5">
           <h2 className="text-title-md font-bold">No courses selected</h2>
           <p className="mt-2 text-body-sm text-ink-secondary">Choose courses in Study Preferences. If your institution has no courses published yet, contact support.</p>
           <div className="mt-4 flex flex-wrap gap-3"><Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Study Preferences</Link><Link to="/support" className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">Contact support</Link></div>
         </section>
       ) : (
-        <section aria-label="Enrolled course grid" className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <section aria-label={isAnonymous ? "Course grid" : "Enrolled course grid"} className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} userId={user?.id ?? null} termId={termId} institutionId={profile?.institution_id ?? null} />)}
-          {COMING_SOON_COURSES.filter(({ code }) => !availableCourses.some((course) => course.code === code && publishedCourseIds.includes(course.id))).map((planned) => {
+          {demoCourses.filter(({ code }) => !selectedCourses.some((course) => course.code === code)).map((course) => (
+            <Link key={course.code} to={`/courses?preview=${encodeURIComponent(course.code)}`} aria-label={`Open ${course.code} demo course`}
+              className="group block rounded-lg border border-divider bg-paper p-4 hover:border-brand-navy hover:bg-row-hover">
+              <p className="text-label-sm font-bold text-brand-navy">{course.code} · Demo course</p>
+              <h2 className="mt-1 text-title-md font-bold text-ink-primary">{course.title}</h2>
+              <p className="mt-2 text-body-sm text-ink-secondary">{course.creditUnits} credit units</p>
+              <span className="mt-3 inline-flex items-center gap-1.5 text-label-lg font-semibold text-brand-navy group-hover:underline">
+                Open course preview <MaterialIcon name="arrow_forward" className="text-[17px]" />
+              </span>
+            </Link>
+          ))}
+          {COMING_SOON_COURSES.filter(({ code }) => !demoCourses.some((course) => course.code === code)
+            && !availableCourses.some((course) => course.code === code && publishedCourseIds.includes(course.id))).map((planned) => {
             const catalogCourse = availableCourses.find((course) => course.code === planned.code);
             return (
             <article key={planned.code} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-canvas p-4">
