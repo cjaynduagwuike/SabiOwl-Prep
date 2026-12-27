@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { MaterialIcon } from '../components/MaterialIcon'
 import { useAuth } from '../context/useAuth'
+import { preloadToday } from '../lib/preloadToday'
 
 export function LandingPage() {
   const { user, profile, loading, actionLoading, startJudgeDemo } = useAuth()
@@ -11,6 +12,7 @@ export function LandingPage() {
 
   async function openDemo() {
     setDemoError(false)
+    preloadToday()
     try {
       await startJudgeDemo()
       navigate('/dashboard')

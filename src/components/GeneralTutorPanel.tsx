@@ -52,6 +52,13 @@ export function GeneralTutorPanel({ open, onClose, launcherRef }: { open: boolea
     return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
   }, [open, onClose, launcherRef]);
 
+  function closeAndReturnFocus() {
+    onClose();
+    // The page that opened the tutor may be gone by now.
+    const opener = launcherRef.current;
+    (opener?.isConnected ? opener : document.getElementById("main-content"))?.focus();
+  }
+
   function reset() {
     version.current += 1;
     setSession({ turns: [], token: null });
@@ -79,11 +86,11 @@ export function GeneralTutorPanel({ open, onClose, launcherRef }: { open: boolea
 
   if (!open) return null;
   return <>
-    <section ref={panel} id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { onClose(); launcherRef.current?.focus(); } }}
-      className="fixed bottom-36 right-3 z-50 flex h-[min(560px,calc(100dvh-10rem))] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border border-divider bg-paper shadow-xl lg:bottom-20 lg:right-6 lg:h-[min(580px,calc(100dvh-7rem))]">
+    <section ref={panel} id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { closeAndReturnFocus(); } }}
+      className="fixed bottom-36 right-3 z-50 flex h-[min(560px,calc(100dvh-10rem))] w-[min(420px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border border-divider bg-paper shadow-xl lg:bottom-32 lg:right-6 lg:h-[min(580px,calc(100dvh-13rem))]">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-divider px-4 py-3">
         <div className="flex min-w-0 items-center gap-2"><img src="/sabiowl-wave.svg" alt="" className="h-10 w-10 shrink-0 object-contain" /><div><h2 className="font-bold text-brand-navy">SabiOwl</h2><p className="text-label-sm text-ink-secondary">Ask about your learning and practice</p></div></div>
-        <div className="flex gap-3"><button type="button" onClick={reset} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">Reset</button><button ref={close} type="button" onClick={() => { onClose(); launcherRef.current?.focus(); }} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">Close</button></div>
+        <div className="flex gap-3"><button type="button" onClick={reset} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">Reset</button><button ref={close} type="button" onClick={() => { closeAndReturnFocus(); }} className="min-h-10 text-label-sm font-semibold text-brand-navy underline">Close</button></div>
       </header>
       <div ref={log} role="log" aria-label="General SabiOwl messages" aria-live="polite" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-body-sm">
         {session.turns.length === 0 && !pending && <p className="text-ink-secondary">Ask about your course results, missed questions, marked guesses, or what to study next.</p>}

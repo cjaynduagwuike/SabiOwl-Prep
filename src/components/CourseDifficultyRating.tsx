@@ -57,7 +57,7 @@ export function CourseDifficultyRating({ userId, termId, institutionId, courseId
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => { setSaveError(false); dialog.current?.showModal() }} className="min-h-9 rounded border border-divider px-3 py-1.5 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
+      <button type="button" onClick={() => { setSaveError(false); dialog.current?.showModal() }} className="min-h-11 rounded border border-divider px-3 py-1.5 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
         {rating === null ? 'Rate course difficulty' : `Edit difficulty rating · ${rating}/5`}
       </button>
       {loadError && <span role="status" className="text-label-sm text-ink-secondary">Your saved rating could not be loaded.</span>}

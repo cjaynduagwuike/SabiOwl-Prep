@@ -2,9 +2,13 @@ import { Suspense, lazy, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
 import { useAuth } from './context/useAuth'
+import { loadAppShell, loadTodayPage, preloadToday } from './lib/preloadToday'
 
-const DashboardMetricsPage = lazy(() => import('./pages/DashboardMetricsPage').then((module) => ({ default: module.DashboardMetricsPage })))
-const AppShell = lazy(() => import('./components/AppShell').then((module) => ({ default: module.AppShell })))
+// Fetch the page code while sign-in and the profile are still loading.
+if (window.location.pathname === '/dashboard') preloadToday()
+
+const DashboardMetricsPage = lazy(() => loadTodayPage().then((module) => ({ default: module.DashboardMetricsPage })))
+const AppShell = lazy(() => loadAppShell().then((module) => ({ default: module.AppShell })))
 const CreatorPage = lazy(() => import('./pages/CreatorPage').then((module) => ({ default: module.CreatorPage })))
 const CourseOutlinePage = lazy(() => import('./pages/CourseOutlinePage').then((module) => ({ default: module.CourseOutlinePage })))
 const CoursesPage = lazy(() => import('./pages/CoursesPage').then((module) => ({ default: module.CoursesPage })))

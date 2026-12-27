@@ -38,32 +38,18 @@ async function loadProfile(userId: string): Promise<ProfileWithCatalog> {
     throw new Error('Your profile row is unavailable. The signup profile trigger may not have completed.')
   }
 
-  let institution: Institution | null = null
-  let department: Department | null = null
-
-  if (row.institution_id) {
-    const result = await supabase
-      .from('institutions')
-      .select('id, name, slug')
-      .eq('id', row.institution_id)
-      .maybeSingle()
-    if (result.error) {
-      throw result.error
-    }
-    institution = result.data
-  }
-
-  if (row.department_id) {
-    const result = await supabase
-      .from('departments')
-      .select('id, institution_id, name, code')
-      .eq('id', row.department_id)
-      .maybeSingle()
-    if (result.error) {
-      throw result.error
-    }
-    department = result.data
-  }
+  const [institutionResult, departmentResult] = await Promise.all([
+    row.institution_id
+      ? supabase.from('institutions').select('id, name, slug').eq('id', row.institution_id).maybeSingle()
+      : null,
+    row.department_id
+      ? supabase.from('departments').select('id, institution_id, name, code').eq('id', row.department_id).maybeSingle()
+      : null,
+  ])
+  if (institutionResult?.error) throw institutionResult.error
+  if (departmentResult?.error) throw departmentResult.error
+  const institution: Institution | null = institutionResult?.data ?? null
+  const department: Department | null = departmentResult?.data ?? null
 
   return { ...row, institution, department }
 }
