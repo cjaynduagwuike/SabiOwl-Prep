@@ -1,41 +1,13 @@
 # SabiOwl Prep
 
-**A study planner and AI tutor for university students.** SabiOwl helps students decide what to study next, learn from course-specific material, and check their understanding.
+**A student intelligence platform for busy university students.** SabiOwl Prep brings study priorities, course materials, practice, and peer contributions together to help students decide what to study, where to find it, and how to work through it.
 
 ## ForgeHacks submission
 
 - **Track:** AI + Education
-- **Demo video (3 minutes or less):** Add the public video URL here before submitting on Devpost.
+- **Demo video (3 minutes or less):** https://youtu.be/PMksjyY9DV8
 - **Live site:** [sabiowl-prep.netlify.app](https://sabiowl-prep.netlify.app).
 - **Source code:** [GitHub repository](https://github.com/cjaynduagwuike/SabiOwl-Prep).
-
-### Problem and users
-
-University students often have course outlines, practice questions, school calendars, and learning resources in different places. It can be hard to choose a useful next step and tell the difference between material they have covered and material they understand.
-
-SabiOwl is for students who want a course-aware study plan and a way to learn and practise without treating a single quiz result as proof of mastery.
-
-### What SabiOwl does
-
-- Builds a study queue from the school calendar and the student's selected courses.
-- Offers **Week by Week**, **Recommended**, and **Exam Strategy**. The Today screen turns the top priority into a short plan (Read, Follow, Try), and Study Hub lets students switch between priority order and course order.
-- Opens a course week with its outline, reviewed concepts, worked examples, optional practice, and curated OpenStax links where available.
-- Keeps a student's self-reported study status separate from graded practice evidence.
-- Offers course-scoped assessment practice when the configured question bank supports it.
-
-### How AI is used
-
-SabiOwl includes Gemini-powered tutor conversations in the worked-example flow and the app-wide tutor. A separate explanation-feedback flow sends a student's reflection and the relevant reviewed worked step to Gemini for a short comparison. That feedback does not grade a fresh question or declare mastery.
-
-The study queue is a transparent, deterministic rules-based recommender, not an AI model. It uses calendar position, marked study status, review flags, personal course-difficulty ratings, and graded practice evidence when available. The AI tutor and explanation feedback are the model-powered parts of the product.
-
-### Intended impact
-
-SabiOwl aims to reduce the effort of planning study across courses and help students move from a topic recommendation to learning material and practice. It keeps the evidence visible and avoids presenting study activity as proof of competence. The project does not claim measured learning gains.
-
-### Work added for ForgeHacks
-
-This submission builds on an existing SabiOwl codebase. Work for this submission includes Gemini-backed feedback on student explanations and a ranked Study Hub recommendation queue that keeps every published week accessible. The repository history shows the codebase began before the event's listed build period; this README does not claim the whole app was built during ForgeHacks.
 
 ## Main pages
 
