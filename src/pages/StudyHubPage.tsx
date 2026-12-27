@@ -113,7 +113,7 @@ export function StudyHubPage() {
   const selectedPrompt = selectedWeek ? `Teach me ${course?.code ?? 'this course'} Week ${selectedWeek.week_number}: ${selectedWeek.title}. Cover these concepts: ${selectedConcepts.join('; ') || selectedWeek.title}. Explain each idea plainly, show a worked example, ask me to solve a similar problem, and check my reasoning before moving on. Ask me to compare this with my school's LMS outline; do not assume this list is the official syllabus.` : ''
 
   useEffect(() => {
-    if (!selectedWeek || !['#worked-example', '#week-outline'].includes(hash)) return
+    if (!selectedWeek || !['#worked-example', '#week-outline', '#week-readings'].includes(hash)) return
     const targetId = hash.slice(1)
     const frame = window.requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView({ block: 'start' }))
     return () => window.cancelAnimationFrame(frame)
@@ -301,7 +301,7 @@ export function StudyHubPage() {
                 <p className="mt-3 text-label-sm text-ink-muted">Check your school LMS for official scope.</p>
               </details>
 
-              <details className="rounded border border-divider bg-canvas p-4">
+              <details id="week-readings" open={hash === '#week-readings'} className="scroll-mt-24 rounded border border-divider bg-canvas p-4">
                 <summary className="cursor-pointer text-body-sm font-bold text-brand-navy">Readings and study tools</summary>
                 <div className="mt-3 space-y-3">
                   <OpenStaxReadings courseCode={course?.code ?? code} weekNumber={selectedWeek.week_number} />

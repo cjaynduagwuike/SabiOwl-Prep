@@ -18,7 +18,7 @@ SabiOwl is for students who want a course-aware study plan and a way to learn an
 ### What SabiOwl does
 
 - Builds a study queue from the school calendar and the student's selected courses.
-- Offers **Week by Week**, **Recommended**, and **Exam Strategy**. The Dashboard explains the top priorities, and Study Hub lets students switch between priority order and course order.
+- Offers **Week by Week**, **Recommended**, and **Exam Strategy**. The Today screen turns the top priority into a short plan (Read, Follow, Try), and Study Hub lets students switch between priority order and course order.
 - Opens a course week with its outline, reviewed concepts, worked examples, optional practice, and curated OpenStax links where available.
 - Keeps a student's self-reported study status separate from graded practice evidence.
 - Offers course-scoped assessment practice when the configured question bank supports it.
@@ -42,7 +42,7 @@ This submission builds on an existing SabiOwl codebase. Work for this submission
 - `/` — product landing page and one-click guest demo
 - `/example-semester` — fictional walkthrough of study priorities
 - `/login` and `/onboarding` — sign-in and setup
-- `/dashboard` — next action and cross-course queue
+- `/dashboard` — the Today screen: one recommended topic, the reason for it, and a 15, 30 or 60 minute plan
 - `/courses` — selected courses
 - `/course/:code/blueprint` — course structure and coverage
 - `/course/:code/study` — Study Hub and ranked weekly topics
@@ -52,7 +52,7 @@ This submission builds on an existing SabiOwl codebase. Work for this submission
 - `/creator` — community explanation contributions and moderation
 - `/support` — support request form
 
-**Try the demo** opens a guest workspace at Week 6 of MTH 101 with five studied weeks, a review flag, and a completed sample drill. Switch paths to see the current Week 6 topic, the Week 7 practice review, and the Week 5 exam priority. **Restart demo** in the account menu restores the starter workspace.
+**Try the demo** opens a guest workspace at Week 6 of MTH 101 with five studied weeks, a review flag, and a completed sample drill. It starts from the student's results. Change **Choose topics from** on the Today screen, or the study path in Study Hub, to see the current Week 6 topic, the Week 7 practice review, and the Week 5 exam priority. **Restart demo** in the account menu restores the starter workspace.
 
 Protected pages require an authenticated account. `/course/:code/guided` redirects to Study Hub for compatibility.
 

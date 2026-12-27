@@ -26,7 +26,7 @@ export function SchoolWeekPill({ calendar, today }: { calendar: SchoolCalendar; 
 
   const status = current ? `Week ${current.week_number}` : next ? 'Before term' : 'Term ended'
   return <div ref={root} className="relative shrink-0" onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovered(true) }} onPointerLeave={(event) => { if (event.pointerType === 'mouse') setHovered(false) }} onKeyDown={(event) => { if (event.key === 'Escape') { setPinned(false); setHovered(false) } }}>
-    <button type="button" aria-expanded={open} aria-controls="school-week-info" onClick={() => setPinned((value) => !value)} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-brand-navy">
+    <button type="button" aria-expanded={open} aria-controls="school-week-info" onClick={() => setPinned((value) => !value)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-brand-navy">
       <span aria-hidden="true" className="text-brand-teal">ⓘ</span>
       <span>What week?</span>
       <span className="text-ink-secondary">{status}</span>

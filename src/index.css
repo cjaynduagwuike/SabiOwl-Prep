@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant short-wide (@media (min-width: 640px) and (max-height: 500px));
+
 @theme {
   --color-canvas: #f3f8f9;
   --color-paper: #ffffff;
