@@ -42,7 +42,7 @@ export function TodayCard({ topic, title, hasExample, reason, onAnother }: {
     <article className={card+' daily-plan'} aria-labelledby="today-topic">
       <div className="daily-title"><Compass kind="orbit" />
         <p className="text-label-lg font-semibold text-teal-100"><span className="rubric">Today’s recommendation</span><span className="block mt-5">{topic.courseCode} · Week {topic.weekNumber}</span></p>
-        <h1 id="today-topic" className="mt-3 text-headline-lg font-bold">{title}</h1>
+        <h1 id="today-topic" tabIndex={-1} className="mt-3 text-headline-lg font-bold">{title}</h1>
       </div>
       <div className="space-y-5 p-4 sm:p-7">
         <OwlSays>{reason}</OwlSays>
@@ -77,7 +77,14 @@ export function TodayCard({ topic, title, hasExample, reason, onAnother }: {
         <Link className="action w-full sm:w-auto" to={sessionLink(steps,0,minutes)}>
           {steps[0]?.name === 'Try' ? 'Start topic practice' : 'Start reading'} <MaterialIcon name="arrow_forward" />
         </Link>
-        {onAnother && <button type="button" onClick={onAnother} className="mt-1 min-h-11 w-full text-label-lg sm:ml-5 sm:w-auto font-semibold text-brand-navy underline underline-offset-4">Choose another topic</button>}
+        {onAnother && <button type="button" onClick={() => {
+          onAnother()
+          requestAnimationFrame(() => {
+            const title = document.getElementById('today-topic')
+            title?.focus({ preventScroll: true })
+            title?.closest('article')?.scrollIntoView({ block: 'start' })
+          })
+        }} className="mt-1 min-h-11 w-full text-label-lg sm:ml-5 sm:w-auto font-semibold text-brand-navy underline underline-offset-4">Show another topic</button>}
       </div>
     </article>
   )

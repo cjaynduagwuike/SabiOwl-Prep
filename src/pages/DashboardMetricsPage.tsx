@@ -178,6 +178,9 @@ export function DashboardMetricsPage() {
     try {
       await saveStudyPath(user.id, termId, path, hasPreference)
       setHasPreference(true)
+      const recommendation = document.getElementById('today-topic')
+      recommendation?.focus({ preventScroll: true })
+      recommendation?.closest('article')?.scrollIntoView({ block: 'start' })
     } catch {
       setStudyPath(previousPath)
       setPathError('That choice couldn’t be saved. Please choose it again.')

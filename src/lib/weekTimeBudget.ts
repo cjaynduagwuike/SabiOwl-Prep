@@ -17,8 +17,8 @@ export function weekTimeBudgetContent(week: BlueprintWeekRow, minutes: WeekStudy
   const traps = Array.isArray(week.lecturer_traps_json)
     ? week.lecturer_traps_json.filter(isCommonTrap).filter((item) => Boolean(item.trap.trim() && item.detail.trim()))
     : []
-  const shortSummary = week.mild_summary_md.trim()
-  const fullSummary = week.full_summary_md.trim()
+  const shortSummary = week.mild_summary_md?.trim() ?? ''
+  const fullSummary = week.full_summary_md?.trim() ?? ''
   return {
     summary: (minutes === 60 ? fullSummary || shortSummary : shortSummary || fullSummary) || null,
     concepts: concepts.slice(0, minutes === 15 ? 1 : minutes === 30 ? 3 : undefined),

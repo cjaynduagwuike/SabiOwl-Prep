@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -156,6 +156,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   const setupOnly = !profile?.department_id || !profile.institution_id || profile.level == null;
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const account = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function dismissOutside(event: Event) {
+      if (event.target instanceof Node && !account.current?.contains(event.target)) setMenuOpen(false);
+    }
+    function dismissEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setMenuOpen(false);
+      accountButton.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", dismissEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", dismissEscape);
+    };
+  }, [menuOpen]);
   const [menuMessage, setMenuMessage] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [tutorHiddenByPage, setTutorHiddenByPage] = useState(false);
@@ -209,10 +230,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       );
       if (selectedCourse && courseRoute) {
         navigate(
-          `/course/${encodeURIComponent(selectedCourse.code)}/${courseRoute[1]}${location.search}${location.hash}`,
+          `/course/${encodeURIComponent(selectedCourse.code)}/${courseRoute[1]}`,
         );
       }
       setMenuMessage(null);
+      setMenuOpen(false);
+      accountButton.current?.focus();
     } catch (courseSelectError) {
       setMenuMessage(
         courseSelectError instanceof Error
@@ -256,8 +279,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <GeneralTutor key={user?.id} hidden={tutorHiddenByPage || setupOnly} showLauncher={location.pathname !== "/dashboard"} />
             {profile?.level && <span className="hidden max-w-24 shrink-0 truncate rounded-full border border-divider bg-canvas px-2.5 py-1 text-label-sm font-semibold text-ink-secondary 2xl:inline">{profile.level}L{profile.department?.code ? ` · ${profile.department.code}` : ""}</span>}
-            <div className="relative">
+            <div className="relative" ref={account} onKeyDown={(event) => {
+              if (event.target instanceof HTMLSelectElement || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+              event.preventDefault();
+              setMenuOpen(true);
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              requestAnimationFrame(() => {
+                const items = Array.from(account.current?.querySelectorAll<HTMLElement>('#profile-menu [role="menuitem"]:not(:disabled)') ?? []);
+                const index = items.findIndex(item => item === document.activeElement);
+                items[index < 0 ? (step > 0 ? 0 : items.length - 1) : (index + step + items.length) % items.length]?.focus();
+              });
+            }}>
               <button
+                ref={accountButton}
+                aria-haspopup="menu"
                 type="button"
                 className="flex h-9 items-center gap-2 rounded-full border border-divider bg-paper px-1.5 pr-2.5 transition-colors duration-state-change hover:bg-row-hover"
                 aria-expanded={menuOpen}

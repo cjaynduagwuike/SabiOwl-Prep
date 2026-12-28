@@ -1,5 +1,5 @@
-import { Suspense, lazy, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useParams, useLocation } from 'react-router-dom'
+import { Suspense, lazy, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Link, Navigate, Route, Routes, useParams, useLocation, useNavigationType } from 'react-router-dom'
 import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
 import { useAuth } from './context/useAuth'
 
@@ -78,9 +78,25 @@ function RouteLoading() {
   return <main className="grid min-h-[50vh] place-items-center px-4" role="status" aria-live="polite"><div className="w-[min(90vw,640px)] space-y-4 rounded-lg border border-divider bg-white p-6"><p className="text-body-md text-ink-secondary">Loading page…</p><div className="h-7 w-2/3 rounded bg-divider motion-safe:animate-pulse"/><div className="h-24 rounded bg-canvas"/></div></main>
 }
 
+function PagePosition() {
+  const { pathname, hash } = useLocation()
+  const navigation = useNavigationType()
+  const previous = useRef(pathname)
+  useLayoutEffect(() => {
+    const changedPage = previous.current !== pathname
+    previous.current = pathname
+    // In-page study links and browser history manage their own position.
+    if (!changedPage || hash || navigation === 'POP') return
+    window.scrollTo(0, 0)
+    document.getElementById('main-content')?.focus({ preventScroll: true })
+  }, [pathname, hash, navigation])
+  return null
+}
+
 export default function App() {
   return (
     <Suspense fallback={<RouteLoading />}>
+      <PagePosition />
       <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/example-semester" element={<ExampleSemesterPage />} />

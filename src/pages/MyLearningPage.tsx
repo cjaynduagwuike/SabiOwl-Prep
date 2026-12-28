@@ -44,7 +44,7 @@ export function MyLearningPage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarMessage, setAvatarMessage] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
-  const [budgetHours, setBudgetHours] = useState<number | null>(null);
+  const [budgetHours, updateBudgetHours] = useState<number | null>(null);
   const [allocations, setAllocations] = useState<Record<string, number>>({});
   const [allocationTermId, setAllocationTermId] = useState<string | null>(null);
   const [savingAllocations, setSavingAllocations] = useState(false);
@@ -184,6 +184,12 @@ export function MyLearningPage() {
       setAllocationMessage('Course hours saved to your account.');
     } catch (cause) { setAllocationError(cause instanceof Error ? cause.message : 'Could not save course hours.'); }
     finally { setSavingAllocations(false); }
+  }
+
+  function setBudgetHours(hours: number) {
+    setBudgetMessage(null);
+    setBudgetError(null);
+    updateBudgetHours(hours);
   }
 
   async function saveBudget() {
@@ -385,8 +391,9 @@ export function MyLearningPage() {
           {budgetError && <p role="alert" className="mt-2 text-body-sm text-alert-crimson">{budgetError}</p>}
           <div className="mt-5 space-y-3 border-t border-divider pt-4">
             <h3 className="text-title-md font-bold text-ink-primary">Course hour allocation</h3>
+            {remaining < 0 && <p role="alert" className="text-body-sm text-alert-crimson">Reduce course hours or increase your weekly budget before saving course hours.</p>}
             {selectedCourses.length === 0 ? <p className="text-body-sm text-ink-muted">Select a course to allocate study hours.</p> : selectedCourses.map((course) => <div key={course.id} className="min-w-0"><label htmlFor={`hours-${course.id}`} className="flex min-w-0 flex-wrap justify-between gap-1 text-body-sm font-semibold"><span className="min-w-0 break-words">{course.code} · {course.title}</span><span className="shrink-0">{(allocations[course.id] ?? 0).toFixed(1)} hrs</span></label><StudySlider id={`hours-${course.id}`} min={0} max={budget} step={0.5} value={Math.min(budget, allocations[course.id] ?? 0)} onChange={(value) => changeAllocation(course.id, value)} /></div>)}
-            {selectedCourses.length > 0 && <button type="button" disabled={savingAllocations || !allocationTermId} onClick={() => void saveAllocations()} className="min-h-10 rounded bg-brand-navy px-3 text-label-sm font-semibold text-white disabled:opacity-50">{savingAllocations ? 'Saving…' : 'Save course hours'}</button>}
+            {selectedCourses.length > 0 && <button type="button" disabled={savingAllocations || !allocationTermId || remaining < 0} onClick={() => void saveAllocations()} className="min-h-10 rounded bg-brand-navy px-3 text-label-sm font-semibold text-white disabled:opacity-50">{savingAllocations ? 'Saving…' : 'Save course hours'}</button>}
             {allocationMessage && <p role="status" className="text-body-sm text-brand-teal">{allocationMessage}</p>}
             {allocationError && <p role="alert" className="text-body-sm text-alert-crimson">{allocationError} <Link to="/support" className="font-semibold underline">Get help</Link></p>}
           </div>

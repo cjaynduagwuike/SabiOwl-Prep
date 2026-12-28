@@ -64,6 +64,18 @@ export function CbtRunner({
   );
   const [confirmIncompleteSubmit, setConfirmIncompleteSubmit] = useState(false);
   const [focusView, setFocusView] = useState(false);
+  const exitPrompt = useRef<HTMLDialogElement>(null);
+  const questionPanel = useRef<HTMLElement>(null);
+
+  function showQuestion(index: number) {
+    setCurrentIndex(index);
+    setConfirmIncompleteSubmit(false);
+    setValidationMessage(null);
+    requestAnimationFrame(() => {
+      questionPanel.current?.focus({ preventScroll: true });
+      questionPanel.current?.scrollIntoView({ block: "start" });
+    });
+  }
 
   const isTimedMode = mode === "free_sample" || mode === "full_mock" || mode === "topic_drill";
 
@@ -184,7 +196,7 @@ export function CbtRunner({
       const idx = questions.findIndex(
         (q) => q.id === firstMissingConfidence.id,
       );
-      if (idx >= 0) setCurrentIndex(idx);
+      if (idx >= 0) showQuestion(idx);
       setValidationMessage(
         `Select Sure or Guessing for Q${firstMissingConfidence.position} (${missingConfidence.length} answered item${missingConfidence.length === 1 ? "" : "s"} missing confidence).`,
       );
@@ -198,7 +210,7 @@ export function CbtRunner({
     const firstMissingAnswer = missingAnswer[0];
     if (firstMissingAnswer) {
       const idx = questions.findIndex((q) => q.id === firstMissingAnswer.id);
-      if (idx >= 0) setCurrentIndex(idx);
+      if (idx >= 0) showQuestion(idx);
       setValidationMessage(
         `Select an option A–D for Q${firstMissingAnswer.position} before submitting.`,
       );
@@ -236,6 +248,17 @@ export function CbtRunner({
   return (
     <div className="space-y-3">
       {focusedItemMissing && <p role="status" className="rounded border border-divider bg-canvas p-3 text-body-sm text-ink-secondary">That item was not included in this drill set. You can continue with the available weak spots.</p>}
+      <dialog ref={exitPrompt} aria-labelledby="exit-practice-title"
+        className="m-auto w-[min(400px,calc(100%-2rem))] max-h-[calc(100dvh-2rem)] rounded-xl bg-paper p-5 text-ink-primary shadow-xl backdrop:bg-black/40">
+        <h2 id="exit-practice-title">Leave practice?</h2>
+        <p className="my-4 text-body-sm text-ink-secondary">You’ve completed {completedCount} of {questions.length} questions. Leaving won’t submit this attempt for grading.{isTimedMode && " The timer keeps running."}</p>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="action" onClick={() => exitPrompt.current?.close()}>Keep practising</button>
+          <button type="button" className="quiet-action" disabled={submitting || pendingSaves > 0} onClick={() => { exitPrompt.current?.close(); onExit(); }}>
+            {pendingSaves ? "Saving…" : "Leave practice"}
+          </button>
+        </div>
+      </dialog>
       {/* Top Runner Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-divider bg-paper px-4 py-2.5">
         <div>
@@ -273,7 +296,7 @@ export function CbtRunner({
           )}
           <button
             type="button"
-            onClick={onExit}
+            onClick={() => exitPrompt.current?.showModal()}
             disabled={submitting}
             className="text-label-sm font-semibold text-ink-muted hover:text-ink-primary disabled:opacity-50"
           >
@@ -285,7 +308,7 @@ export function CbtRunner({
       <p role="status" className="text-body-sm text-ink-secondary">
         {pendingSaves ? 'Saving response…' : saveError ? 'Check the save error below.' : 'Choose an answer and mark how sure you feel.'}
       </p>
-      <section className="space-y-3 rounded-lg border border-divider bg-paper p-5 sm:p-8">
+      <section ref={questionPanel} tabIndex={-1} aria-label={`Question ${currentIndex + 1} of ${questions.length}`} className="scroll-mt-20 space-y-3 rounded-lg border border-divider bg-paper p-4 sm:p-8">
         <div className="flex items-center justify-between gap-2 border-b border-divider pb-2">
           <span className="inline-flex items-center rounded-[4px] border border-badge-border bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">
             Week {currentQuestion.week_number}
@@ -293,6 +316,7 @@ export function CbtRunner({
           <button
             type="button"
             onClick={handleToggleFlag}
+            aria-pressed={isFlagged}
             className={`inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-label-sm font-semibold transition-colors duration-state-change ${
               isFlagged
                 ? "border-accent-amber-border bg-accent-amber-bg text-accent-amber"
@@ -356,6 +380,7 @@ export function CbtRunner({
             <button
               type="button"
               disabled={submitting}
+              aria-pressed={selectedConfidence === "sure"}
               onClick={() => handleSelectConfidence("sure")}
               className={`flex min-h-9 items-center justify-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-label-sm font-semibold transition-colors duration-state-change ${
                 selectedConfidence === "sure"
@@ -369,6 +394,7 @@ export function CbtRunner({
             <button
               type="button"
               disabled={submitting}
+              aria-pressed={selectedConfidence === "guessing"}
               onClick={() => handleSelectConfidence("guessing")}
               className={`flex min-h-9 items-center justify-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-label-sm font-semibold transition-colors duration-state-change ${
                 selectedConfidence === "guessing"
@@ -398,7 +424,7 @@ export function CbtRunner({
             {completedCount} of {questions.length} complete · {questions.filter(q => flaggedIds[q.id]).length} flagged · {questions.filter(q=>!answers[q.id]).length} unanswered.
             Blank answers count as incorrect. Check any flagged items before grading.
           </span>
-          <button type="button" className="quiet-action" onClick={()=>setConfirmIncompleteSubmit(false)}>Keep reviewing</button>
+          <button type="button" className="quiet-action" onClick={() => showQuestion(currentIndex)}>Keep reviewing</button>
           <button
             type="button"
             disabled={submitting || pendingSaves > 0} onClick={() => onSubmit(attempt.attempt_id)}
@@ -422,7 +448,7 @@ export function CbtRunner({
         <button
           type="button"
           disabled={currentIndex === 0 || submitting}
-          onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+          onClick={() => showQuestion(Math.max(0, currentIndex - 1))}
           className="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-divider bg-paper px-3 py-1.5 text-label-sm font-semibold text-ink-primary transition-colors hover:bg-row-hover disabled:opacity-40"
         >
           <MaterialIcon name="arrow_back" className="text-[15px]" />
@@ -434,7 +460,7 @@ export function CbtRunner({
             type="button"
             disabled={submitting}
             onClick={() =>
-              setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))
+              showQuestion(Math.min(questions.length - 1, currentIndex + 1))
             }
             className="inline-flex min-h-9 items-center gap-1 rounded-[6px] border border-brand-navy bg-paper px-3 py-1.5 text-label-sm font-semibold text-brand-navy transition-colors hover:bg-row-hover"
           >
@@ -501,7 +527,8 @@ export function CbtRunner({
               <button
                 key={q.id}
                 type="button"
-                onClick={() => setCurrentIndex(idx)}
+                onClick={() => showQuestion(idx)}
+                aria-current={idx === currentIndex ? "step" : undefined}
                 className={`relative flex h-8 w-8 items-center justify-center rounded-[4px] border font-mono text-mono-sm transition-colors ${cellClass}`}
                 aria-label={`Question ${q.position}`}
               >

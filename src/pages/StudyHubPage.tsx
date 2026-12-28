@@ -121,9 +121,21 @@ export function StudyHubPage() {
   const session = requestedSession?.step.name === 'Try' ? null : requestedSession
   const [changing, setChanging] = useState(false)
   const browse = !session || changing
+  function openWeek(week: string) {
+    setChanging(false)
+    setSearchParams({ week })
+    requestAnimationFrame(() => {
+      const lesson = document.querySelector<HTMLElement>('.lesson-page')
+      lesson?.focus({ preventScroll: true })
+      lesson?.scrollIntoView({ block: 'start' })
+    })
+  }
   const position = weeks.findIndex(w => w.id === selectedWeek?.id)
   useEffect(() => {
-    if (session?.index != null) window.scrollTo(0, 0)
+    if (session?.index != null) {
+      window.scrollTo(0, 0)
+      document.querySelector<HTMLElement>('.lesson-page')?.focus({ preventScroll: true })
+    }
   }, [session?.index, requestedWeek])
 
   useEffect(() => {
@@ -226,7 +238,7 @@ export function StudyHubPage() {
         <div className={browse ? 'grid items-start gap-5 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]' : 'mx-auto max-w-[800px]'}>
           {browse && <nav aria-label="Course topics" className="min-w-0 rounded-lg border border-divider bg-paper p-3">
             {nextWeek && nextWeek.week.id !== selectedWeek.id && (
-              <button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="mb-3 hidden w-full rounded bg-badge-fill px-3 py-2 text-left text-body-sm font-semibold text-brand-navy hover:underline lg:block">
+              <button type="button" onClick={() => openWeek(String(nextWeek.week.week_number))} className="mb-3 hidden w-full rounded bg-badge-fill px-3 py-2 text-left text-body-sm font-semibold text-brand-navy hover:underline lg:block">
                 Recommended · Week {nextWeek.week.week_number}
                 <span className="block font-normal text-ink-secondary">{nextWeek.week.title}</span>
               </button>
@@ -241,7 +253,7 @@ export function StudyHubPage() {
               )}
             </div>
 
-            <select id="study-topic" value={selectedWeek.week_number} onChange={(event) => setSearchParams({ week: event.target.value })} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-2 text-body-sm text-ink-primary lg:hidden">
+            <select id="study-topic" value={selectedWeek.week_number} onChange={(event) => openWeek(event.target.value)} className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-2 text-body-sm text-ink-primary lg:hidden">
               {topicQueue.map(({ week }) => <option key={week.id} value={week.week_number}>Week {week.week_number} · {week.title}</option>)}
             </select>
 
@@ -251,7 +263,7 @@ export function StudyHubPage() {
                 const active = selectedWeek.id === week.id
                 return (
                   <li key={week.id}>
-                    <button type="button" aria-current={active ? 'true' : undefined} onClick={() => setSearchParams({ week: String(week.week_number) })}
+                    <button type="button" aria-current={active ? 'true' : undefined} onClick={() => openWeek(String(week.week_number))}
                       className={`block w-full rounded px-3 py-2.5 text-left ${active ? 'bg-brand-navy text-on-brand-navy' : 'hover:bg-row-hover'}`}>
                       <span className="block text-label-sm font-semibold">Week {week.week_number}{status === 'studied' ? ' · Studied' : ''}</span>
                       <span className="block text-body-sm font-semibold">{week.title}</span>
@@ -262,7 +274,7 @@ export function StudyHubPage() {
               })}
             </ol>
           </nav>}
-          <article className="lesson-page">
+          <article className="lesson-page" tabIndex={-1} aria-label={selectedWeek.title}>
 
             <header className="border-b border-divider bg-row-hover p-4 sm:p-6">
               <p className="eyebrow">{course?.code ?? code} · Week {selectedWeek.week_number}{selectedStatus === 'studied' ? ' · Marked studied' : selectedStatus === 'studying' ? ' · In progress' : ''}</p>
@@ -309,7 +321,7 @@ export function StudyHubPage() {
                 {session.index > 0 && <Link className="quiet-action" to={sessionLink(session.steps,session.index-1,session.minutes)}>Previous step</Link>}
                 {session.next ? <Link className="action" to={sessionLink(session.steps,session.index+1,session.minutes)}>Next · {session.next.name === 'Try' ? 'Try questions' : 'Worked example'} · {session.next.minutes} min →</Link> : <Link className="action" to="/dashboard">Return to Today</Link>}
               </div> : <div className="flex flex-wrap gap-3">
-                {[position-1,position+1].map(i => weeks[i] && <button key={i} className="quiet-action" onClick={() => setSearchParams({week:String(weeks[i]!.week_number)})}>{i < position ? '← Previous' : 'Next'} in outline · Week {weeks[i]!.week_number}</button>)}
+                {[position-1,position+1].map(i => weeks[i] && <button key={i} className="quiet-action" onClick={() => openWeek(String(weeks[i]!.week_number))}>{i < position ? '← Previous' : 'Next'} in outline · Week {weeks[i]!.week_number}</button>)}
               </div>}
               {canTrack && (
                 <section className="border-t border-divider pt-4" aria-label="Study status">
@@ -321,7 +333,7 @@ export function StudyHubPage() {
                     <button type="button" disabled={savingWeek !== null} aria-pressed={selectedFlagged} onClick={() => void changeFlag(selectedWeek.week_number, !selectedFlagged)} className="min-h-10 rounded border border-divider px-3 py-2 text-label-sm font-semibold text-brand-navy disabled:opacity-60">Needs review</button>
                   </div>
                   {nextWeek && nextWeek.week.id !== selectedWeek.id && (
-                    <button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="mt-4 text-label-sm font-semibold text-brand-navy underline lg:hidden">Recommended · Week {nextWeek.week.week_number}</button>
+                    <button type="button" onClick={() => openWeek(String(nextWeek.week.week_number))} className="mt-4 text-label-sm font-semibold text-brand-navy underline lg:hidden">Recommended · Week {nextWeek.week.week_number}</button>
                   )}
                 </section>
               )}

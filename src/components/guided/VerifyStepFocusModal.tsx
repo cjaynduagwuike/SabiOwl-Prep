@@ -108,6 +108,14 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
     return () => { cancelled = true; };
   }, [checkId, isOpen, loadVerificationQuestion]);
 
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!isOpen || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async () => {
@@ -131,8 +139,9 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Fresh step question">
-      <div className="w-full max-w-[480px] max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden bg-white rounded-[6px] border border-[#E2ECEF] p-4 sm:p-5 space-y-4">
+    <dialog ref={dialog} className="fixed inset-0 m-auto w-[min(480px,calc(100%-2rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-lg bg-paper text-ink-primary backdrop:bg-black/40" aria-label="Fresh step question"
+      onCancel={event => { event.preventDefault(); if (!submitting) { event.currentTarget.close(); onClose(); } }}>
+      <div className="p-4 sm:p-5 space-y-4">
         <div className="flex justify-between items-center border-b border-[#E2ECEF] pb-2">
           <h3 className="text-sm font-bold text-[#1E3A8A]">
             Try a fresh question
@@ -140,7 +149,9 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-[#64748B] hover:text-[#0F172A] text-sm"
+            aria-label="Close fresh question"
+            disabled={submitting}
+            className="size-11 text-ink-secondary hover:text-ink-primary"
           >
             ✕
           </button>
@@ -181,7 +192,9 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                   <button
                     key={key}
                     type="button"
-                    onClick={() => !result && setSelectedOption(key)}
+                    aria-pressed={selectedOption === key}
+                    disabled={Boolean(result)}
+                    onClick={() => setSelectedOption(key)}
                     className={`w-full text-left text-xs p-2.5 rounded-[4px] border transition-colors flex items-center justify-between ${
                       selectedOption === key
                         ? "border-[#1E3A8A] bg-[#EBF4F6] text-[#1E3A8A] font-semibold"
@@ -198,13 +211,14 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
             </div>
 
             {!result && (
-              <div className="flex items-center justify-between pt-1 border-t border-[#E2ECEF]">
+              <div className="flex flex-wrap gap-2 items-center justify-between pt-1 border-t border-[#E2ECEF]">
                 <span className="text-xs text-[#475569] font-medium">
                   Confidence:
                 </span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    aria-pressed={!isGuessing}
                     onClick={() => setIsGuessing(false)}
                     className={`text-xs px-2.5 py-1 rounded-[4px] border ${
                       !isGuessing
@@ -216,6 +230,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    aria-pressed={isGuessing}
                     onClick={() => setIsGuessing(true)}
                     className={`text-xs px-2.5 py-1 rounded-[4px] border ${
                       isGuessing
@@ -305,7 +320,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
           </div>
         ) : null}
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 };

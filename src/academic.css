@@ -156,6 +156,9 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
 :is(.daily-title,.book-cover) .compass {position:absolute;right:2%;top:50%;transform:translateY(-50%);width:26%;color:#eac588}
 #main-content .daily-title #today-topic {font:400 clamp(2rem,3.6vw,3rem)/1.1 var(--serif);color:var(--ivory);letter-spacing:-.035em;text-wrap:balance}
 .daily-plan,.course-volume,.lesson-page,.outline-list,.report-advice {background:var(--ivory);border:1px solid var(--rule);border-radius:12px;overflow:hidden;box-shadow:var(--lift)}
+.daily-plan,.lesson-page,#worked-example [aria-current=step] {scroll-margin-top:5rem}
+#worked-example label,#worked-example select {min-width:0;max-width:100%}
+#worked-example select {width:100%}
 .daily-plan fieldset button[aria-pressed=true] {background:var(--pine);color:white;border-color:var(--pine)}
 .daily-plan fieldset button[aria-pressed=true] * {color:white}
 .daybook [aria-label="Your term"] h2 {font-size:1.4rem}
@@ -268,6 +271,26 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
  .editorial [aria-label="Creator workspace sections"] button {white-space:normal;padding-inline:3px;text-wrap:balance}
 }
 /* Keep account actions reachable above the bottom navigation in short panes. */
+html:has(dialog:modal) {overflow:hidden}
+dialog:modal {overscroll-behavior:contain}
+dialog[aria-label="Fresh step question"] button,.practice-room.running button {min-height:44px}
+.practice-room.running #grade-review {scroll-margin-block:5rem}
+.practice-room.running button[aria-current=step] {outline:2px solid var(--pine);outline-offset:2px}
+#general-tutor-panel {
+  margin:0;max-width:100%;max-height:100dvh;color:var(--ink);bottom:auto;
+}
+#general-tutor-panel > header > div:first-child {flex:1}
+#general-tutor-panel > header > div:last-child {flex-shrink:0}
+#general-tutor-panel [role=log] {overscroll-behavior:contain;overflow-wrap:anywhere}
+#general-tutor-panel form {padding-bottom:max(.75rem,env(safe-area-inset-bottom))}
+@media(max-width:639px) {
+  #general-tutor-panel {width:100%}
+  #general-tutor-panel header {padding:.5rem .75rem}
+  #general-tutor-panel header p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+}
+@media(min-width:640px) and (max-width:1023px) {
+  #general-tutor-panel {height:min(640px,calc(100dvh - 10rem))}
+}
 #profile-menu {
   width:min(288px,calc(100vw - 48px));
   max-height:calc(100dvh - 9rem - env(safe-area-inset-bottom));

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../context/useAuth";
 import { useVoiceTutor } from "../hooks/useVoiceTutor";
 import { getDashboardTutorContext } from "../lib/dashboardTutorContext";
@@ -26,7 +27,7 @@ export function GeneralTutorPanel({ open, onClose, launcherRef, topic }: { topic
   const [avatarFailed, setAvatarFailed] = useState(false);
   const version = useRef(0);
   const log = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const voice = useVoiceTutor();
   const avatarUrl = profile?.avatar_url || (typeof user?.user_metadata?.avatar_url === "string"
@@ -40,7 +41,24 @@ export function GeneralTutorPanel({ open, onClose, launcherRef, topic }: { topic
 
   useEffect(() => { if (session.token) sessionStorage.setItem(key, JSON.stringify(session)); else sessionStorage.removeItem(key); }, [key, session]);
   useEffect(() => { if (open) log.current?.scrollTo({ top: log.current.scrollHeight }); }, [open, session.turns, pending, answer]);
-  useEffect(() => { if (open) close.current?.focus(); }, [open]);
+  useEffect(() => {
+    const dialog = panel.current;
+    if (!open || !dialog) return;
+    const narrow = window.matchMedia("(max-width: 639px)");
+    function display() {
+      if (!dialog) return;
+      dialog.close();
+      if (narrow.matches) dialog.showModal();
+      else dialog.show();
+      close.current?.focus({ preventScroll: true });
+    }
+    display();
+    narrow.addEventListener("change", display);
+    return () => {
+      narrow.removeEventListener("change", display);
+      dialog.close();
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const closeOnOutsidePress = (event: PointerEvent) => {
@@ -53,6 +71,7 @@ export function GeneralTutorPanel({ open, onClose, launcherRef, topic }: { topic
   }, [open, onClose, launcherRef]);
 
   function closeAndReturnFocus() {
+    panel.current?.close();
     onClose();
     // The page that opened the tutor may be gone by now.
     const opener = launcherRef.current;
@@ -85,8 +104,8 @@ export function GeneralTutorPanel({ open, onClose, launcherRef, topic }: { topic
   }
 
   if (!open) return null;
-  return <>
-    <section ref={panel} id="general-tutor-panel" role="dialog" aria-label="SabiOwl conversation" onKeyDown={event => { if (event.key === "Escape") { closeAndReturnFocus(); } }}
+  return createPortal(
+    <dialog ref={panel} id="general-tutor-panel" aria-label="SabiOwl conversation" onCancel={event => { event.preventDefault(); closeAndReturnFocus(); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); closeAndReturnFocus(); } }}
       className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col overflow-hidden border border-divider bg-paper shadow-xl sm:inset-x-auto sm:right-5 sm:top-20 sm:h-[min(640px,calc(100dvh-6rem))] sm:w-[420px] sm:rounded-lg">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-divider px-4 py-3">
         <div className="flex min-w-0 items-center gap-2"><img src="/sabiowl-wave.svg" alt="" className="h-10 w-10 shrink-0 object-contain" /><div><h2 className="font-bold text-brand-navy">SabiOwl</h2><p className="text-label-sm text-ink-secondary">{topic ?? 'Ask about your learning and practice'}</p></div></div>
@@ -115,6 +134,6 @@ export function GeneralTutorPanel({ open, onClose, launcherRef, topic }: { topic
         <label htmlFor="general-tutor-question" className="sr-only">Question for SabiOwl</label>
         <div className="flex gap-2"><input id="general-tutor-question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={1000} placeholder="Ask SabiOwl…" className="min-w-0 min-h-11 flex-1 rounded border border-divider bg-paper px-3 text-body-sm" /><button type="submit" disabled={!question.trim() || Boolean(pending)} className="min-h-11 rounded bg-brand-navy px-3 text-label-sm font-bold text-white disabled:opacity-50">Send</button></div>
       </form>
-    </section>
-  </>;
+    </dialog>, document.body
+  );
 }
