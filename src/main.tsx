@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { CourseProvider } from './context/CourseContext'
 import './index.css'
+import './academic.css'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

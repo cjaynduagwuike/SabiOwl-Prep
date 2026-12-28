@@ -201,6 +201,14 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
 }
 
 #main-content a:has(+ .chapter), #main-content a:has(+ .library-title) {display:inline-block;margin-bottom:1rem}
+@media (max-width:639px) and (max-height:620px) {
+ .chapter.campus img, .setup-intro img {display:none}
+ #main-content > div {padding-block:14px}
+ .chapter, .setup-intro {padding:16px 18px}
+ #main-content .chapter h1 {margin-top:6px;font-size:2rem}
+ .chapter p:not(.rubric) {margin-top:9px;line-height:1.48}
+ .chapter .action {margin-top:14px}
+}
 .practice-room.review .practice-steps + header {display:none}
 [aria-label="Courses with insights"] {grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 [aria-label="Courses with insights"] article {padding:clamp(20px,2vw,30px);background:var(--ivory);border-radius:12px;box-shadow:var(--lift)}
