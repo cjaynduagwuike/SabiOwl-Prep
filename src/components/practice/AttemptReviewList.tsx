@@ -58,13 +58,13 @@ const BUCKET_META: Record<
     borderClass: "border-l-alert-crimson",
   },
   lucky_guess: {
-    label: "Lucky Guess",
+    label: "Correct but unsure",
     pillClass:
       "border-accent-amber-border bg-accent-amber-bg text-accent-amber",
     borderClass: "border-l-accent-amber",
   },
   known_gap: {
-    label: "Known Gap",
+    label: "Incorrect and unsure",
     pillClass: "border-divider bg-canvas text-ink-secondary",
     borderClass: "border-l-brand-navy",
   },
@@ -94,11 +94,11 @@ export function AttemptReviewList({
     },
     {
       key: "lucky_guess",
-      label: `Lucky Guesses (${reviewRows.filter((r) => classifyRow(r) === "lucky_guess").length})`,
+      label: `Correct but unsure (${reviewRows.filter((r) => classifyRow(r) === "lucky_guess").length})`,
     },
     {
       key: "known_gap",
-      label: `Known Gaps (${reviewRows.filter((r) => classifyRow(r) === "known_gap").length})`,
+      label: `Incorrect and unsure (${reviewRows.filter((r) => classifyRow(r) === "known_gap").length})`,
     },
     {
       key: "mastered",
@@ -110,15 +110,15 @@ export function AttemptReviewList({
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-headline-md font-bold text-ink-primary">
-          Item-by-Item Review
+          Review each answer
         </h3>
         <div className="flex flex-wrap gap-1.5">
           {filterTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
-              onClick={() => setFilter(tab.key)}
-              className={`rounded-[4px] border px-2.5 py-1 text-label-sm font-semibold transition-colors ${
+              aria-pressed={tab.key === filter} onClick={() => setFilter(tab.key)}
+              className={`min-h-11 rounded-[4px] border px-2.5 py-1 text-label-sm font-semibold transition-colors ${
                 filter === tab.key
                   ? "border-brand-navy bg-brand-navy text-on-brand-navy"
                   : "border-divider bg-paper text-ink-secondary hover:bg-row-hover"
@@ -207,7 +207,7 @@ export function AttemptReviewList({
                 {row.rationale_md && (
                   <div className="border-t border-divider pt-2.5 text-body-sm text-ink-secondary">
                     <span className="font-semibold text-ink-primary">
-                      Rationale:{" "}
+                      Why this works ·{" "}
                     </span>
                     <MathText text={row.rationale_md} />
                   </div>
@@ -229,7 +229,7 @@ export function AttemptReviewList({
                       onClick={onDrillWeakSpots}
                       className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-paper px-2.5 py-1 text-label-sm font-semibold text-ink-primary hover:bg-row-hover disabled:opacity-60"
                     >
-                      Weak-Spot Practice
+                      Targeted practice
                     </button>
                   </div>
                 )}
@@ -244,7 +244,7 @@ export function AttemptReviewList({
                         className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
                       >
                         <MaterialIcon name="target" className="text-[14px]" />
-                        Reinforce in Weak-Spot Practice
+                        Reinforce in Targeted practice
                       </button>
                     ) : onStartTrapAmbush ? (
                       <button
@@ -254,7 +254,7 @@ export function AttemptReviewList({
                         className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-accent-amber-bg px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
                       >
                         <MaterialIcon name="warning" className="text-[14px]" />
-                        Reinforce in Trap Ambush Drill
+                        Reinforce in Common mistakes
                       </button>
                     ) : (
                       <Link

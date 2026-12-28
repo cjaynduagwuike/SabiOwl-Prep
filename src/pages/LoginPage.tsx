@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { returnPath } from '../lib/returnPath'
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { supabase } from '../lib/supabase'
 import { MaterialIcon } from '../components/MaterialIcon'
@@ -9,9 +10,10 @@ type AuthMode = 'sign_in' | 'sign_up'
 export function LoginPage() {
   const { startJudgeDemo, actionLoading, error, clearError } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const mode: AuthMode = searchParams.get('mode') === 'sign_up' ? 'sign_up' : 'sign_in'
-  const setMode = (nextMode: AuthMode) => setSearchParams(nextMode === 'sign_up' ? { mode: 'sign_up' } : {}, { replace: true })
+  const setMode = (nextMode: AuthMode) => setSearchParams(nextMode === 'sign_up' ? { mode: 'sign_up' } : {}, { replace: true, state:location.state })
   const [firstName, setFirstName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -74,7 +76,7 @@ export function LoginPage() {
         if (signInError) {
           throw signInError
         }
-        navigate('/dashboard', { replace: true })
+        navigate(returnPath(location.state?.from), { replace: true })
         return
       }
 
@@ -100,7 +102,7 @@ export function LoginPage() {
       }
       if (!data.session) {
         setNotice(
-          'Check your email for a verification link. You can sign in after confirming your address.',
+          `Check ${email} for your verification link. Confirm your address, then return here to sign in.`,
         )
         return
       }
@@ -111,7 +113,7 @@ export function LoginPage() {
           display_name: trimmedFirstName,
         })
         .eq('id', data.session.user.id)
-      navigate('/onboarding', { replace: true })
+      navigate('/onboarding', { replace: true, state:location.state })
     } catch (authError: unknown) {
       setFormError(
         authError instanceof Error
@@ -129,47 +131,12 @@ export function LoginPage() {
   return (
     <main className="min-h-screen bg-canvas px-4 py-8">
       <div className="mx-auto flex min-h-[calc(100vh-64px)] w-full max-w-[420px] flex-col justify-center">
-        <Link to="/" className="mb-4 inline-flex min-h-10 items-center gap-1 self-start text-label-sm font-semibold text-brand-navy hover:underline"><MaterialIcon name="arrow_back" className="text-[17px]" />Public home</Link>
-        <div className="mb-6 text-center">
-          <img
-            src="/sabiowl-mark.svg"
-            alt="SabiOwl owl mascot"
-            className="mx-auto h-36 w-36 object-contain"
-            style={{ width: 144, height: 144, maxWidth: 144, maxHeight: 144 }}
-          />
-          <h1 className="mt-2 text-3xl font-extrabold tracking-tight">
-            <span className="text-brand-navy">SabiOwl</span>{" "}
-            <span className="text-brand-teal">Prep</span>
-          </h1>
-          <p className="mt-2 text-body-md text-ink-secondary">
-            Know <span className="font-semibold text-brand-teal">what</span> to read,{" "}
-            <span className="font-semibold text-brand-teal">how</span> to read and{" "}
-            <span className="font-semibold text-brand-teal">where</span> to read.
-          </p>
-        </div>
+        <Link to="/" className="mb-4 inline-flex min-h-10 items-center gap-1 self-start text-label-sm font-semibold text-brand-navy hover:underline"><MaterialIcon name="arrow_back" className="text-[17px]" />Home</Link>
+        <div className="my-5 flex items-center justify-center gap-3"><img src="/sabiowl-mark.svg" alt="" className="h-14 w-14"/><h1 className="text-2xl font-bold text-brand-navy">SabiOwl <span className="text-brand-teal">Prep</span></h1></div>
 
         <section className="space-y-4 rounded-lg border border-divider bg-paper p-4 sm:p-6" aria-labelledby="auth-heading">
-          <div><h2 id="auth-heading" className="text-headline-md font-bold text-ink-primary">{mode === 'sign_up' ? 'Create your study account' : 'Welcome back'}</h2><p className="mt-1 text-body-sm text-ink-secondary">{mode === 'sign_up' ? 'Save your courses and build a study plan around your week.' : 'Continue to your courses, practice, and learning plan.'}</p></div>
-          <Link to="/example-semester" className="flex min-h-11 items-center justify-between gap-2 rounded border border-badge-border bg-badge-fill px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">See how recommendations change in a fictional semester <MaterialIcon name="arrow_forward" className="text-[18px]" /></Link>
-          <button
-            id="demo"
-            type="button"
-            onClick={() => void handleDemo()}
-            disabled={busy}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded bg-brand-navy px-4 py-3 text-label-lg font-semibold text-on-brand-navy transition-colors duration-state-change hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <MaterialIcon name="school" />
-            {actionLoading ? 'Starting demo…' : 'Demo this app'}
-          </button>
-          <p className="text-center text-body-sm text-ink-secondary">
-            Explore the full app with an isolated anonymous session. No signup required.
-          </p>
+          <div><h2 id="auth-heading" className="text-2xl font-bold text-ink-primary">{mode === 'sign_up' ? 'Create your study account' : 'Welcome back'}</h2><p className="mt-1 text-body-sm text-ink-secondary">{mode === 'sign_up' ? 'Save your courses and build a study plan around your week.' : 'Continue to your courses, practice, and learning plan.'}</p></div>
 
-          <div className="flex items-center gap-3 py-1" aria-hidden="true">
-            <span className="h-px flex-1 bg-divider" />
-            <span className="text-label-sm text-ink-muted">OR CONTINUE WITH</span>
-            <span className="h-px flex-1 bg-divider" />
-          </div>
 
           <button
             type="button"
@@ -306,6 +273,10 @@ export function LoginPage() {
               {feedback}
             </p>
           )}
+          <div className="mt-6 space-y-3 border-t border-divider pt-5">
+            <button id="demo" type="button" onClick={() => void handleDemo()} disabled={busy} className="quiet-action w-full">{actionLoading ? 'Starting demo…' : 'Try the demo without signing up'}</button>
+            <Link to="/example-semester" className="block text-center text-body-sm font-semibold text-brand-navy underline">See how the study plan changes</Link>
+          </div>
         </section>
       </div>
     </main>

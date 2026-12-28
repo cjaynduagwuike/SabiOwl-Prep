@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { openStaxReadings } from '../../lib/openStaxReadings'
-import { planSteps, readTimeChoice, saveTimeChoice, startLink, timeChoices, type TodayTopic } from '../../lib/todayPlan'
+import { planSteps, readTimeChoice, saveTimeChoice, timeChoices, type TodayTopic } from '../../lib/todayPlan'
 import type { WeekStudyMinutes } from '../../lib/weekTimeBudget'
 import { MaterialIcon } from '../MaterialIcon'
 import { openTutor } from '../openTutor'
+
+import { sessionLink } from '../../lib/studySession'
 
 const card = 'overflow-hidden rounded-lg border border-divider bg-paper'
 
@@ -14,15 +16,16 @@ export function OwlSays({ children }: { children: string }) {
       <img src="/sabiowl-mark.svg" alt="" width="72" height="72" className="h-12 w-12 shrink-0 object-contain" />
       <div className="min-w-0 flex-1 rounded-lg border border-badge-border bg-badge-fill px-4 py-3">
         <p className="text-body-md text-ink-primary [overflow-wrap:anywhere]">{children}</p>
-        <button type="button" aria-haspopup="dialog" onClick={(event) => openTutor(event.currentTarget)} className="-mb-2 min-h-11 text-label-lg font-semibold text-brand-navy underline underline-offset-4">Ask the owl</button>
+        <button type="button" aria-haspopup="dialog" onClick={(event) => openTutor(event.currentTarget)} className="-mb-2 min-h-11 text-label-lg font-semibold text-brand-navy underline underline-offset-4">Ask SabiOwl</button>
       </div>
     </div>
   )
 }
 
-export function TodayCard({ topic, title, hasExample, onAnother }: {
+export function TodayCard({ topic, title, hasExample, reason, onAnother }: {
   topic: TodayTopic
   title: string
+  reason: string
   hasExample: boolean
   onAnother?: () => void
 }) {
@@ -36,16 +39,15 @@ export function TodayCard({ topic, title, hasExample, onAnother }: {
 
   return (
     <article className={card} aria-labelledby="today-topic">
-      <div className="bg-brand-navy px-4 py-4 text-on-brand-navy sm:px-6">
-        <p className="text-label-lg font-semibold text-blue-100">{topic.courseCode} · Week {topic.weekNumber}</p>
-        <h1 id="today-topic" className="mt-1 text-headline-lg font-bold tracking-tight text-balance break-words">{title}</h1>
-        <Link to={startLink(topic)} className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded bg-paper px-5 text-label-lg font-bold text-brand-navy hover:bg-blue-50">
-          Start <MaterialIcon name="arrow_forward" className="text-[20px]" />
-        </Link>
+      <div className="bg-brand-navy p-5 text-white sm:p-8">
+        <p className="text-label-lg font-semibold text-teal-100">Today’s recommendation · {topic.courseCode} · Week {topic.weekNumber}</p>
+        <h1 id="today-topic" className="mt-3 text-headline-lg font-bold">{title}</h1>
       </div>
-      <div className="px-4 py-4 sm:px-6">
+      <div className="space-y-5 p-4 sm:p-7">
+        <OwlSays>{reason}</OwlSays>
+
         <fieldset className="min-w-0">
-          <legend className="text-title-md font-bold text-ink-primary">How long have you got?</legend>
+          <legend className="text-title-md font-bold text-ink-primary">How much time do you have?</legend>
           <div className="mt-2 grid grid-cols-3 gap-2 sm:gap-3">
             {timeChoices.map((choice) => (
               <button key={choice.minutes} type="button" aria-pressed={minutes === choice.minutes} onClick={() => chooseTime(choice.minutes)}
@@ -56,23 +58,24 @@ export function TodayCard({ topic, title, hasExample, onAnother }: {
           </div>
         </fieldset>
 
-        <ol className="mt-3 divide-y divide-divider" aria-label={`Your ${minutes} minute plan`}>
+        <ol aria-live="polite" className="mt-3 divide-y divide-divider" aria-label={`Your ${minutes} minute plan`}>
           {steps.map((step, index) => {
             const content = <>
               <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-badge-fill text-label-lg font-bold text-badge-ink">{index + 1}</span>
               <span className="min-w-0">
-                <span className="block text-title-md font-bold text-ink-primary group-hover:underline">{step.name}</span>
-                <span className="block break-words text-label-lg leading-snug text-ink-secondary">{step.detail}{step.external && <span className="sr-only"> (opens in a new tab)</span>}</span>
+                <span className="block text-title-md font-bold text-ink-primary group-hover:underline">{step.name === 'Follow' ? 'Worked example' : step.name === 'Try' ? 'Practise' : step.name}</span>
+                <span className="block break-words text-label-lg leading-snug text-ink-secondary">{step.name === 'Follow' ? 'Follow the reasoning line by line' : step.detail}</span>
               </span>
               <span className="whitespace-nowrap text-label-lg text-ink-secondary">{step.minutes} min</span>
             </>
             const style = 'group grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 py-2'
-            return <li key={step.name}>{step.external
-              ? <a href={step.to} target="_blank" rel="noopener noreferrer" className={style}>{content}</a>
-              : <Link to={step.to} className={style}>{content}</Link>}</li>
+            return <li key={step.name}><Link to={sessionLink(steps,index,minutes)} className={style}>{content}</Link></li>
           })}
         </ol>
-        {onAnother && <button type="button" onClick={onAnother} className="mt-1 min-h-11 text-title-md font-semibold text-brand-navy underline underline-offset-4">Show me something else</button>}
+        <Link className="action w-full sm:w-auto" to={sessionLink(steps,0,minutes)}>
+          {steps[0]?.name === 'Try' ? 'Start topic practice' : 'Start reading'} <MaterialIcon name="arrow_forward" />
+        </Link>
+        {onAnother && <button type="button" onClick={onAnother} className="mt-1 min-h-11 w-full text-label-lg sm:ml-5 sm:w-auto font-semibold text-brand-navy underline underline-offset-4">Choose another topic</button>}
       </div>
     </article>
   )

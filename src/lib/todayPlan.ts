@@ -83,14 +83,14 @@ export function owlReason(topic: TodayTopic, { beforeTerm = false, confidentMiss
   const { evidence } = input
   if (action === 'review' && evidence) {
     const sure = confidentMisses > 0 ? `, and felt sure about ${confidentMisses} you missed` : ''
-    return `You got ${evidence.correct} of ${evidence.answered} right last time${sure}. Let’s go over it calmly.`
+    return `You answered ${evidence.correct} of ${evidence.answered} distinct questions correctly${sure}. Let’s review the method together.`
   }
   if (action === 'practice') return 'You’ve studied this one. A few questions will show you what stuck.'
   if (reason === 'Covered by an upcoming assessment') return `This is covered in ${examSource ?? 'your next assessment'}, so it’s a good place to put your time.`
   if (reason.startsWith('Had ')) return `This topic ${reason.charAt(0).toLowerCase()}${reason.slice(1)}, so it’s a good place to put your time.`
   if (reason.startsWith('Included in ')) return 'This topic has come up in past exam outlines, so it’s a good place to put your time.'
   if (reason === 'You marked this for review') return 'You marked this one for another look. Let’s do that now.'
-  if (reason === 'Some practice answers were incorrect' && evidence) return `You got ${evidence.correct} of ${evidence.answered} right last time. Let’s close the gap.`
+  if (reason === 'Some practice answers were incorrect' && evidence) return `You answered ${evidence.correct} of ${evidence.answered} distinct questions correctly. Try the method again without looking at the solution.`
   if (reason === 'Current week') return beforeTerm
     ? 'Term hasn’t started yet, so this is a gentle head start.'
     : input.isStudying ? 'This is your class topic this week, and you’ve already started it.' : 'This is your class topic this week. Let’s take it one step at a time.'

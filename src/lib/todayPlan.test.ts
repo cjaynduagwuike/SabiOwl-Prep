@@ -34,7 +34,7 @@ describe('today plan', () => {
 
 describe('owl reason', () => {
   it('uses the practice evidence the student actually has', () => {
-    expect(owlReason(topic(), { confidentMisses: 2 })).toBe('You got 2 of 5 right last time, and felt sure about 2 you missed. Let’s go over it calmly.')
+    expect(owlReason(topic(), { confidentMisses: 2 })).toBe('You answered 2 of 5 distinct questions correctly, and felt sure about 2 you missed. Let’s review the method together.')
     expect(owlReason(topic())).not.toContain('sure')
   })
 

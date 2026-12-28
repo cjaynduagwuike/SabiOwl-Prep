@@ -153,6 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     error: courseError,
   } = useCourses();
   const location = useLocation();
+  const setupOnly = !profile?.department_id || !profile.institution_id || profile.level == null;
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuMessage, setMenuMessage] = useState<string | null>(null);
@@ -224,9 +225,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen overflow-x-hidden bg-canvas text-ink-primary">
       <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
-        <div className="mx-auto flex h-full max-w-[1440px] items-center gap-3 px-4 md:px-6">
+        <div className="mx-auto flex h-full max-w-[1240px] items-center gap-3 px-4 md:px-6">
           <Link
-            to="/dashboard"
+            to={setupOnly ? "/onboarding" : "/dashboard"}
             className="flex min-w-0 shrink-0 items-center gap-2"
             aria-label="SabiOwl Prep, Today"
           >
@@ -247,13 +248,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Primary Navigation"
             className="hidden min-w-0 flex-1 items-center justify-start gap-0.5 pl-4 lg:flex"
           >
-            {shellLinks.map((item) => (
+            {!setupOnly && shellLinks.map((item) => (
               <ShellLinkItem key={item.label} item={item} compact={false} />
             ))}
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            {profile?.level && <span className="hidden shrink-0 rounded-full border border-divider bg-canvas px-2.5 py-1 text-label-sm font-semibold text-ink-secondary lg:inline">{profile.level}L{profile.department?.code ? ` · ${profile.department.code}` : ""}</span>}
+            <GeneralTutor key={user?.id} hidden={tutorHiddenByPage || setupOnly} showLauncher={location.pathname !== "/dashboard"} />
+            {profile?.level && <span className="hidden max-w-24 shrink-0 truncate rounded-full border border-divider bg-canvas px-2.5 py-1 text-label-sm font-semibold text-ink-secondary 2xl:inline">{profile.level}L{profile.department?.code ? ` · ${profile.department.code}` : ""}</span>}
             <div className="relative">
               <button
                 type="button"
@@ -278,7 +280,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )
                   )}
                 </span>
-                <span className="hidden truncate text-label-sm font-semibold text-ink-primary sm:inline sm:max-w-44 md:max-w-56 lg:max-w-64">
+                <span className="hidden truncate text-label-sm font-semibold text-ink-primary sm:inline sm:max-w-44 md:max-w-56 lg:hidden xl:inline xl:max-w-36">
                   {isAnonymous ? "Demo" : name}
                 </span>
                 <MaterialIcon name="expand_more" className="text-[17px]" />
@@ -358,7 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       onClick={() => setMenuOpen(false)}
                     >
                       <MaterialIcon name="tune" />
-                      Study Preferences
+                      School and courses
                     </Link>
                     <Link role="menuitem" to="/support" className="flex items-center gap-2 rounded px-2 py-2 text-body-sm text-ink-primary hover:bg-row-hover" onClick={() => setMenuOpen(false)}><MaterialIcon name="help" />Support</Link>
                     {isAnonymous && (
@@ -410,18 +412,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <main className="min-h-screen min-w-0 pb-24 focus:outline-none" id="main-content" tabIndex={-1}>
-        <div className={`mx-auto w-full min-w-0 px-4 py-6 md:px-6 sm:py-8 ${location.pathname === "/dashboard" ? "max-w-[1240px]" : "max-w-[1440px]"}`}>
+        <div className="mx-auto w-full min-w-0 max-w-[1200px] px-4 py-6 sm:py-8 md:px-6">
           <FloatingTutorProvider onHiddenChange={setTutorHiddenByPage}>{children}</FloatingTutorProvider>
         </div>
       </main>
 
-      <GeneralTutor key={user?.id} hidden={tutorHiddenByPage} showLauncher={location.pathname !== "/dashboard"} />
-
       <nav
-        aria-label="Mobile Navigation"
+        aria-label="Mobile Navigation" hidden={setupOnly}
         className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-divider bg-paper px-1 lg:hidden"
       >
-        {shellLinks.map((item) => (
+        {!setupOnly && shellLinks.map((item) => (
           <ShellLinkItem key={item.label} item={item} compact />
         ))}
       </nav>

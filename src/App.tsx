@@ -1,5 +1,5 @@
 import { Suspense, lazy, type ReactNode } from 'react'
-import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useParams, useLocation } from 'react-router-dom'
 import { LoginRoute, ProtectedRoute } from './components/ProtectedRoute'
 import { useAuth } from './context/useAuth'
 
@@ -21,13 +21,17 @@ const ExampleSemesterPage = lazy(() => import('./pages/ExampleSemesterPage').the
 const SupportPage = lazy(() => import('./pages/SupportPage').then((module) => ({ default: module.SupportPage })))
 
 function OldGuidedRedirect() {
+  const {search,hash} = useLocation()
   const { code = '' } = useParams()
-  return <Navigate to={`/course/${encodeURIComponent(code)}/study`} replace />
+  return <Navigate to={`/course/${encodeURIComponent(code)}/study${search}${hash}`} replace />
 }
 
 function OldWeekOutlineRedirect() {
+  const {search} = useLocation()
+  const params = new URLSearchParams(search)
   const { code = '', week = '' } = useParams()
-  return <Navigate to={`/course/${encodeURIComponent(code)}/study?week=${encodeURIComponent(week)}#week-outline`} replace />
+  params.set('week',week)
+  return <Navigate to={`/course/${encodeURIComponent(code)}/study?${params.toString()}#${params.has('example')?'worked-example':'week-outline'}`} replace />
 }
 
 function ProtectedView({ children }: { children: ReactNode }) {
@@ -45,20 +49,23 @@ function CreatorAccess() {
 }
 
 function NotFoundPage() {
+  const { user, profile } = useAuth()
+  const ready = profile?.institution_id && profile.department_id && profile.level != null
+  const destination = !user ? '/' : ready ? '/dashboard' : '/onboarding'
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <section className="w-full max-w-[420px] border-l-[3px] border-l-brand-navy bg-paper p-4">
         <h1 className="text-headline-md font-bold text-ink-primary">
-          This route is not available
+          We couldn’t find that page
         </h1>
         <p className="mt-2 text-body-sm text-ink-secondary">
-          Check the address and try a SabiOwl Prep page.
+          The link may have changed. Check the address or pick up your study plan.
         </p>
         <Link
-          to="/dashboard"
+          to={destination}
           className="mt-4 inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy"
         >
-          Go to Dashboard
+          {!user ? 'Go home' : ready ? 'Go to Today' : 'Finish setup'}
         </Link>
       </section>
     </main>
@@ -66,7 +73,7 @@ function NotFoundPage() {
 }
 
 function RouteLoading() {
-  return <main className="grid min-h-[50vh] place-items-center px-4" role="status" aria-live="polite"><p className="text-body-md text-ink-secondary">Loading page…</p></main>
+  return <main className="grid min-h-[50vh] place-items-center px-4" role="status" aria-live="polite"><div className="w-[min(90vw,640px)] space-y-4 rounded-lg border border-divider bg-white p-6"><p className="text-body-md text-ink-secondary">Loading page…</p><div className="h-7 w-2/3 rounded bg-divider motion-safe:animate-pulse"/><div className="h-24 rounded bg-canvas"/></div></main>
 }
 
 export default function App() {

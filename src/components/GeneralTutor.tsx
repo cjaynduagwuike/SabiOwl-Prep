@@ -7,6 +7,7 @@ const GeneralTutorPanel = lazy(() =>
 
 export function GeneralTutor({ hidden = false, showLauncher = true }: { hidden?: boolean; showLauncher?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [topic, setTopic] = useState<string>()
   const [hasOpened, setHasOpened] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
 
@@ -16,6 +17,7 @@ export function GeneralTutor({ hidden = false, showLauncher = true }: { hidden?:
 
   useEffect(() => onOpenTutor((opener) => {
     launcher.current = opener;
+    setTopic(opener.dataset.topic);
     setHasOpened(true);
     setOpen(true);
   }), []);
@@ -24,6 +26,7 @@ export function GeneralTutor({ hidden = false, showLauncher = true }: { hidden?:
 
   function toggleTutor(event: MouseEvent<HTMLButtonElement>) {
     launcher.current = event.currentTarget;
+    setTopic(undefined);
     if (!open) setHasOpened(true);
     setOpen((current) => !current);
   }
@@ -32,18 +35,18 @@ export function GeneralTutor({ hidden = false, showLauncher = true }: { hidden?:
     <>
       {showLauncher && <button
         type="button"
-        aria-expanded={open}
+        aria-label="Ask SabiOwl" aria-expanded={open}
         aria-controls="general-tutor-panel"
         onClick={toggleTutor}
-        className="fixed bottom-20 right-4 z-50 min-h-11 rounded-full border border-brand-teal bg-brand-navy px-4 py-2 text-label-sm font-bold text-white shadow-lg lg:bottom-16 lg:right-6"
+        className="inline-flex min-h-11 items-center whitespace-nowrap rounded px-2 text-label-sm font-bold text-badge-ink hover:bg-badge-fill"
       >
-        <img src="/sabiowl-wave.svg" alt="" aria-hidden="true" className="mr-2 inline-block h-7 w-7 align-middle" />
-        <span className="align-middle">Ask SabiOwl</span>
+        <img src="/sabiowl-wave.svg" alt="" aria-hidden="true" className="mr-2 hidden h-7 w-7 xl:inline-block align-middle" />
+        <span className="align-middle">Ask<span className="hidden sm:inline"> SabiOwl</span></span>
       </button>}
       {hasOpened && (
         <Suspense fallback={open ? <div role="status" className="fixed bottom-36 right-3 z-50 rounded-lg border border-divider bg-paper p-4 text-body-sm text-ink-secondary shadow-xl lg:bottom-32 lg:right-6">Opening SabiOwl…</div> : null}>
           <GeneralTutorPanel
-            open={open}
+            open={open} topic={topic}
             onClose={() => setOpen(false)}
             launcherRef={launcher}
           />

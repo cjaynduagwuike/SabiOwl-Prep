@@ -3,13 +3,13 @@
 @custom-variant short-wide (@media (min-width: 640px) and (max-height: 500px));
 
 @theme {
-  --color-canvas: #f3f8f9;
+  --color-canvas: #f4f7f6;
   --color-paper: #ffffff;
   --color-on-canvas: #0f172a;
-  --color-brand-navy: #1e3a8a;
+  --color-brand-navy: #17375e;
   --color-on-brand-navy: #ffffff;
-  --color-brand-navy-hover: #172e6e;
-  --color-brand-teal: #0d9488;
+  --color-brand-navy-hover: #102b4d;
+  --color-brand-teal: #08776e;
   --color-on-brand-teal: #1d1d1d;
   --color-badge-fill: #e6f4f1;
   --color-badge-ink: #0f766e;
@@ -18,7 +18,7 @@
   --color-ink-primary: #0f172a;
   --color-ink-secondary: #475569;
   --color-ink-muted: #64748b;
-  --color-divider: #e2ecef;
+  --color-divider: #dce5e5;
   --color-border-strong: #cbd8dc;
   --color-alert-crimson: #b91c1c;
   --color-alert-crimson-bg: #fef2f2;
@@ -38,8 +38,8 @@
   --text-display-lg-mobile: 28px;
   --text-display-lg-mobile--line-height: 34px;
   --tracking-display-lg-mobile: -0.5px;
-  --text-headline-lg: 22px;
-  --text-headline-lg--line-height: 28px;
+  --text-headline-lg: 28px;
+  --text-headline-lg--line-height: 34px;
   --tracking-headline-lg: -0.3px;
   --text-headline-md: 18px;
   --text-headline-md--line-height: 24px;
@@ -47,14 +47,14 @@
   --text-title-md: 15px;
   --text-title-md--line-height: 21px;
   --tracking-title-md: -0.1px;
-  --text-body-md: 14px;
-  --text-body-md--line-height: 21px;
-  --text-body-sm: 12px;
-  --text-body-sm--line-height: 18px;
-  --text-label-lg: 13px;
+  --text-body-md: 16px;
+  --text-body-md--line-height: 26px;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 21px;
+  --text-label-lg: 14px;
   --text-label-lg--line-height: 18px;
-  --text-label-sm: 11px;
-  --text-label-sm--line-height: 15px;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 18px;
   --tracking-label-sm: 0.3px;
   --text-mono-metric: 28px;
   --text-mono-metric--line-height: 32px;
@@ -75,9 +75,9 @@
   --spacing-drawer-w: 280px;
 
   --radius-sm: 4px;
-  --radius: 6px;
+  --radius: 8px;
   --radius-md: 6px;
-  --radius-lg: 6px;
+  --radius-lg: 14px;
   --radius-full: 9999px;
 
   --duration-state-change: 120ms;
@@ -109,12 +109,12 @@
 }
 
 html {
-  min-width: 320px;
+  min-width: 0;
   min-height: 100%;
 }
 
 body {
-  min-width: 320px;
+  min-width: 0;
   min-height: 100vh;
   margin: 0;
 }
@@ -187,7 +187,7 @@ button.bg-brand-navy {
   height: 10px;
   margin: 12px 0;
   border-radius: 999px;
-  background: linear-gradient(to right, #0d9488 var(--slider-progress), #dbe5e9 var(--slider-progress));
+  background: linear-gradient(to right, #08776e var(--slider-progress), #dbe5e9 var(--slider-progress));
   cursor: pointer;
 }
 .study-slider::-webkit-slider-thumb {
@@ -196,8 +196,8 @@ button.bg-brand-navy {
   height: 24px;
   border: 3px solid #fff;
   border-radius: 50%;
-  background: #0d9488;
-  box-shadow: 0 1px 7px #1e3a8a55;
+  background: #08776e;
+  box-shadow: 0 1px 7px #17375e55;
   transition: box-shadow 150ms ease, transform 150ms ease;
 }
 .study-slider::-moz-range-thumb {
@@ -205,8 +205,56 @@ button.bg-brand-navy {
   height: 18px;
   border: 3px solid #fff;
   border-radius: 50%;
-  background: #0d9488;
-  box-shadow: 0 1px 7px #1e3a8a55;
+  background: #08776e;
+  box-shadow: 0 1px 7px #17375e55;
 }
 .study-slider:hover::-webkit-slider-thumb { transform: scale(1.08); }
-.study-slider:focus-visible { outline: 3px solid #0d9488; outline-offset: 5px; }
+.study-slider:focus-visible { outline: 3px solid #08776e; outline-offset: 5px; }
+
+/* Shared reading and navigation surfaces */
+@layer base {
+  html { scroll-padding-block: 5rem 6rem; }
+  button:enabled, summary, select:enabled { cursor: pointer; }
+  button, a, input, select, textarea, summary { touch-action: manipulation; }
+  summary:focus-visible, textarea:focus-visible { outline: 3px solid var(--color-brand-teal); outline-offset: 3px; }
+  input:not([type=checkbox],[type=radio],[type=range]), select, textarea { min-height:44px; max-width:100%; }
+  p, h1, h2, h3, li { overflow-wrap:anywhere; }
+  h1, h2 { text-wrap:balance; }
+}
+#main-content > div { max-width:1200px; margin-inline:auto; }
+#main-content :is(a,button).min-h-10, #main-content button.min-h-9 { min-height:44px; }
+#main-content [aria-current="page"] { text-underline-offset:4px; }
+@media (max-width:359px) {
+  #root > div > header > div { gap:4px; padding-inline:10px; }
+  [aria-label="Ask SabiOwl"] img { display:none; }
+  [aria-label="Choose a study path"] { grid-template-columns:1fr; }
+}
+@media (min-width:1024px) and (max-width:1199px) {
+  [aria-label="Primary Navigation"] { padding-left:0; }
+  [aria-label="Primary Navigation"] a { padding-inline:6px; font-size:13px; }
+}
+#main-content h1:not(.text-headline-md), .book-title, #hero-heading, #auth-heading {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing:-.035em; line-height:1.12;
+}
+#main-content h1.text-headline-lg { font-size:clamp(1.85rem,3vw,2.45rem); }
+#main-content article.rounded-lg.bg-paper, .sheet {
+  box-shadow:0 3px 6px #102f4204,0 12px 30px #102f4205;
+}
+#main-content :is(section,article,aside,header,nav,fieldset) { min-width:0; }
+.katex-display { max-width:100%; overflow-x:auto; overflow-y:hidden; padding:.5rem 0; }
+.eyebrow { color:var(--color-badge-ink); text-transform:uppercase; letter-spacing:.12em; font-size:.73rem; font-weight:750; }
+.action, .quiet-action { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; padding:.75rem 1.1rem; min-height:46px; border-radius:8px; font-size:.9rem; font-weight:650; }
+.action { background:var(--color-brand-navy); color:white; }
+.action:hover { background:var(--color-brand-navy-hover); }
+.quiet-action { color:var(--color-brand-navy); border:1px solid var(--color-border-strong); background:white; }
+.quiet-action:hover { background:var(--color-row-hover); }
+.note { background:#ebf5f2; border-inline-start:3px solid var(--color-brand-teal); padding:1rem 1.25rem; border-radius:0 10px 10px 0; line-height:1.6; color:#1e4545; }
+.lesson-copy { max-width:68ch; font-size:1.0625rem; line-height:1.75; }
+@media(max-width:639px) {
+  input:not([type=checkbox],[type=radio],[type=range]), select, textarea { font-size:16px; }
+  #main-content { padding-bottom:6rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; }
+}

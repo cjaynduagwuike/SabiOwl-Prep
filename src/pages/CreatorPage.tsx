@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { parseWorkedExamples } from '../lib/workedExamples'
+import { supabase } from '../lib/supabase'
 import { Link } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { MathText } from "../components/MathText";
@@ -12,6 +14,27 @@ import {
 } from "../lib/rpc";
 
 type StumbleBounty = CourseIntelligenceResponse["stumble_bounties"][number];
+
+function SourceStep({courseId, item}: {courseId:string; item: StumbleBounty}) {
+  const [examples,setExamples] = useState<ReturnType<typeof parseWorkedExamples> | null>(null)
+  useEffect(()=>{
+    let active=true
+    void supabase.from('blueprint_weeks').select('worked_examples_json')
+      .eq('course_id',courseId).eq('week_number',item.week_number).eq('is_published',true).maybeSingle()
+      .then(({data})=>{ if(active) setExamples(parseWorkedExamples(data?.worked_examples_json)) })
+    return ()=>{active=false}
+  },[courseId,item.week_number])
+  const example=examples?.[item.example_index]
+  const step=example?.steps.find(row=>row.step_index===item.step_index)
+  return <aside className="note space-y-3">
+    <h3 className="eyebrow">Original worked step</h3>
+    {!examples ? <p role="status">Loading the example…</p> : step && example ? <>
+      <MathText text={example.problem} />
+      <MathText text={step.expression_latex} block />
+      <MathText text={step.explanation_text} />
+    </> : <p>Use the step link above to check the source before submitting.</p>}
+  </aside>
+}
 
 function getDemoPreviewKey(userId: string): string {
   return `sabiowl:demo_bounty_previews:${userId}`;
@@ -68,7 +91,7 @@ export function CreatorPage() {
     ? {
         label: "Judge Demo · Local-only preview",
         description:
-          'Save an "Aha! Translation" note to preview it on the student step card in this browser session only.',
+          'Save an explanation note to preview it on the student step card in this browser session only.',
         icon: "visibility",
       }
     : isAdmin
@@ -81,7 +104,7 @@ export function CreatorPage() {
       : {
           label: "Signed-in contributor",
           description:
-            'Submit an "Aha! Translation" for any open stumble bounty. Notes enter moderation before publishing.',
+            'Submit an explanation for any open step. Notes enter moderation before publishing.',
           icon: "edit_note",
         };
 
@@ -114,7 +137,7 @@ export function CreatorPage() {
           setError(
             err instanceof Error
               ? err.message
-              : "Unable to load stumble bounty queue.",
+              : "Unable to load steps for review.",
           );
         }
       })
@@ -219,14 +242,14 @@ export function CreatorPage() {
         </p>
       </header>
 
-      <nav aria-label="Creator workspace sections" className="flex gap-1 overflow-x-auto border-b border-divider">
+      <nav aria-label="Creator workspace sections" className="flex flex-wrap gap-1 border-b border-divider">
         {([[
-          "queue", "Bounty Queue"], ["compose", "Explanation Composer"], ["published", "Published Notes"], ["review", "Admin Review"],
-        ] as const).map(([id, label]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={(event) => { setView(id); if (id === "compose" && !selectedBountyId) setSelectedBountyId(bounties.find((bounty) => bounty.status === "open")?.id ?? null); event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }); }} className={`min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-label-sm font-semibold ${view === id ? "border-brand-navy text-brand-navy" : "border-transparent text-ink-secondary hover:text-ink-primary"}`}>{label}</button>)}
+          "queue", "Steps to explain"], ["compose", "Write"], ["published", "Published Notes"], ["review", "Admin Review"],
+        ] as const).filter(([id])=>id !== "review" || isAdmin).map(([id, label]) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={(event) => { setView(id); if (id === "compose" && !selectedBountyId) setSelectedBountyId(bounties.find((bounty) => bounty.status === "open")?.id ?? null); event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }); }} className={`min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-label-sm font-semibold ${view === id ? "border-brand-navy text-brand-navy" : "border-transparent text-ink-secondary hover:text-ink-primary"}`}>{label}</button>)}
       </nav>
       <div>
-        <h2 className="text-headline-md font-bold text-ink-primary">{view === "queue" ? "Open stumble bounties" : view === "compose" ? "Aha! explanation composer" : view === "published" ? "Published notes" : "Admin review queue"}</h2>
-        <p className="mt-1 text-body-sm text-ink-secondary">{view === "queue" ? "Choose a step where students need a clearer explanation. The most pinned steps appear first." : view === "compose" ? "Explain the exact mental jump in plain language, preview it, then submit for review." : view === "published" ? "Approved explanations are saved for future Study Hub resources." : "Pending explanations need an admin reviewer before students can see them."}</p>
+        <h2 className="text-headline-md font-bold text-ink-primary">{view === "queue" ? "Steps students found difficult" : view === "compose" ? "Write an explanation" : view === "published" ? "Published notes" : "Admin review queue"}</h2>
+        <p className="mt-1 text-body-sm text-ink-secondary">{view === "queue" ? "Choose a step where students need a clearer explanation. The most pinned steps appear first." : view === "compose" ? "Name the principle, explain why the step follows, then check the result. Preview the maths before submitting." : view === "published" ? "Approved explanations are saved for future Study Hub resources." : "Pending explanations need an admin reviewer before students can see them."}</p>
       </div>
 
       <section className="flex flex-wrap items-center justify-between gap-2 border-l-[3px] border-l-brand-navy bg-paper px-4 py-3">
@@ -235,7 +258,7 @@ export function CreatorPage() {
           {mode.label}
         </span>
         <span className="font-mono text-[12px] tabular-nums text-ink-muted">
-          {bounties.length} {bounties.length === 1 ? "bounty" : "bounties"}
+          {bounties.length} {bounties.length === 1 ? "step" : "steps"}
         </span>
       </section>
 
@@ -262,7 +285,7 @@ export function CreatorPage() {
         </div>
       ) : visibleBounties.length === 0 ? (
         <section className="rounded-[6px] border border-divider bg-paper p-4 text-body-sm text-ink-secondary">
-          {view === "published" ? "No published notes for this course yet." : view === "review" ? "No notes are awaiting admin review." : view === "compose" ? "Choose an open bounty from the queue to write an explanation." : `No open stumble bounties for ${activeCourse?.code ?? "this course"} yet.`}
+          {view === "published" ? "No published notes for this course yet." : view === "review" ? "No notes are awaiting admin review." : view === "compose" ? "Choose a step from the queue to write an explanation." : `No steps need an explanation for ${activeCourse?.code ?? "this course"} yet.`}
         </section>
       ) : (
         <div className="space-y-4">
@@ -272,7 +295,7 @@ export function CreatorPage() {
             const isBusy = busyId === bounty.id;
             const stepHref = `/course/${encodeURIComponent(
               activeCourse?.code ?? "MTH 101",
-            )}/week/${bounty.week_number}?example=${bounty.example_index}&step=${bounty.step_index}`;
+            )}/study?week=${bounty.week_number}&example=${bounty.example_index}&step=${bounty.step_index}#worked-example`;
 
             const statusBadge =
               bounty.moderation_status === "approved"
@@ -301,7 +324,7 @@ export function CreatorPage() {
                     </h2>
                     <p className="mt-0.5 font-mono text-[12px] tabular-nums text-ink-muted">
                       {bounty.stumble_count} student
-                      {bounty.stumble_count === 1 ? "" : "s"} stuck
+                      {bounty.stumble_count === 1 ? "" : "s"} requested help
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -311,10 +334,10 @@ export function CreatorPage() {
                       {statusLabel}
                     </span>}
                     <Link
-                      to={stepHref}
+                      to={stepHref} target="_blank" rel="noopener noreferrer"
                       className="rounded-[6px] border border-[#CBD5E1] bg-white px-2.5 py-1 text-[12px] font-medium leading-tight text-brand-navy transition-colors hover:bg-row-hover"
                     >
-                      Open step
+                      Open step ↗
                     </Link>
                   </div>
                 </div>
@@ -347,14 +370,16 @@ export function CreatorPage() {
                   </div>
                 )}
 
-                {view === "compose" && <div className="space-y-2">
+                {view === "compose" && <div className="grid items-start gap-5 lg:grid-cols-2">
+                  {activeCourse && <SourceStep key={bounty.id} courseId={activeCourse.id} item={bounty} />}
+                  <div className="space-y-3">
                   <label
                     htmlFor={`bounty-draft-${bounty.id}`}
                     className="block text-[12px] font-semibold text-ink-primary"
                   >
                     {isAnonymous
-                      ? 'Preview an "Aha! Translation"'
-                      : 'Write an "Aha! Translation"'}
+                      ? 'Preview an explanation'
+                      : 'Write an explanation'}
                   </label>
                   <textarea
                     id={`bounty-draft-${bounty.id}`}
@@ -366,13 +391,13 @@ export function CreatorPage() {
                         [bounty.id]: e.target.value,
                       }))
                     }
-                    placeholder="Explain the exact mental jump in plain language..."
-                    className="w-full rounded-[6px] border border-divider bg-white p-2.5 text-[12px] text-ink-primary focus:border-brand-navy focus:outline-none"
+                    placeholder="Which principle justifies this step? Explain it and check the result."
+                    className="w-full rounded-[6px] border border-divider bg-white p-2.5 text-body-md text-ink-primary focus:border-brand-navy focus:outline-none"
                   />
                   {draftValue.trim() && (
                     <div className="min-w-0 overflow-x-auto break-words rounded-[4px] border border-dashed border-divider bg-canvas p-2.5 text-[12px] text-ink-secondary">
                       <div className="pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                        Live Preview
+                        Student preview
                       </div>
                       <div className="leading-relaxed text-ink-primary">
                         <MathText text={draftValue} />
@@ -390,8 +415,9 @@ export function CreatorPage() {
                         ? "Save Local Preview"
                         : isBusy
                           ? "Submitting…"
-                          : "Submit Translation"}
+                          : "Submit for review"}
                     </button>
+                  </div>
                   </div>
                 </div>}
                 {view === "review" && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-body-sm text-ink-secondary">{isAdmin ? "Review this explanation before publishing it for students." : "This note is awaiting admin approval."}</p>{isAdmin && !isAnonymous && <button type="button" disabled={isBusy} onClick={() => void handleApprove(bounty)} className="min-h-10 rounded border border-brand-teal bg-badge-fill px-3 py-2 text-label-sm font-semibold text-badge-ink disabled:opacity-50">{isBusy ? "Approving…" : "Approve & Publish"}</button>}</div>}

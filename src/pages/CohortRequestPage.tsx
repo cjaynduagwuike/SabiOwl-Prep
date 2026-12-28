@@ -64,18 +64,18 @@ export function CohortRequestPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-8">
-      <Link to="/onboarding" className="text-label-sm font-semibold text-brand-navy underline">← Back to onboarding</Link>
+      <Link to="/onboarding" className="text-label-sm font-semibold text-brand-navy underline">← Back to setup</Link>
       <section className="mt-4 rounded-lg border border-divider bg-paper p-5 sm:p-7">
         <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Cohort selection</p>
         <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">Request a cohort</h1>
         {submitted ? (
           <div className="mt-4 space-y-3" role="status">
             <p className="rounded border border-brand-teal bg-canvas p-3 text-body-md text-ink-primary">Your cohort request was sent to the institution admins. They can review the name and add the cohort to the selector.</p>
-            <Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Return to onboarding</Link>
+            <Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Return to setup</Link>
           </div>
         ) : (
           <form onSubmit={(event) => void submitRequest(event)} className="mt-4 space-y-4">
-            <p className="text-body-sm text-ink-secondary">Tell the admins the cohort name used by your university. They’ll review it and add it to the available cohorts.</p>
+          <div className="note text-body-sm"><strong>{institutions.find(i=>i.id===institutionId)?.name ?? (profile?.institution_id === institutionId ? profile.institution?.name : null)}</strong><p>Intake is optional. You can finish setup while your school reviews this request.</p></div>
             {!profile?.institution_id && (
               <div>
                 <label htmlFor="request-institution" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">Institution</label>
@@ -86,8 +86,9 @@ export function CohortRequestPage() {
               </div>
             )}
             <div>
-              <label htmlFor="cohort-name" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">Your cohort name</label>
-              <input id="cohort-name" value={cohortName} onChange={(event) => setCohortName(event.target.value)} minLength={3} maxLength={120} required placeholder="For example: May 2026, 100L Semester 1" className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary" />
+                        <label htmlFor="cohort-name" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">Your cohort name</label>
+          <p className="mb-2 text-body-sm text-ink-secondary">For example, May 2026 · 100L · Semester 1</p>
+              <input id="cohort-name" value={cohortName} onChange={(event) => setCohortName(event.target.value)} minLength={3} maxLength={120} required placeholder="Intake name" className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary" />
             </div>
             {error && <p className="text-body-sm text-alert-crimson" role="alert">{error}</p>}
             <button type="submit" disabled={saving || loadingInstitutions} className="inline-flex min-h-11 items-center rounded bg-brand-navy px-4 py-2 text-label-sm font-semibold text-white disabled:opacity-50">{saving ? 'Sending request…' : 'Submit cohort request'}</button>

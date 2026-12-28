@@ -68,9 +68,9 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode,
   }, [userId, institutionId, courseId, courseCode, demo])
 
   return <section aria-live="polite" className="rounded-lg border border-divider bg-paper p-4">
-    <h2 className="text-title-md font-bold text-ink-primary">Your updated study focus</h2>
+    <h2 className="text-title-md font-bold text-ink-primary">Next in {courseCode}</h2>
     {loading ? <p className="mt-2 text-body-sm text-ink-secondary">Checking your study path after this practice…</p>
-      : error ? <p className="mt-2 text-body-sm text-ink-secondary">Could not update your study focus right now. Open your dashboard to retry.</p>
+      : error ? <p className="mt-2 text-body-sm text-ink-secondary">Could not update your study focus right now. Return to Today to retry.</p>
       : focus ? <><p className="mt-2 text-body-md font-semibold text-ink-primary">{courseCode} · Week {focus.week}: {focus.title}</p><p className="mt-1 text-body-sm text-ink-secondary">{focus.reason}</p><Link to={`/course/${encodeURIComponent(courseCode)}/study?week=${focus.week}`} className="mt-3 inline-block text-label-sm font-semibold text-brand-navy underline">Open this week →</Link></>
       : <p className="mt-2 text-body-sm text-ink-secondary">All published weeks are marked studied. Review any week or continue practicing.</p>}
   </section>

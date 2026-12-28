@@ -162,7 +162,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                   onClick={onClose}
                   className="bg-[#1E3A8A] hover:bg-[#172554] text-white text-xs font-semibold px-4 py-2 rounded-[6px] transition-colors"
                 >
-                  Practice Trap Ambush →
+                  Practise common mistakes →
                 </Link>
               </div>
             )}
@@ -254,7 +254,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
                         onClick={onClose}
                         className="border border-[#1E3A8A] bg-white hover:bg-[#F3F8F9] text-[#1E3A8A] text-xs font-semibold px-3 py-2 min-h-[44px] inline-flex items-center rounded-[6px] transition-colors"
                       >
-                        Practice Trap Ambush
+                        Practise common mistakes
                       </Link>
                     )}
                     <button

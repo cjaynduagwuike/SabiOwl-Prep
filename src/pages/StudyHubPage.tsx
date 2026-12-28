@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { parseWorkedExamples } from '../lib/workedExamples'
+import { readSession, sessionLink } from '../lib/studySession'
+import { openTutor } from '../components/openTutor'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { MathText } from '../components/MathText'
 import { OpenStaxReadings } from '../components/OpenStaxReadings'
@@ -112,10 +115,24 @@ export function StudyHubPage() {
   const selectedConcepts = Array.isArray(selectedWeek?.key_principles_json) ? selectedWeek.key_principles_json.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())) : []
   const selectedPrompt = selectedWeek ? `Teach me ${course?.code ?? 'this course'} Week ${selectedWeek.week_number}: ${selectedWeek.title}. Cover these concepts: ${selectedConcepts.join('; ') || selectedWeek.title}. Explain each idea plainly, show a worked example, ask me to solve a similar problem, and check my reasoning before moving on. Ask me to compare this with my school's LMS outline; do not assume this list is the official syllabus.` : ''
 
+  const hasExample = parseWorkedExamples(selectedWeek?.worked_examples_json).length > 0
+  const requestedSession = selectedWeek && selectedWeek.week_number === requestedWeek
+    ? readSession(searchParams, course?.code ?? code, requestedWeek, hasExample) : null
+  const session = requestedSession?.step.name === 'Try' ? null : requestedSession
+  const [changing, setChanging] = useState(false)
+  const browse = !session || changing
+  const position = weeks.findIndex(w => w.id === selectedWeek?.id)
+  useEffect(() => {
+    if (session?.index != null) window.scrollTo(0, 0)
+  }, [session?.index, requestedWeek])
+
   useEffect(() => {
     if (!selectedWeek || !['#worked-example', '#week-outline', '#week-readings'].includes(hash)) return
     const targetId = hash.slice(1)
-    const frame = window.requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView({ block: 'start' }))
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(targetId)
+      if (target) { target.tabIndex = -1; target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'start' }) }
+    })
     return () => window.cancelAnimationFrame(frame)
   }, [selectedWeek, hash, searchParams])
 
@@ -189,27 +206,28 @@ export function StudyHubPage() {
           <Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link>
           {course && <Link to={`${coursePath}/insights`} className="text-label-sm font-semibold text-brand-navy underline">Course insights</Link>}
         </div>
-        <h1 className="mt-2 text-headline-lg font-bold text-ink-primary sm:text-display-lg">{course?.code ?? code} Study Hub</h1>
-        {course && <p className="mt-1 text-body-sm text-ink-secondary">{course.title}</p>}
+        {session ? <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><Link to="/dashboard" className="font-semibold text-brand-navy">← Today · {session.minutes} min</Link><button type="button" className="quiet-action" onClick={() => setChanging(!changing)} aria-expanded={changing}>{changing ? 'Hide topics' : 'Change topic or plan'}</button></div> :
+          <><h1 className="mt-3 text-headline-lg font-bold">{course?.code ?? code} Study Hub</h1><p className="mt-2 text-body-md text-ink-secondary">{course?.title}</p></>}
       </header>
 
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
       {!coursesLoading && !course && (
         <p role="alert" className="rounded border border-divider bg-paper p-4 text-body-sm text-ink-secondary">
-          This course is unavailable for your account. <Link to="/onboarding" className="font-semibold text-brand-navy underline">Check Study Preferences</Link>
+          This course is unavailable for your account. <Link to="/onboarding" className="font-semibold text-brand-navy underline">Check School and courses</Link>
         </p>
       )}
       {(coursesLoading || (course && !loaded)) && <p role="status" className="text-body-sm text-ink-secondary">Loading study topics…</p>}
       {loaded && course && !weeks.length && !error && <p className="text-body-sm text-ink-secondary">No study topics are published for this course yet.</p>}
 
-      {calendar && weeks.length > 0 && <StudyPathPicker path={studyPath} disabled={savingPath} onChange={(path) => void changeStudyPath(path)} />}
+      {browse && calendar && weeks.length > 0 && <StudyPathPicker path={studyPath} disabled={savingPath} onChange={(path) => void changeStudyPath(path)} />}
 
+      {loaded && requestedWeek > 0 && selectedWeek && selectedWeek.week_number !== requestedWeek && <p role="alert" className="note">Week {requestedWeek} is unavailable. Showing Week {selectedWeek.week_number} instead. <Link to={coursePath+'/blueprint'} className="underline">Browse the outline</Link></p>}
       {selectedWeek && (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
-          <nav aria-label="Course topics" className="min-w-0 rounded-lg border border-divider bg-paper p-3">
+        <div className={browse ? 'grid items-start gap-5 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]' : 'mx-auto max-w-[800px]'}>
+          {browse && <nav aria-label="Course topics" className="min-w-0 rounded-lg border border-divider bg-paper p-3">
             {nextWeek && nextWeek.week.id !== selectedWeek.id && (
               <button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="mb-3 hidden w-full rounded bg-badge-fill px-3 py-2 text-left text-body-sm font-semibold text-brand-navy hover:underline lg:block">
-                Study next · Week {nextWeek.week.week_number}
+                Recommended · Week {nextWeek.week.week_number}
                 <span className="block font-normal text-ink-secondary">{nextWeek.week.title}</span>
               </button>
             )}
@@ -243,12 +261,13 @@ export function StudyHubPage() {
                 )
               })}
             </ol>
-          </nav>
+          </nav>}
 
           <article className="min-w-0 overflow-hidden rounded-lg border border-divider bg-paper">
             <header className="border-b border-divider bg-row-hover p-4 sm:p-6">
-              <p className="text-label-sm font-bold text-brand-teal">Week {selectedWeek.week_number}{selectedStatus === 'studied' ? ' · Marked studied' : selectedStatus === 'studying' ? ' · In progress' : ''}</p>
-              <h2 className="mt-1 text-headline-lg font-bold text-ink-primary">{selectedWeek.title}</h2>
+              <p className="eyebrow">{course?.code ?? code} · Week {selectedWeek.week_number}{selectedStatus === 'studied' ? ' · Marked studied' : selectedStatus === 'studying' ? ' · In progress' : ''}</p>
+              {session ? <h1 className="mt-2 text-headline-lg font-bold">{selectedWeek.title}</h1> : <h2 className="book-title mt-2 text-headline-lg font-bold">{selectedWeek.title}</h2>}
+              {session && <p aria-live="polite" className="mt-3 font-semibold text-brand-navy">Step {session.index + 1} of {session.steps.length} · {session.step.name === 'Follow' ? 'Worked example' : 'Read'} · about {session.step.minutes} min</p>}
               {selectedRank && selectedRank.score > 0 && (
                 <p className="mt-2 text-body-sm text-ink-secondary">
                   {isBeforeTerm && selectedRank.reason === 'Current week' ? 'First week of the upcoming term' : selectedRank.reason}
@@ -259,13 +278,14 @@ export function StudyHubPage() {
                 ? <p className="mt-1 text-label-sm text-ink-secondary">Prior exam guidance · {selectedHistory.sourceLabels.join(', ')}</p>
                 : null}
               <div className="mt-4 flex flex-wrap gap-2">
-                <a href="#worked-example" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-on-brand-navy hover:bg-brand-navy-hover">Worked example</a>
-                <Link to={`${coursePath}/cbt?mode=topic_drill&week=${selectedWeek.week_number}`} className="inline-flex min-h-10 items-center rounded border border-divider bg-paper px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">Practise this topic</Link>
+                {!session && <><a href={hasExample ? '#worked-example' : '#week-outline'} className="action">{hasExample ? 'Worked example' : 'Read the outline'}</a>
+                <Link to={coursePath + '/cbt?mode=topic_drill&week=' + selectedWeek.week_number} className="quiet-action">Practise this topic</Link></>}
+                <button type="button" className="quiet-action" data-topic={course?.code + ' · Week ' + selectedWeek.week_number + ' · ' + selectedWeek.title} onClick={event => openTutor(event.currentTarget)}>Ask SabiOwl</button>
               </div>
             </header>
 
             <div className="space-y-5 p-4 sm:p-6">
-              {selectedConcepts.length > 0 && (
+              {session?.step.name !== "Follow" && selectedConcepts.length > 0 && (
                 <section>
                   <h3 className="text-title-md font-bold text-ink-primary">Concepts to learn</h3>
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">
@@ -274,12 +294,23 @@ export function StudyHubPage() {
                 </section>
               )}
 
-              {user?.id && <WorkedExampleLesson
+              {session?.step.name === 'Read' && <section className="lesson-copy space-y-3">
+                <h3 className="eyebrow">{session.step.external || session.step.to.endsWith('#week-readings') ? 'OpenStax reading' : 'Course outline'}</h3>
+                {session.step.external ? <a className="font-semibold text-brand-navy underline" href={session.step.to} target="_blank" rel="noopener noreferrer">{session.step.detail} ↗</a> : session.step.to.endsWith('#week-readings') ? <OpenStaxReadings courseCode={course?.code ?? code} weekNumber={selectedWeek.week_number} /> : <MathText text={selectedWeek.core_concept_md} />}
+                <p className="note">Before moving on, explain the main idea in your own words. Which step would you need to check?</p>
+              </section>}
+              {user?.id && hasExample && (!session || session.step.name === 'Follow') && <WorkedExampleLesson
                 key={`${course?.id}:${selectedWeek.week_number}:${searchParams.get('example') ?? ''}:${searchParams.get('step') ?? ''}`}
                 week={selectedWeek} courseCode={course?.code ?? code} courseId={selectedWeek.course_id} userId={user.id}
                 initialExampleIndex={Number(searchParams.get('example'))} initialStepNumber={Number(searchParams.get('step'))}
               />}
 
+              {session ? <div className="flex flex-wrap gap-2">
+                {session.index > 0 && <Link className="quiet-action" to={sessionLink(session.steps,session.index-1,session.minutes)}>Previous step</Link>}
+                {session.next ? <Link className="action" to={sessionLink(session.steps,session.index+1,session.minutes)}>Next · {session.next.name === 'Try' ? 'Try questions' : 'Worked example'} · {session.next.minutes} min →</Link> : <Link className="action" to="/dashboard">Return to Today</Link>}
+              </div> : <div className="flex flex-wrap gap-3">
+                {[position-1,position+1].map(i => weeks[i] && <button key={i} className="quiet-action" onClick={() => setSearchParams({week:String(weeks[i]!.week_number)})}>{i < position ? '← Previous' : 'Next'} in outline · Week {weeks[i]!.week_number}</button>)}
+              </div>}
               {canTrack && (
                 <section className="border-t border-divider pt-4" aria-label="Study status">
                   <h3 className="text-title-md font-bold text-ink-primary">Study log</h3>
@@ -290,15 +321,15 @@ export function StudyHubPage() {
                     <button type="button" disabled={savingWeek !== null} aria-pressed={selectedFlagged} onClick={() => void changeFlag(selectedWeek.week_number, !selectedFlagged)} className="min-h-10 rounded border border-divider px-3 py-2 text-label-sm font-semibold text-brand-navy disabled:opacity-60">Needs review</button>
                   </div>
                   {nextWeek && nextWeek.week.id !== selectedWeek.id && (
-                    <button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="mt-4 text-label-sm font-semibold text-brand-navy underline lg:hidden">Study next · Week {nextWeek.week.week_number}</button>
+                    <button type="button" onClick={() => setSearchParams({ week: String(nextWeek.week.week_number) })} className="mt-4 text-label-sm font-semibold text-brand-navy underline lg:hidden">Recommended · Week {nextWeek.week.week_number}</button>
                   )}
                 </section>
               )}
 
-              <details id="week-outline" open={hash === '#week-outline'} className="scroll-mt-24 rounded border border-divider bg-canvas p-4">
-                <summary className="cursor-pointer text-body-sm font-bold text-brand-navy">Week outline</summary>
+              <details id="week-outline" open={hash === '#week-outline' || (!hasExample && !session)} className="scroll-mt-24 rounded border border-divider bg-canvas p-4">
+                <summary className="cursor-pointer text-body-sm font-bold text-brand-navy">Course outline</summary>
                 <MathText text={selectedWeek.core_concept_md} className="mt-3 text-body-sm text-ink-secondary" />
-                <p className="mt-3 text-label-sm text-ink-muted">Check your school LMS for official scope.</p>
+                <p className="mt-3 text-label-sm text-ink-muted">Curated study guidance. Check your school LMS for official scope.</p>
               </details>
 
               <details id="week-readings" open={hash === '#week-readings'} className="scroll-mt-24 rounded border border-divider bg-canvas p-4">
@@ -322,7 +353,7 @@ export function StudyHubPage() {
         <details className="rounded-lg border border-divider bg-paper p-4">
           <summary className="cursor-pointer text-body-sm font-semibold text-brand-navy">Course planning, assessment scope and difficulty</summary>
           <div className="mt-4 space-y-4">
-            <label className="block max-w-xs text-label-sm font-semibold text-ink-primary">My course pace
+            <label className="block max-w-xs text-label-sm font-semibold text-ink-primary">My class is on
               <select disabled={savingFocus} value={term?.current_week_override ?? ''} onChange={(event) => void changeFocus(event.target.value ? Number(event.target.value) : null)} className="mt-2 block min-h-10 w-full rounded border border-divider bg-paper px-3 py-2 text-body-sm">
                 <option value="">School calendar{schoolWeek ? ` · Week ${schoolWeek}` : ''}</option>
                 {weeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}</option>)}

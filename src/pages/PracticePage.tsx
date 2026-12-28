@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { MathText } from '../components/MathText'
+import { readSession, sessionLink } from '../lib/studySession'
 import { MaterialIcon } from "../components/MaterialIcon";
 import { AttemptReviewList } from "../components/practice/AttemptReviewList";
 import { CalibrationSummaryPanel } from "../components/practice/CalibrationSummaryPanel";
@@ -90,7 +92,9 @@ export function PracticePage() {
   const linkedTopicWeek = searchParams.get("mode") === "topic_drill" && !searchParams.has("review") &&
     Number.isInteger(weekFromLink) && weekFromLink > 0 ? weekFromLink : null;
   const { user, isAnonymous } = useAuth();
-  const { availableCourses, activeCourse } = useCourses();
+  const { availableCourses, activeCourse, selectedCourses } = useCourses();
+  const navigate = useNavigate()
+  const session = linkedTopicWeek ? readSession(searchParams, code, linkedTopicWeek) : null
 
   const normalizedCode = decodeURIComponent(code).toUpperCase();
   const course =
@@ -123,6 +127,9 @@ export function PracticePage() {
   );
   const courseStateReady = pageCourseId === course?.id;
   const currentCourseIdRef = useRef(course?.id);
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [phase.kind, linkedTopicWeek])
 
   useEffect(() => {
     currentCourseIdRef.current = course?.id;
@@ -453,7 +460,7 @@ export function PracticePage() {
       setPhase({ kind: "running", mode: "weak_spot", attempt });
     } catch (err: unknown) {
       if (currentCourseIdRef.current === course.id) {
-        setError(formatRpcError(err, "Unable to start Weak-Spot Drill."));
+        setError(formatRpcError(err, "Unable to start Topics to revisit."));
       }
     } finally {
       if (currentCourseIdRef.current === course.id) setDrillingWeakSpots(false);
@@ -474,17 +481,18 @@ export function PracticePage() {
     const coursePath = `/course/${encodeURIComponent(course?.code ?? normalizedCode)}`;
     return (
       <section className="mx-auto max-w-[680px] space-y-4">
-        <Link to={`${coursePath}/study?week=${linkedTopicWeek}`} className="inline-block text-label-sm font-semibold text-brand-navy underline">Back to study topic</Link>
+        <Link className="font-semibold text-brand-navy underline" to={session && session.index > 0 ? sessionLink(session.steps,session.index-1,session.minutes) : coursePath+'/study?week='+linkedTopicWeek}>← Back to lesson</Link>
         <div className="rounded-lg border border-divider bg-paper p-5 sm:p-7">
           <p className="text-label-sm font-semibold text-brand-teal">{course?.code ?? normalizedCode} · Week {linkedTopicWeek}</p>
           <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">{topic?.title ?? 'Topic practice'}</h1>
-          <p className="mt-2 text-body-sm text-ink-secondary">Up to 5 questions. The timer starts when you begin.</p>
+          {session && <p className="mt-3 font-semibold text-badge-ink">Step {session.index+1} of {session.steps.length} · Allow about {session.step.minutes} min</p>}
+          {courseStateReady && publishedQuestionCount === 0 ? <div className="note mt-5">No practice questions are available yet. <Link className="font-bold underline" to={coursePath+'/study?week='+linkedTopicWeek+'#week-outline'}>Review the outline</Link></div> : <p className="mt-3 text-body-md">Up to 5 questions. Check your reasoning before choosing how sure you feel.</p>}
           {error && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{error}</p>}
-          <button type="button" disabled={!courseStateReady || !course || startingMode !== null}
+          {publishedQuestionCount !== 0 && <button type="button" disabled={!courseStateReady || !course || startingMode !== null}
             onClick={() => void handleStartTopicDrill(linkedTopicWeek)}
             className="mt-5 min-h-11 rounded bg-brand-navy px-4 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover disabled:opacity-60">
             {startingMode === "topic_drill" ? "Starting practice…" : "Start practice"}
-          </button>
+          </button>}
         </div>
         <Link to={`${coursePath}/cbt`} className="inline-block text-label-sm font-semibold text-brand-navy underline">All practice options</Link>
       </section>
@@ -492,36 +500,36 @@ export function PracticePage() {
   }
 
   return (
-    <div className={phase.kind === "running" ? "space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
+    <div className={phase.kind === "running" ? "mx-auto max-w-[840px] space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
       <nav aria-label="Practice progression" className="grid grid-cols-3 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[520px]">
         {(["Choose practice", "Answer questions", "Review answers"] as const).map((stage, index) => {
           const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 2;
           return <span key={stage} aria-current={current === index ? "step" : undefined} className={`rounded px-2 py-2 ${current === index ? "bg-brand-navy text-white" : "text-ink-muted"}`}>{stage}</span>;
         })}
       </nav>
-      {phase.kind === "review" && (() => { const missedWeek = phase.rows.find((row) => row.is_correct === false || row.selected_key === null)?.week_number; return missedWeek ? <Link to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/study?week=${missedWeek}`} className="inline-flex text-label-sm font-semibold text-brand-navy underline">Study Hub for Week {missedWeek} →</Link> : null })()}
+
       <header className={`border-b border-divider ${phase.kind === "running" ? "pb-2" : phase.kind === "select" ? "pb-3" : "pb-5"}`}>
         <p className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
           <MaterialIcon name="edit_note" className="text-[17px]" />
-          CBT Arena
+          Computer-based test · CBT
         </p>
         <div className={`flex flex-wrap justify-between gap-2 ${phase.kind === "running" ? "items-center" : "items-baseline"}`}>
           <div>
             <h1 className={`display-heading font-bold text-ink-primary ${phase.kind === "running" ? "text-headline-md" : "text-headline-lg tracking-headline-lg"}`}>
-              Practice
+              {phase.kind === "review" ? "Your practice review" : "Practice"}
             </h1>
             <p className={`${phase.kind === "running" ? "text-body-sm" : "mt-1 text-body-md"} text-ink-secondary`}>
               {course ? `${course.code} · ${course.title}` : normalizedCode}
             </p>
           </div>
-
+          {phase.kind === 'select' && selectedCourses.length > 1 && <label className="text-body-sm">Course <select className="rounded border border-divider bg-paper px-3" value={course?.code} onChange={e=>navigate('/course/'+encodeURIComponent(e.target.value)+'/cbt')}>{selectedCourses.map(c=><option key={c.id}>{c.code}</option>)}</select></label>}
           {phase.kind !== "running" && <Link
             to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy transition-colors duration-state-change hover:bg-row-hover"
           >
-            Open Blueprint Reader in new tab
+            Course outline
             <MaterialIcon name="arrow_forward" className="text-[16px]" />
           </Link>}
         </div>
@@ -584,8 +592,6 @@ export function PracticePage() {
             {isDemoReview && (
               <p className="rounded-lg bg-badge-fill p-3 text-body-sm text-badge-ink">This completed series and binomial theorem drill uses sample student answers. It supplies the practice evidence for the Week 6 demo.</p>
             )}
-            {phase.assessmentName && <AssessmentResultByWeek assessmentName={phase.assessmentName} rows={phase.rows} courseCode={course?.code ?? normalizedCode} />}
-            {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} demo={isAnonymous} />}
             <CalibrationSummaryPanel
               courseCode={course?.code ?? normalizedCode}
               mode={phase.mode}
@@ -599,9 +605,28 @@ export function PracticePage() {
               onBackToModes={() => {
                 setError(null);
                 setPhase({ kind: "select" });
-                if (isDemoReview) setSearchParams({});
+                setSearchParams({});
               }}
-            />
+            >
+              <details className="text-body-sm text-ink-secondary">
+                <summary className="font-semibold text-brand-navy">How do these results affect my plan?</summary>
+                <p className="mt-2">Blank answers count against this attempt. Topic accuracy uses the latest graded answer for each different question you answered. Your chosen goal and study log also affect what comes next.</p>
+              </details>
+            {user?.id && course?.id && <UpdatedStudyFocus userId={user.id} institutionId={course.institution_id} courseId={course.id} courseCode={course.code} demo={isAnonymous} />}
+            {(() => {
+              const missed=phase.rows.find(row=>row.selected_key && !row.is_correct && row.rationale_md)
+              if (!missed) return null
+              return <section className="space-y-3 rounded-lg border border-divider bg-paper p-6">
+                <h2 className="eyebrow">One correction to start with · Week {missed.week_number}</h2>
+                <MathText text={missed.stem} />
+                <p className="text-body-sm">Your answer · {missed.selected_key} <MathText text={missed.options['ABCD'.indexOf(missed.selected_key!)] ?? ''} /><br/>Correct answer · {missed.correct_key} <MathText text={missed.options['ABCD'.indexOf(missed.correct_key)] ?? ''} /></p>
+                <div className="note"><MathText text={missed.rationale_md!} /></div>
+                <Link className="quiet-action" to={'/course/'+encodeURIComponent(normalizedCode)+'/study?week='+missed.week_number}>Review this week →</Link>
+              </section>
+            })()}
+              <Link className="action" to={session?.next ? sessionLink(session.steps,session.index+1,session.minutes) : '/dashboard'}>{session?.next ? 'Next · Read for '+session.next.minutes+' min' : 'Return to Today'} →</Link>
+            {phase.assessmentName && <AssessmentResultByWeek assessmentName={phase.assessmentName} rows={phase.rows} courseCode={course?.code ?? normalizedCode} />}
+            </CalibrationSummaryPanel>
             <AttemptReviewList
               courseCode={course?.code ?? normalizedCode}
               reviewRows={phase.rows}

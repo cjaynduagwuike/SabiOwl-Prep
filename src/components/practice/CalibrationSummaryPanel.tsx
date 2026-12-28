@@ -4,6 +4,7 @@ import { countAnswerConfidence } from '../../lib/practiceCalibration';
 import type { AttemptMode, AttemptReviewRow } from "../../lib/rpc";
 
 interface CalibrationSummaryPanelProps {
+  children?: React.ReactNode;
   courseCode: string;
   mode: AttemptMode | "sample_history";
   assessmentName?: string;
@@ -19,13 +20,14 @@ interface CalibrationSummaryPanelProps {
 const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
   free_sample: "Free Sample Diagnostic",
   full_mock: "Full Timed Mock",
-  weak_spot: "Weak-Spot Drill",
-  trap_ambush: "Trap Ambush Drill",
+  weak_spot: "Topics to revisit",
+  trap_ambush: "Common mistakes",
   topic_drill: "Topic Drill",
   sample_history: "Sample History",
 };
 
 export function CalibrationSummaryPanel({
+  children,
   courseCode,
   mode,
   assessmentName,
@@ -59,10 +61,10 @@ export function CalibrationSummaryPanel({
               {assessmentName ?? MODE_LABELS[mode]} · {statusLabel}
             </p>
             <h2 className="mt-1 text-headline-lg font-bold text-ink-primary">
-              Attempt Diagnostic Summary
+              Your result
             </h2>
             <p className="mt-1 text-body-sm text-ink-secondary">
-              Summary across {total} graded question{total === 1 ? "" : "s"}.
+              {total} graded question{total === 1 ? "" : "s"} · This score describes this attempt only.
             </p>
           </div>
 
@@ -84,8 +86,9 @@ export function CalibrationSummaryPanel({
 
       </section>
 
-      {/* Answer confidence and unanswered items */}
-      <section aria-label="Calibration buckets" className="grid gap-3 sm:grid-cols-2">
+      {children}
+      <h2 className="text-headline-md font-bold">Accuracy and confidence</h2>
+      <section aria-label="Accuracy by confidence" className="grid gap-3 sm:grid-cols-2">
         {/* Mastered */}
         <div className="rounded-[6px] border border-badge-border bg-badge-fill p-4">
           <div className="flex items-center justify-between">
@@ -131,18 +134,18 @@ export function CalibrationSummaryPanel({
                 onClick={onDrillWeakSpots}
                 className="inline-flex items-center gap-1 rounded-[4px] bg-alert-crimson px-2.5 py-1 text-label-sm font-semibold text-on-brand-navy hover:opacity-90 disabled:opacity-60"
               >
-                Weak-Spot Practice
+                Targeted practice
               </button>
             </div>
           )}
         </div>
 
-        {/* Lucky Guess (Amber) */}
+        {/* Correct but unsure (Amber) */}
         <div className="rounded-[6px] border border-accent-amber-border bg-accent-amber-bg p-4">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-label-lg font-semibold text-accent-amber">
               <MaterialIcon name="help" className="text-[18px]" />
-              Correct and unsure
+              Correct but unsure
             </span>
             <span className="font-mono text-headline-md font-bold tabular-nums text-accent-amber">
               {calibration.correctUnsure}
@@ -160,7 +163,7 @@ export function CalibrationSummaryPanel({
                   onClick={onDrillWeakSpots}
                   className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
                 >
-                  Route to Weak-Spot Practice
+                  Try targeted practice
                   <MaterialIcon name="arrow_forward" className="text-[14px]" />
                 </button>
               ) : onStartTrapAmbush ? (
@@ -170,7 +173,7 @@ export function CalibrationSummaryPanel({
                   onClick={onStartTrapAmbush}
                   className="inline-flex items-center gap-1 rounded-[4px] border border-accent-amber-border bg-paper px-2.5 py-1 text-label-sm font-semibold text-accent-amber hover:bg-row-hover disabled:opacity-60"
                 >
-                  Reinforce with Trap Ambush
+                  Reinforce with Common mistakes
                   <MaterialIcon name="arrow_forward" className="text-[14px]" />
                 </button>
               ) : null}
@@ -178,7 +181,7 @@ export function CalibrationSummaryPanel({
           )}
         </div>
 
-        {/* Known Gap */}
+        {/* Incorrect and unsure */}
         <div className="rounded-[6px] border border-divider bg-paper p-4">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-label-lg font-semibold text-ink-primary">
@@ -229,7 +232,7 @@ export function CalibrationSummaryPanel({
             className="inline-flex min-h-10 items-center gap-1.5 rounded-[6px] bg-brand-navy px-4 py-2 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-60"
           >
             <MaterialIcon name="target" className="text-[16px]" />
-            {drillingWeakSpots ? "Starting Weak-Spot Drill…" : "Drill Weak Spots"}
+            {drillingWeakSpots ? "Starting Topics to revisit…" : "Practise missed questions"}
           </button>
         ) : onStartTrapAmbush ? (
           <button
@@ -240,8 +243,8 @@ export function CalibrationSummaryPanel({
           >
             <MaterialIcon name="warning" className="text-[16px]" />
             {drillingWeakSpots
-              ? "Starting Trap Ambush…"
-              : "0 Weak Spots · Try Trap Ambush"}
+              ? "Starting Common mistakes…"
+              : "Practise common mistakes"}
           </button>
         ) : null}
       </div>

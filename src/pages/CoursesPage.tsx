@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getDashboardTutorContext } from '../lib/dashboardTutorContext'
 import { Link, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
 import { CourseNotificationButton } from "../components/CourseNotificationButton";
@@ -20,6 +21,8 @@ type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
 
 function CourseCard({ course, status, active, userId, termId, institutionId }: { course: Course; status?: CourseStatus; active: boolean; userId: string | null; termId: string | null; institutionId: string | null }) {
   const path = `/course/${encodeURIComponent(course.code)}/blueprint`;
+  const recent = getDashboardTutorContext(userId ?? undefined)
+  const suggested = recent?.course_code === course.code && recent.term_id === termId ? recent : null
   const available = status === undefined || status.published > 0;
   const coverage = status?.published
     ? Math.round((status.studied / status.published) * 100)
@@ -62,10 +65,11 @@ function CourseCard({ course, status, active, userId, termId, institutionId }: {
       </div>
       {available && (
         <div className="space-y-2 border-t border-divider pt-3">
-          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/study?week=${status.nextWeek.number}`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">Next unstudied: <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.published > 0 ? <p className="text-body-sm text-ink-muted">All published weeks marked studied</p> : null}
+          {suggested && <p className="note text-body-sm"><strong>Last shown on Today · Week {suggested.week_number}</strong><br/>{suggested.title} · {suggested.reason}</p>}
+          {status?.nextWeek ? <Link to={`/course/${encodeURIComponent(course.code)}/study?week=${status.nextWeek.number}`} className="block text-body-sm text-ink-secondary hover:text-brand-navy hover:underline">First unstudied · <span className="font-semibold">Week {status.nextWeek.number} · {status.nextWeek.title} →</span></Link> : status && status.published > 0 ? <p className="text-body-sm text-ink-muted">All published weeks marked studied</p> : null}
           <div className="flex flex-wrap gap-2">
-            <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
-              Open Study Hub <MaterialIcon name="arrow_forward" className="text-[17px]" />
+            <Link to={'/course/'+encodeURIComponent(course.code)+'/study'+(suggested ? '?week='+suggested.week_number : '')} className="action">
+              Continue in Study Hub <MaterialIcon name="arrow_forward" className="text-[17px]" />
             </Link>
             <Link to={path} className="inline-flex min-h-10 items-center rounded border border-divider bg-paper px-3.5 py-2 text-label-lg font-semibold text-brand-navy hover:bg-row-hover">
               Course outline
@@ -181,11 +185,11 @@ export function CoursesPage() {
       ) : selectedCourses.length === 0 && demoCourses.length === 0 ? (
         <section className="rounded-lg border border-divider bg-paper p-5">
           <h2 className="text-title-md font-bold">No courses selected</h2>
-          <p className="mt-2 text-body-sm text-ink-secondary">Choose courses in Study Preferences. If your institution has no courses published yet, contact support.</p>
-          <div className="mt-4 flex flex-wrap gap-3"><Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">Study Preferences</Link><Link to="/support" className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">Contact support</Link></div>
+          <p className="mt-2 text-body-sm text-ink-secondary">Choose courses in School and courses. If your institution has no courses published yet, contact support.</p>
+          <div className="mt-4 flex flex-wrap gap-3"><Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">School and courses</Link><Link to="/support" className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">Contact support</Link></div>
         </section>
       ) : (
-        <section aria-label={isAnonymous ? "Course grid" : "Enrolled course grid"} className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <section aria-label="Enrolled courses" className={selectedCourses.length === 1 ? 'space-y-4' : 'grid grid-cols-1 items-start gap-4 md:grid-cols-2'}>
           {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} userId={user?.id ?? null} termId={termId} institutionId={profile?.institution_id ?? null} />)}
           {demoCourses.filter(({ code }) => !selectedCourses.some((course) => course.code === code)).map((course) => (
             <Link key={course.code} to={`/courses?preview=${encodeURIComponent(course.code)}`} aria-label={`Open ${course.code} demo course`}
@@ -198,6 +202,13 @@ export function CoursesPage() {
               </span>
             </Link>
           ))}
+
+        </section>
+      )}
+      {!loading && addableCourses.length > 0 && <section aria-label="Add courses" className="rounded-lg border border-divider bg-paper p-4"><h2 className="text-title-md font-bold text-ink-primary">Add a course</h2><p className="mt-1 text-body-sm text-ink-secondary">Available for your department and level, with published study weeks.</p><ul className="mt-3 space-y-2">{addableCourses.map((course) => <li key={course.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-divider p-3"><div><strong className="text-body-sm text-ink-primary">{course.code}</strong><p className="text-label-sm text-ink-secondary">{course.title}</p></div><button type="button" disabled={Boolean(addingCourseId)} onClick={() => void addCourse(course.id)} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white disabled:opacity-60">{addingCourseId === course.id ? 'Adding…' : 'Add course'}</button></li>)}</ul></section>}
+      {!loading && <details className="rounded-lg border border-divider bg-paper p-5">
+        <summary className="font-semibold text-brand-navy">Planned courses and notifications</summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {COMING_SOON_COURSES.filter(({ code }) => !demoCourses.some((course) => course.code === code)
             && !availableCourses.some((course) => course.code === code && publishedCourseIds.includes(course.id))).map((planned) => {
             const catalogCourse = availableCourses.find((course) => course.code === planned.code);
@@ -207,9 +218,8 @@ export function CoursesPage() {
               <div className="border-t border-divider pt-3"><p className="text-label-sm text-ink-muted">Syllabus and Study Hub to follow</p><CourseNotificationButton code={planned.code} className="mt-2" /></div>
             </article>
           );})}
-        </section>
-      )}
-      {!loading && addableCourses.length > 0 && <section aria-label="Add courses" className="rounded-lg border border-divider bg-paper p-4"><h2 className="text-title-md font-bold text-ink-primary">Add a course</h2><p className="mt-1 text-body-sm text-ink-secondary">Available for your department and level, with published study weeks.</p><ul className="mt-3 space-y-2">{addableCourses.map((course) => <li key={course.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-divider p-3"><div><strong className="text-body-sm text-ink-primary">{course.code}</strong><p className="text-label-sm text-ink-secondary">{course.title}</p></div><button type="button" disabled={Boolean(addingCourseId)} onClick={() => void addCourse(course.id)} className="min-h-10 rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white disabled:opacity-60">{addingCourseId === course.id ? 'Adding…' : 'Add course'}</button></li>)}</ul></section>}
+        </div>
+      </details>}
     </div>
   );
 }

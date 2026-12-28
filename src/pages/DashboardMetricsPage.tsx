@@ -11,7 +11,7 @@ import { allocateCourseMinutes, balancedRecommendations } from '../lib/courseBud
 import { setDashboardTutorContext } from '../lib/dashboardTutorContext'
 import { effectiveWeek, studiedProgress, type WeekEvidence } from '../lib/studyMetrics'
 import { loadHistoricalAocEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type ProductStudyPath } from '../lib/studyFlow'
-import { CourseDifficultyRating } from '../components/CourseDifficultyRating'
+
 import { getStudyVersion, subscribeStudyChanged } from '../lib/studyRefresh'
 import { loadStudentWeekState } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
@@ -197,8 +197,8 @@ export function DashboardMetricsPage() {
   else if (loading) owlMessage = 'Finding the best place to start…'
   else if (top) {
     const greeting = isAnonymous || firstName === 'there' ? '' : `Hi ${firstName}. `
-    owlMessage = greeting + owlReason(top, { beforeTerm, confidentMisses: isDemoReview ? confidentDemoMisses : 0 })
-  } else if (courses.length) owlMessage = 'Nothing is waiting for you right now. Well done.'
+    owlMessage = greeting + (isDemoReview && top.input.weekFlagged && top.input.studied && top.input.effectiveWeek === demoSemester.schoolWeek ? "Your class is in Week 6. You studied Week 7 early and flagged it for review. " : "") + owlReason(top, { beforeTerm, confidentMisses: isDemoReview ? confidentDemoMisses : 0 })
+  } else if (courses.length) owlMessage = 'You can revisit a topic or check your understanding with practice.'
 
   const panel = 'rounded-lg border border-divider bg-paper p-4'
   const textLink = 'inline-flex min-h-11 items-center text-body-sm font-semibold text-brand-navy underline underline-offset-4'
@@ -207,7 +207,7 @@ export function DashboardMetricsPage() {
     <div className="mx-auto max-w-[680px] space-y-5 lg:max-w-none">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         <section aria-label="Study recommendation" className={`min-w-0 space-y-3 lg:col-start-1 lg:row-start-1 ${hasRecommendation ? 'short-wide:grid short-wide:grid-cols-[minmax(0,240px)_minmax(0,1fr)] short-wide:items-start short-wide:gap-5 short-wide:space-y-0' : ''}`}>
-          <OwlSays>{owlMessage}</OwlSays>
+          {!hasRecommendation && <OwlSays>{owlMessage}</OwlSays>}
           {error ? (
             <div className={panel}>
               <h1 className="text-headline-lg font-bold">Your plan couldn’t load</h1>
@@ -219,12 +219,12 @@ export function DashboardMetricsPage() {
             </div>
           ) : loading ? <TodaySkeleton /> : top ? (
             <>
-              <TodayCard topic={top} title={top.title} hasExample={top.hasExample} onAnother={recommendations.length > 1 ? () => setShownIndex((index) => (index + 1) % recommendations.length) : undefined} />
+              <TodayCard reason={owlMessage} topic={top} title={top.title} hasExample={top.hasExample} onAnother={recommendations.length > 1 ? () => setShownIndex((index) => (index + 1) % recommendations.length) : undefined} />
               <p className="sr-only" aria-live="polite">Showing {top.courseCode} Week {top.weekNumber}, {top.title}</p>
             </>
           ) : (
             <div className={panel}>
-              <h1 className="text-headline-lg font-bold">{courses.length ? 'You’re all caught up' : 'Pick your courses'}</h1>
+              <h1 className="text-headline-lg font-bold">{courses.length ? 'No outstanding recommendations' : 'Pick your courses'}</h1>
               <Link to={courses.length ? '/courses' : '/onboarding'} className="mt-4 flex min-h-[52px] items-center justify-center rounded bg-brand-navy px-4 text-headline-md font-bold text-on-brand-navy hover:bg-brand-navy-hover">{courses.length ? 'Browse courses' : 'Choose courses'}</Link>
             </div>
           )}
@@ -243,12 +243,12 @@ export function DashboardMetricsPage() {
                 return (
                   <article key={item.code} className={`${panel} min-w-0`}>
                     <h3 className="text-title-md font-bold text-ink-primary">{item.code} <span className="font-normal text-ink-secondary">{course?.title}</span></h3>
-                    <p className="mt-2 text-body-sm text-ink-secondary">{item.studied} of {item.published} weeks studied{schoolWeek ? `, ${item.dueStudied} of the ${item.due} due so far` : ''}</p>
+                    <p className="mt-2 text-body-sm text-ink-secondary">{item.studied} of {item.published} weeks marked studied{schoolWeek ? `, ${item.dueStudied} of the ${item.due} due so far` : ''}</p>
                     {item.answered > 0 && <p className="mt-1 text-body-sm text-ink-secondary">{Math.round(100 * item.correct / item.answered)}% right across {item.answered} practice {item.answered === 1 ? 'question' : 'questions'}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">
                       <Link to={`${coursePath}/study`} className={textLink}>Study Hub</Link>
                       <Link to={`${coursePath}/insights`} className={textLink}>Course insights</Link>
-                      {course && user?.id && profile?.institution_id && termId && <CourseDifficultyRating userId={user.id} termId={termId} institutionId={profile.institution_id} courseId={course.id} courseCode={course.code} />}
+
                     </div>
                   </article>
                 )
@@ -272,7 +272,7 @@ export function DashboardMetricsPage() {
           </div>
           {pathWeeks.length > 0 && <TermPath courseCode={pathWeeks[0]!.courseCode} weeks={pathWeeks.map(({ weekNumber, title, input }) => ({ weekNumber, title, state: weekState(input) }))} />}
           {termId && (
-            <label className="block text-body-sm text-ink-secondary">Choose topics from
+            <label className="block text-body-sm text-ink-secondary">Order topics by
               <select value={studyPath} disabled={savingPath || loading} onChange={(event) => void changeStudyPath(event.target.value as ProductStudyPath)}
                 className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-body-md text-ink-primary disabled:opacity-70 sm:max-w-[300px]">
                 {pathChoices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}

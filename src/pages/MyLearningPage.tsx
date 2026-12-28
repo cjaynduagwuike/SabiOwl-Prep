@@ -20,8 +20,8 @@ type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
 const PRACTICE_MODE_LABELS: Record<AttemptMode, string> = {
   free_sample: "Free Sample Diagnostic",
   full_mock: "Full Timed Mock",
-  weak_spot: "Weak-Spot Drill",
-  trap_ambush: "Trap Ambush Drill",
+  weak_spot: "Topics to revisit",
+  trap_ambush: "Common mistakes",
   topic_drill: "Topic Drill",
   verify_step: "Step Check",
   sample_history: "Sample History",
@@ -295,43 +295,34 @@ export function MyLearningPage() {
         <p className="mt-1 text-body-sm text-ink-secondary">Your courses, practice, and study plan in one place.</p>
       </header>
 
-      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-label="Profile and academic details">
-        <div className="flex min-w-0 flex-wrap items-center gap-4">
-          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border border-divider bg-brand-navy text-title-md font-bold text-on-brand-navy">
-            {avatarUrl ? <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" /> : initials}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Profile & Academic</p>
-            <div className="mt-1 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-primary">
-              <span className="min-w-0 break-words"><span className="text-ink-muted">Institution</span> · {profile?.institution?.name ?? "Not set"}</span>
-              <span className="min-w-0 break-words"><span className="text-ink-muted">Department</span> · {profile?.department?.name ?? "Not set"}</span>
-              <span><span className="text-ink-muted">Level</span> · {profile?.level == null ? "Not set" : `${profile.level}L`}</span>
-              <span><span className="text-ink-muted">Intake cohort</span> · {cohortLabel ?? "Not set"}</span>
-            </div>
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {isAnonymous ? <button type="button" onClick={() => void signOut().then(() => navigate("/login")).catch((cause: unknown) => setAvatarError(cause instanceof Error ? cause.message : "Could not open sign in."))} className="inline-flex min-h-11 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Sign in to sync</button> : <>
-              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
-                <MaterialIcon name="upload" className="text-[16px]" />{uploadingAvatar ? "Uploading…" : "Upload photo"}
-                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingAvatar} onChange={(event) => void handleAvatarUpload(event)} className="sr-only" />
-              </label>
-              {profile?.avatar_url && <button type="button" disabled={uploadingAvatar} onClick={() => void handleRemoveAvatar()} className="inline-flex min-h-10 items-center rounded border border-divider px-3 py-2 text-label-sm font-semibold text-ink-secondary hover:bg-row-hover disabled:opacity-50">Remove</button>}
-            </>}
-          </div>
-        </div>
-        {avatarMessage && <p className="mt-2 text-body-sm text-brand-teal" role="status">{avatarMessage}</p>}
-        {avatarError && <p className="mt-2 text-body-sm text-alert-crimson" role="alert">{avatarError}</p>}
-      </section>
+
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         <div className="min-w-0 space-y-4 lg:col-span-7">
+          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
+            <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent practice</h2>
+            {isAnonymous && (
+              <Link to={demoReviewPath} className="mt-3 block rounded border border-divider bg-paper p-3 text-body-sm font-semibold text-brand-navy hover:bg-row-hover">
+                Demo practice review · MTH 101 Week {demoSemester.reviewWeek} · {demoReviewEvidence.correct}/{demoReviewEvidence.answered}
+              </Link>
+            )}
+            <p className="mt-1 text-body-sm text-ink-secondary">Review your completed attempts and next steps.</p>
+            {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
+            {history.length === 0 && !historyError && !isAnonymous && <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p>}
+            {history.length > 0 && <div className="mt-3 divide-y divide-divider">{history.map((item) => {
+              const course = selectedCourses.find((entry) => entry.id === item.course_id);
+              if (!course) return null;
+              const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Score unavailable";
+              return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-w-0 min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span className="min-w-0"><strong className="block break-words text-ink-primary">{course.code} · {item.assessment_id ? 'School Assessment CBT' : PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><span className="shrink-0 font-semibold text-brand-navy">Review answers →</span></Link>;
+            })}</div>}
+          </section>
           <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="course-progress-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="course-progress-heading" className="text-headline-md font-bold text-ink-primary">Course Progress</h2>
               {selectedCourses.length > 1 && <label className="min-w-0 text-label-sm font-semibold text-ink-secondary">Active course <select value={activeCourse?.id ?? ""} onChange={(event) => handleCourseChange(event.target.value)} className="ml-2 min-h-10 max-w-full rounded border border-divider bg-paper px-2 text-ink-primary">{selectedCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
             </div>
             {courseStatusError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{courseStatusError}</p>}
-            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is selected for this academic context. <Link className="font-semibold text-brand-navy underline" to="/onboarding">Edit Study Preferences</Link> or <Link className="font-semibold text-brand-navy underline" to="/support">contact support</Link> if course data is missing.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
+            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is selected for this academic context. <Link className="font-semibold text-brand-navy underline" to="/onboarding">Edit School and courses</Link> or <Link className="font-semibold text-brand-navy underline" to="/support">contact support</Link> if course data is missing.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
               const status = courseStatuses[course.id];
               const isActive = activeCourse?.id === course.id;
               return <article key={course.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
@@ -345,29 +336,11 @@ export function MyLearningPage() {
               </article>;
             })}</div>}
           </section>
-
-          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
-            <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent Practice History</h2>
-            {isAnonymous && (
-              <Link to={demoReviewPath} className="mt-3 block rounded border border-divider bg-paper p-3 text-body-sm font-semibold text-brand-navy hover:bg-row-hover">
-                Demo practice review · MTH 101 Week {demoSemester.reviewWeek} · {demoReviewEvidence.correct}/{demoReviewEvidence.answered}
-              </Link>
-            )}
-            <p className="mt-1 text-body-sm text-ink-secondary">Review your completed attempts and next steps.</p>
-            {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
-            {history.length === 0 && !historyError && !isAnonymous && <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p>}
-            {history.length > 0 && <div className="mt-3 divide-y divide-divider">{history.map((item) => {
-              const course = selectedCourses.find((entry) => entry.id === item.course_id);
-              if (!course) return null;
-              const score = item.score !== null && item.total ? `${item.score}/${item.total}` : "Score unavailable";
-              return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-w-0 min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span className="min-w-0"><strong className="block break-words text-ink-primary">{course.code} · {item.assessment_id ? 'School Assessment CBT' : PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><span className="shrink-0 font-semibold text-brand-navy">Review →</span></Link>;
-            })}</div>}
-          </section>
         </div>
 
         <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-5" aria-labelledby="study-plan-heading">
-          <h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Study Plan & Preferences</h2>
-          <p className="mt-1 text-body-sm text-ink-secondary">Set weekly hours and allocate time across your courses.</p>
+          <h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Your weekly plan</h2>
+          <p className="mt-1 text-body-sm text-ink-secondary">Set your total for the week, then divide it between courses. Today’s time choice applies to one session only.</p>
           <div className="mt-4 rounded-lg bg-canvas p-3">
             <label htmlFor="global-weekly-budget" className="flex flex-wrap justify-between gap-2 text-label-sm font-semibold text-ink-primary"><span>Weekly study budget</span><strong className="tabular-nums text-brand-navy">{budget.toFixed(1)} hours</strong></label>
             <div className="min-w-0"><StudySlider id="global-weekly-budget" min={1} max={40} step={0.5} value={budget} onChange={setBudgetHours} /></div>
@@ -391,11 +364,41 @@ export function MyLearningPage() {
           <div className="mt-5 border-t border-divider pt-4">
             <h3 className="text-title-md font-bold text-ink-primary">Study preferences</h3>
             <p className="mt-2 text-body-sm text-ink-secondary">Study pace · <span className="font-semibold capitalize text-ink-primary">{profile?.study_pace ?? "Not set"}</span></p>
-            <Link to="/onboarding" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"><MaterialIcon name="tune" className="text-[18px]" />Edit Study Preferences</Link>
+            <Link to="/onboarding" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"><MaterialIcon name="tune" className="text-[18px]" />Edit School and courses</Link>
           </div>
         </section>
       </div>
-
+      <details className="rounded-lg border border-divider bg-paper p-4">
+        <summary className="font-semibold text-brand-navy">Account, photo and academic details</summary>
+      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-label="Profile and academic details">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border border-divider bg-brand-navy text-title-md font-bold text-on-brand-navy">
+            {avatarUrl ? <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" /> : initials}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Profile & Academic</p>
+            <div className="mt-1 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-body-sm text-ink-primary">
+              <span className="min-w-0 break-words"><span className="text-ink-muted">Institution</span> · {profile?.institution?.name ?? "Not set"}</span>
+              <span className="min-w-0 break-words"><span className="text-ink-muted">Department</span> · {profile?.department?.name ?? "Not set"}</span>
+              <span><span className="text-ink-muted">Level</span> · {profile?.level == null ? "Not set" : `${profile.level}L`}</span>
+              <span><span className="text-ink-muted">Intake cohort</span> · {cohortLabel ?? "Not set"}</span>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+            {isAnonymous ? <button type="button" onClick={() => void signOut().then(() => navigate("/login")).catch((cause: unknown) => setAvatarError(cause instanceof Error ? cause.message : "Could not open sign in."))} className="inline-flex min-h-11 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Sign in to sync</button> : <>
+              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded border border-brand-navy bg-paper px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
+                <MaterialIcon name="upload" className="text-[16px]" />{uploadingAvatar ? "Uploading…" : "Upload photo"}
+                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploadingAvatar} onChange={(event) => void handleAvatarUpload(event)} className="sr-only" />
+              </label>
+              {profile?.avatar_url && <button type="button" disabled={uploadingAvatar} onClick={() => void handleRemoveAvatar()} className="inline-flex min-h-10 items-center rounded border border-divider px-3 py-2 text-label-sm font-semibold text-ink-secondary hover:bg-row-hover disabled:opacity-50">Remove</button>}
+            </>}
+          </div>
+        </div>
+        {avatarMessage && <p className="mt-2 text-body-sm text-brand-teal" role="status">{avatarMessage}</p>}
+        {avatarError && <p className="mt-2 text-body-sm text-alert-crimson" role="alert">{avatarError}</p>}
+      </section>
+        <Link to="/onboarding" className="quiet-action">Edit school and courses</Link>
+      </details>
       {error && <div className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3" role="alert"><p className="text-body-sm text-alert-crimson">{error}</p><button type="button" className="mt-2 text-label-sm font-semibold text-alert-crimson underline" onClick={clearError}>Dismiss error</button></div>}
     </div>
   );

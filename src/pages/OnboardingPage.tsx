@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { returnPath } from '../lib/returnPath'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { MaterialIcon } from '../components/MaterialIcon'
 import { useAuth } from '../context/useAuth'
 import { fetchDepartments, fetchEligibleCourses, fetchInstitutions } from '../lib/catalog'
@@ -17,6 +18,9 @@ import type {
   Institution,
 } from '../types/database'
 
+type SetupDraft = { userId: string; firstName:string; institutionId:string; departmentId:string; level:string; cohortId:string; selectedCourseIds:string[]; from?:string }
+let setupDraft: SetupDraft | undefined
+
 const levels: AcademicLevel[] = [100, 200, 300, 400, 500]
 function messageFromError(error: unknown): string {
   return error instanceof Error ? error.message : 'Onboarding could not be saved.'
@@ -25,6 +29,12 @@ function messageFromError(error: unknown): string {
 export function OnboardingPage() {
   const { user, profile, isAnonymous, refreshProfile, error: authError } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [draft] = useState(()=>setupDraft?.userId===user?.id ? setupDraft : undefined)
+  const from = location.state?.from ?? draft?.from
+  function preserveSetup() {
+    if (user) setupDraft={userId:user.id,firstName,institutionId,departmentId,level,cohortId,selectedCourseIds,from}
+  }
   const [institutions, setInstitutions] = useState<Institution[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
   const [cohorts, setCohorts] = useState<IntakeCohortRow[]>([])
@@ -32,23 +42,21 @@ export function OnboardingPage() {
   const [departmentDataFor, setDepartmentDataFor] = useState<string | null>(null)
   const [courseDataFor, setCourseDataFor] = useState<string | null>(null)
   const [firstName, setFirstName] = useState(
-    profile?.first_name ??
+    draft?.firstName ?? profile?.first_name ??
       (typeof user?.user_metadata?.given_name === 'string'
         ? user.user_metadata.given_name
         : typeof user?.user_metadata?.first_name === 'string'
           ? user.user_metadata.first_name
           : profile?.display_name?.split(/\s+/)[0] ?? ''),
   )
-  const [institutionId, setInstitutionId] = useState(profile?.institution_id ?? '')
-  const [departmentId, setDepartmentId] = useState(profile?.department_id ?? '')
+  const [institutionId, setInstitutionId] = useState(draft?.institutionId ?? profile?.institution_id ?? '')
+  const [departmentId, setDepartmentId] = useState(draft?.departmentId ?? profile?.department_id ?? '')
   const [level, setLevel] = useState(
-    profile?.level === null || profile?.level === undefined
-      ? ''
-      : String(profile.level),
+    draft?.level ?? (profile?.level == null ? '' : String(profile.level)),
   )
   const [cohortId, setCohortId] = useState('')
   const [cohortDataFor, setCohortDataFor] = useState<string | null>(null)
-  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([])
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>(draft?.selectedCourseIds ?? [])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -93,7 +101,8 @@ export function OnboardingPage() {
       setCohorts(options)
       setCohortDataFor(institutionId)
       const savedCohort = options.find((item) => item.id === membership?.cohort_id)
-      if (savedCohort) setCohortId(savedCohort.id)
+      if(draft?.institutionId===institutionId && options.some(item=>item.id===draft.cohortId)) setCohortId(draft.cohortId)
+      else if (savedCohort) setCohortId(savedCohort.id)
     })().catch((cohortError: unknown) => {
       if (active) {
         setCohortDataFor(institutionId)
@@ -104,7 +113,7 @@ export function OnboardingPage() {
     return () => {
       active = false
     }
-  }, [institutionId, userId])
+  }, [institutionId, userId, draft])
 
   useEffect(() => {
     let active = true
@@ -279,7 +288,8 @@ export function OnboardingPage() {
       if (!calendar || calendar.weeks.length === 0) throw new Error('Your school calendar is not published yet. Contact support to report missing term or week data.')
       await saveCourseSelection(calendar.term.id, selectedCourseIds, activeCourseId)
       await refreshProfile(user.id)
-      navigate('/dashboard', { replace: true })
+      setupDraft=undefined
+      navigate(returnPath(from), { replace:true })
     } catch (saveError: unknown) {
       setError(messageFromError(saveError))
     } finally {
@@ -291,7 +301,7 @@ export function OnboardingPage() {
     <main className="min-h-screen bg-canvas px-4 py-6 sm:py-8">
       <div className="mx-auto w-full max-w-[420px]">
         <header className="mb-6 flex items-center justify-between gap-3">
-          <Link to="/dashboard" aria-label="SabiOwl Prep Dashboard" className="flex items-center gap-2">
+          <Link to="/dashboard" aria-label="SabiOwl Prep Today" className="flex items-center gap-2">
             <img
               src="/sabiowl-mark.svg"
               alt="SabiOwl Prep"
@@ -309,10 +319,10 @@ export function OnboardingPage() {
         <section className="border-b border-divider pb-5">
           <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
             <MaterialIcon name="tune" className="text-[17px]" />
-            Your study context
+            01 · Where you study
           </p>
-          <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-            Choose your courses
+          <h1 className="book-title display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
+            School and courses
           </h1>
           <p className="mt-2 text-body-md text-ink-secondary">
             Tell us where you study so we can show your courses and recommend a topic.
@@ -398,30 +408,6 @@ export function OnboardingPage() {
             </select>
           </div>
 
-          <div>
-            <label htmlFor="intake-cohort" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
-              Intake cohort
-            </label>
-            <select
-              id="intake-cohort"
-              value={cohortId}
-              disabled={!institutionId || cohortLoading || cohorts.length === 0}
-              onChange={(event) => setCohortId(event.target.value)}
-              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
-            >
-              <option value="">
-                {cohortLoading ? 'Loading intake cohorts…' : cohorts.length ? 'Select intake cohort (optional)' : 'No intake cohorts available'}
-              </option>
-              {cohorts.map((cohort) => (
-                <option key={cohort.id} value={cohort.id}>
-                  {cohort.cohort_label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-body-sm text-ink-secondary">Choose when you entered the school (January, May, or September). Your academic level is selected separately.</p>
-            {institutionId && <Link to={`/cohort-request?institution_id=${encodeURIComponent(institutionId)}`} className="mt-1 inline-block text-body-sm font-semibold text-brand-navy underline">Can’t find your cohort?</Link>}
-          </div>
-
           <fieldset>
             <legend className="mb-2 text-label-sm font-semibold text-ink-secondary">
               Academic level
@@ -444,21 +430,44 @@ export function OnboardingPage() {
               ))}
             </div>
           </fieldset>
+          <div>
+            <label htmlFor="intake-cohort" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
+              Intake cohort (optional)
+            </label>
+            <select
+              id="intake-cohort"
+              value={cohortId}
+              disabled={!institutionId || cohortLoading || cohorts.length === 0}
+              onChange={(event) => setCohortId(event.target.value)}
+              className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
+            >
+              <option value="">
+                {cohortLoading ? 'Loading intake cohorts…' : cohorts.length ? 'Select intake cohort (optional)' : 'No intake cohorts available'}
+              </option>
+              {cohorts.map((cohort) => (
+                <option key={cohort.id} value={cohort.id}>
+                  {cohort.cohort_label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-body-sm text-ink-secondary">Choose when you entered the school (January, May, or September). Your academic level is selected separately.</p>
+            {institutionId && <Link onClick={preserveSetup} to={`/cohort-request?institution_id=${encodeURIComponent(institutionId)}`} className="mt-1 inline-block text-body-sm font-semibold text-brand-navy underline">Can’t find your cohort?</Link>}
+          </div>
 
           <fieldset>
             <legend className="mb-1.5 text-label-sm font-semibold text-ink-secondary">
-              Courses for this account
+              02 · Choose your courses
             </legend>
             <p className="mb-2 text-body-sm text-ink-muted">
-              Select the courses you want on your dashboard.
+              {selectedCourseIds.length} selected · {visibleCourses.filter(c=>selectedCourseIds.includes(c.id)).reduce((total,c)=>total+(c.credit_units ?? 0),0)} credits
             </p>
             {courseLoading ? (
               <p className="text-body-sm text-ink-secondary" role="status">
                 Loading eligible courses…
               </p>
-            ) : visibleCourses.length === 0 ? (
+            ) : error && !visibleCourses.length ? <p role="status">Check the details below and try again.</p> : visibleCourses.length === 0 ? (
               <p className="border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
-                No courses are published for this academic context. <Link className="font-semibold text-brand-navy underline" to="/support">Contact support</Link> with your institution and department.
+                No courses are published for this academic context. <Link className="font-semibold text-brand-navy underline" onClick={preserveSetup} to="/support">Contact support</Link> with your institution and department.
               </p>
             ) : (
               <div className="space-y-2">
@@ -485,6 +494,7 @@ export function OnboardingPage() {
             )}
           </fieldset>
 
+          {selectedCourseIds.length > 0 && <p className="note text-body-sm">Your plan will use {visibleCourses.filter(c=>selectedCourseIds.includes(c.id)).map(c=>c.code).join(', ')}. We’ll use your class calendar and any practice evidence to suggest where to start.{profile?.department_id && ' Saving replaces your current course selection.'}</p>}
           {(error || authError) && (
             <p
               className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson"
@@ -499,7 +509,7 @@ export function OnboardingPage() {
             disabled={saving || catalogLoading || departmentLoading || courseLoading}
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded bg-brand-navy px-4 py-3 text-label-lg font-semibold text-on-brand-navy transition-colors duration-state-change hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {saving ? 'Saving preferences…' : 'Open my dashboard'}
+            {saving ? 'Saving preferences…' : 'See my recommendation'}
             {!saving && <MaterialIcon name="arrow_forward" />}
           </button>
         </form>

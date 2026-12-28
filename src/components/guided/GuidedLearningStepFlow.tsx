@@ -248,9 +248,9 @@ export function GuidedLearningStepFlow({
       <p className="mt-1">A pin is recorded only if you confirm.</p>
       <div className="mt-2 flex gap-3"><button type="button" disabled={pinBusy} onClick={() => void pinStumble(suggestedPinReason)} className="min-h-10 rounded bg-brand-navy px-3 font-semibold text-white">Confirm pin</button><button type="button" onClick={() => setSuggestedPinReason(null)} className="min-h-10 font-semibold text-brand-navy underline">Dismiss</button></div>
     </div>}
-    <div className="overflow-x-auto rounded border border-divider bg-canvas p-3 text-center"><MathText text={step.expression_latex} block /></div>
+    <div className="overflow-x-auto rounded-lg border border-divider bg-canvas p-5 text-center text-lg"><MathText text={step.expression_latex} block /></div>
     {step.chalk_prompt && <p className="text-body-sm font-semibold text-ink-primary"><MathText text={step.chalk_prompt} /></p>}
-    {(!needsCheckpoint || passed || (showExplanation && checkStatus === null)) && <p className="text-body-sm text-ink-secondary"><MathText text={step.explanation_text} /></p>}
+    {(!needsCheckpoint || passed || (showExplanation && checkStatus === null)) && <p className="lesson-copy text-ink-secondary"><strong className="eyebrow mb-2 block">Why this works</strong><MathText text={step.explanation_text} /></p>}
     {needsCheckpoint && !showExplanation && !passed && checkStatus === null && <button type="button" onClick={() => setShowExplanation(true)} className="min-h-11 text-label-sm font-semibold text-brand-navy underline">Show reviewed explanation</button>}
     {(step.trap_note || approvedNote || localSessionPreviewNote) && <details className="rounded border border-divider bg-canvas p-3 text-body-sm"><summary className="cursor-pointer font-semibold text-brand-navy">More help for this step{approvedNote ? ' · reviewed note available' : ''}</summary><div className="mt-3 space-y-3">
       {step.trap_note && <p className="border-l-[3px] border-accent-amber bg-accent-amber-bg p-3 text-accent-amber"><strong>Common trap: </strong><MathText text={step.trap_note} /></p>}
@@ -258,7 +258,7 @@ export function GuidedLearningStepFlow({
       {localSessionPreviewNote && <div className="border-l-[3px] border-ink-muted bg-canvas p-3 text-ink-secondary"><p className="mb-1 font-bold">Unpublished Demo Preview (Local Session Only)</p><MathText text={localSessionPreviewNote} /></div>}
     </div></details>}
     {needsCheckpoint && <div className="space-y-3 border-t border-divider pt-3">
-      <div><h3 className="text-body-sm font-bold text-brand-navy">Explain It Back</h3><p className="text-label-sm text-ink-muted">Describe this move in your own words. {feedbackEnabled ? 'Your answer and this reviewed step are sent to Google for feedback; ' : 'Compare with the reviewed explanation; '}a fresh question checks your answer separately.</p></div>
+      <div><h3 className="text-body-sm font-bold text-brand-navy">Explain it in your own words</h3><p className="text-label-sm text-ink-muted">Describe this move in your own words. {feedbackEnabled ? 'Your answer and this reviewed step are sent to Google for feedback; ' : 'Compare with the reviewed explanation; '}a fresh question checks your answer separately.</p></div>
       {passed ? <p className="text-body-sm font-semibold text-brand-teal">Fresh question passed · this step is verified.</p> : <>
         <label className="block text-label-sm font-semibold text-ink-primary">Your reasoning
           <textarea rows={3} value={reflection} disabled={checkStatus !== null} onChange={(event) => { setReflection(event.target.value); onDraftChange?.(event.target.value); }}

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { MaterialIcon } from "../MaterialIcon";
 import type { AttemptMode } from "../../lib/rpc";
@@ -31,8 +32,8 @@ const FULL_MOCK_MIN_QUESTIONS = 60;
 const MODE_LABELS: Record<AttemptMode | "sample_history", string> = {
   free_sample: "Free Sample Diagnostic",
   full_mock: "Full Timed Mock",
-  weak_spot: "Weak-Spot Drill",
-  trap_ambush: "Trap Ambush Drill",
+  weak_spot: "Topics to revisit",
+  trap_ambush: "Common mistakes",
   topic_drill: "Topic Drill",
   sample_history: "Sample History",
 };
@@ -75,9 +76,7 @@ export function ModeSelector({
     0,
     FULL_MOCK_MIN_QUESTIONS - (publishedQuestionCount ?? 0),
   );
-  const fullMockProgressPct = Math.round(
-    (fullMockCurrentCount / FULL_MOCK_MIN_QUESTIONS) * 100,
-  );
+
   const hasNoPublishedQuestions = publishedQuestionCount === 0;
   const hasNoWeakSpots = weakSpotCount === 0;
 
@@ -98,7 +97,7 @@ export function ModeSelector({
       badge: "10 Qs · 15 min",
       meta: "Randomized starter diagnostic",
       description:
-        "Quick baseline check across free-sample items with per-question confidence calibration.",
+        "Try a few questions and mark how sure you feel about each answer.",
       icon: "quiz",
       disabled: startingMode !== null || hasNoPublishedQuestions,
       disabledReason: hasNoPublishedQuestions
@@ -121,14 +120,14 @@ export function ModeSelector({
       disabled: startingMode !== null || !isFullMockUnlocked,
       disabledReason: isFullMockUnlocked
         ? undefined
-        : `Requires at least ${FULL_MOCK_MIN_QUESTIONS} published non-verify questions for ${courseCode}.`,
+        : `Requires at least ${FULL_MOCK_MIN_QUESTIONS} eligible questions for ${courseCode}.`,
       accentClass: isFullMockUnlocked
         ? "border-l-brand-navy"
         : "border-l-border-strong",
     },
     {
       mode: "weak_spot",
-      title: "Weak-Spot Drill",
+      title: "Topics to revisit",
       badge: "Up to 60 Qs",
       meta: hasNoWeakSpots
         ? "No missed or blank items yet"
@@ -140,7 +139,7 @@ export function ModeSelector({
       icon: "target",
       disabled: startingMode !== null || hasNoWeakSpots,
       disabledReason: hasNoWeakSpots
-        ? "Complete a Free Sample Diagnostic or Trap Ambush Drill with missed or blank items to unlock Weak-Spot Drill."
+        ? "Missed or unanswered questions from practice appear here."
         : undefined,
       accentClass: hasNoWeakSpots
         ? "border-l-border-strong"
@@ -148,9 +147,9 @@ export function ModeSelector({
     },
     {
       mode: "trap_ambush",
-      title: "Trap Ambush Drill",
-      badge: "5 Qs · High Risk",
-      meta: "Skipped weeks & high miss-rate traps",
+      title: "Common mistakes",
+      badge: "5 questions",
+      meta: "Review overlooked ideas",
       description:
         "Short practice drill. Review the attempt results to decide what to revisit.",
       icon: "warning",
@@ -163,21 +162,33 @@ export function ModeSelector({
   ];
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+    <div className={recentAttempts.length ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]' : ''}>
       <section aria-label="Practice modes" className="min-w-0 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-headline-md font-bold text-ink-primary">
-            Select Practice Mode
+            Choose how to practise
           </h2>
           {publishedQuestionCount !== null && (
             <span className="font-mono text-mono-sm text-ink-muted">
-              Bank: {publishedQuestionCount} published
+              {publishedQuestionCount} published questions
             </span>
           )}
         </div>
 
-        <div className="grid items-stretch gap-3 sm:grid-cols-2">
-          {modes.map((item) => {
+        {hasNoPublishedQuestions && <p className="note">No questions are available for this course yet. <Link className="font-bold underline" to={'/course/'+encodeURIComponent(courseCode)+'/study'}>Review course material</Link></p>}
+        {!hasNoPublishedQuestions && <>
+        <div className="flex flex-wrap items-end gap-3 rounded-[6px] border border-divider bg-paper p-3" aria-label="Practice by week">
+          <label htmlFor="topic-drill-week" className="min-w-[190px] flex-1 text-label-sm font-semibold text-ink-primary">Practice by week
+            <select id="topic-drill-week" value={topicWeek?.week_number ?? ""} onChange={(event) => setSelectedWeek(Number(event.target.value))} disabled={topicWeeks.length === 0} className="mt-1 block min-h-10 w-full rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary disabled:opacity-50">
+              {topicWeeks.length === 0 && <option value="">No published weeks yet</option>}
+              {topicWeeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}: {week.title}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={() => topicWeek && onStartTopicDrill(topicWeek.week_number)} disabled={!topicWeek || startingMode !== null} className="min-h-10 rounded bg-brand-navy px-4 text-label-sm font-semibold text-white hover:bg-brand-navy-hover disabled:opacity-50">Start topic practice →</button>
+          <p className="w-full text-label-sm text-ink-muted">Up to 5 questions from your selected week.</p>
+        </div>
+        <div className="grid items-stretch gap-4 sm:grid-cols-2">
+          {modes.filter(item => !item.disabledReason).map((item) => {
             const isStarting = startingMode === item.mode;
             return (
               <div
@@ -190,12 +201,7 @@ export function ModeSelector({
                       <MaterialIcon name={item.icon} className="text-[16px]" />
                       {item.badge}
                     </span>
-                    {item.mode === "full_mock" && !isFullMockUnlocked && (
-                      <span className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-canvas px-2 py-0.5 text-label-sm font-semibold text-ink-muted">
-                        <MaterialIcon name="lock" className="text-[13px]" />
-                        Gated
-                      </span>
-                    )}
+
                   </div>
 
                   <h3 className="mt-2 text-title-md font-semibold text-ink-primary">
@@ -207,40 +213,7 @@ export function ModeSelector({
                   <p className="mt-2 text-body-sm text-ink-secondary">
                     {item.description}
                   </p>
-                  {item.mode === "full_mock" && !isFullMockUnlocked && (
-                    <div className="mt-3 space-y-1.5 rounded-[4px] border border-divider bg-canvas p-2.5">
-                      <div className="flex items-center justify-between text-label-sm">
-                        <span className="font-semibold text-ink-secondary">
-                          {publishedQuestionCount === null
-                            ? "Checking question bank…"
-                            : `${fullMockQuestionsRemaining} more question${fullMockQuestionsRemaining === 1 ? "" : "s"} to unlock`}
-                        </span>
-                        <span className="font-mono text-mono-sm tabular-nums text-ink-muted">
-                          {publishedQuestionCount === null
-                            ? `…/${FULL_MOCK_MIN_QUESTIONS}`
-                            : `${fullMockCurrentCount}/${FULL_MOCK_MIN_QUESTIONS}`}
-                        </span>
-                      </div>
-                      <div
-                        className="h-2 w-full overflow-hidden rounded-full border border-divider bg-paper"
-                        role="progressbar"
-                        aria-label="Full Timed Mock unlock progress"
-                        aria-valuenow={fullMockCurrentCount}
-                        aria-valuemin={0}
-                        aria-valuemax={FULL_MOCK_MIN_QUESTIONS}
-                      >
-                        <div
-                          className="h-full bg-brand-navy transition-all duration-300"
-                          style={{ width: `${fullMockProgressPct}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                  {item.disabledReason && (
-                    <p className="mt-2 rounded-[4px] border border-divider bg-canvas px-2.5 py-1.5 text-body-sm text-ink-muted">
-                      {item.disabledReason}
-                    </p>
-                  )}
+
                 </div>
 
                 <button
@@ -262,16 +235,8 @@ export function ModeSelector({
             );
           })}
         </div>
-        <div className="flex flex-wrap items-end gap-3 rounded-[6px] border border-divider bg-paper p-3" aria-label="Quick Topic Drill">
-          <label htmlFor="topic-drill-week" className="min-w-[190px] flex-1 text-label-sm font-semibold text-ink-primary">Quick Topic Drill
-            <select id="topic-drill-week" value={topicWeek?.week_number ?? ""} onChange={(event) => setSelectedWeek(Number(event.target.value))} disabled={topicWeeks.length === 0} className="mt-1 block min-h-10 w-full rounded border border-divider bg-paper px-3 text-body-sm text-ink-primary disabled:opacity-50">
-              {topicWeeks.length === 0 && <option value="">No published weeks yet</option>}
-              {topicWeeks.map((week) => <option key={week.week_number} value={week.week_number}>Week {week.week_number}: {week.title}</option>)}
-            </select>
-          </label>
-          <button type="button" onClick={() => topicWeek && onStartTopicDrill(topicWeek.week_number)} disabled={!topicWeek || startingMode !== null} className="min-h-10 rounded bg-brand-navy px-4 text-label-sm font-semibold text-white hover:bg-brand-navy-hover disabled:opacity-50">Start Topic Drill →</button>
-          <p className="w-full text-label-sm text-ink-muted">Up to 5 questions from your selected week.</p>
-        </div>
+        </>}
+        {modes.some(item=>item.disabledReason) && <details className="rounded-lg border border-divider bg-paper p-4"><summary className="font-semibold text-brand-navy">Other practice options</summary>{modes.filter(item=>item.disabledReason).map(item=><p className="mt-3 border-t border-divider pt-3 text-body-sm" key={item.mode}><strong>{item.title} · Unavailable</strong><br/>{item.disabledReason}</p>)}</details>}
       </section>
 
       {recentAttempts.length > 0 && (

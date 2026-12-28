@@ -27,8 +27,8 @@ const OPTION_KEYS: readonly OptionKey[] = ["A", "B", "C", "D"];
 const MODE_TITLES: Record<AttemptMode, string> = {
   free_sample: "Free Sample Diagnostic",
   full_mock: "Full Timed Mock",
-  weak_spot: "Weak-Spot Drill",
-  trap_ambush: "Trap Ambush Drill",
+  weak_spot: "Topics to revisit",
+  trap_ambush: "Common mistakes",
   topic_drill: "Topic Drill",
 };
 
@@ -57,6 +57,7 @@ export function CbtRunner({
     Record<string, ConfidenceLevel>
   >({});
   const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
+  const [pendingSaves, setPendingSaves] = useState(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [validationMessage, setValidationMessage] = useState<string | null>(
     null,
@@ -113,6 +114,7 @@ export function CbtRunner({
     setSaveError(null);
     const isGuessing =
       confidence === undefined ? null : confidence === "guessing";
+    setPendingSaves(count => count + 1);
     void rpcSaveAnswer(
       attempt.attempt_id,
       questionId,
@@ -125,7 +127,7 @@ export function CbtRunner({
           ? err.message
           : "Could not save response to server.",
       );
-    });
+    }).finally(() => setPendingSaves(count => count - 1));
   };
 
   const handleSelectOption = (key: OptionKey) => {
@@ -157,6 +159,7 @@ export function CbtRunner({
   const handleToggleFlag = () => {
     if (!currentQuestion || submitting) return;
     const nextFlagged = !flaggedIds[currentQuestion.id];
+    setConfirmIncompleteSubmit(false);
     setFlaggedIds((prev) => ({ ...prev, [currentQuestion.id]: nextFlagged }));
     persistSelection(
       currentQuestion.id,
@@ -203,13 +206,9 @@ export function CbtRunner({
       return;
     }
 
-    if (completedCount < questions.length && !confirmIncompleteSubmit) {
-      setConfirmIncompleteSubmit(true);
-      return;
-    }
-
     setValidationMessage(null);
-    onSubmit(attempt.attempt_id);
+    setConfirmIncompleteSubmit(true);
+    requestAnimationFrame(() => document.getElementById('grade-review')?.focus());
   };
 
   if (!currentQuestion) {
@@ -246,11 +245,11 @@ export function CbtRunner({
           {assessmentName && <p className="text-label-sm text-ink-secondary">{questions.length} scoped questions · {attempt.duration_minutes ?? 30} minute timer{attempt.review_question_count ? ` · Actual mix: ${attempt.primary_question_count} primary, ${attempt.review_question_count} review` : ''}</p>}
           <p className="font-mono text-mono-sm text-ink-secondary">
             Question {currentIndex + 1} of {questions.length} ·{" "}
-            {completedCount}/{questions.length} calibrated
+            {completedCount}/{questions.length} complete
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button type="button" aria-pressed={focusView} onClick={() => setFocusView((current) => !current)} className="rounded border border-divider px-2.5 py-1 text-label-sm font-semibold text-brand-navy hover:bg-row-hover">
             {focusView ? "Show navigator" : "Focus view"}
           </button>
@@ -269,7 +268,7 @@ export function CbtRunner({
           ) : (
             <span className="inline-flex items-center gap-1 rounded-[4px] border border-divider bg-canvas px-2.5 py-1 text-label-sm font-semibold text-ink-secondary">
               <MaterialIcon name="all_inclusive" className="text-[14px]" />
-              Untimed Drill
+              Untimed practice
             </span>
           )}
           <button
@@ -283,8 +282,10 @@ export function CbtRunner({
         </div>
       </div>
 
-      {/* Main Question Card */}
-      <section className="space-y-3 rounded-[6px] border border-divider border-l-[3px] border-l-brand-navy bg-paper p-3">
+      <p role="status" className="text-body-sm text-ink-secondary">
+        {pendingSaves ? 'Saving response…' : saveError ? 'Check the save error below.' : 'Choose an answer and mark how sure you feel.'}
+      </p>
+      <section className="space-y-3 rounded-lg border border-divider bg-paper p-5 sm:p-8">
         <div className="flex items-center justify-between gap-2 border-b border-divider pb-2">
           <span className="inline-flex items-center rounded-[4px] border border-badge-border bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">
             Week {currentQuestion.week_number}
@@ -303,7 +304,7 @@ export function CbtRunner({
           </button>
         </div>
 
-        <div className="rounded-[4px] border border-divider bg-canvas p-3 text-body-md text-ink-primary">
+        <div className="lesson-copy rounded-lg bg-canvas p-5 text-ink-primary">
           <MathText text={currentQuestion.stem} />
         </div>
 
@@ -341,7 +342,7 @@ export function CbtRunner({
             <p className="text-label-lg font-semibold text-ink-primary">
               How sure are you about this answer?{" "}
               <span className="text-label-sm font-normal text-ink-muted">
-                (Required for every item)
+                (Required for answered items)
               </span>
             </p>
             {!selectedConfidence && (
@@ -392,17 +393,18 @@ export function CbtRunner({
         </p>
       )}
       {confirmIncompleteSubmit && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
+        <div id="grade-review" tabIndex={-1} role="group" aria-label="Check before grading" className="flex flex-wrap items-center justify-between gap-3 border-l-[3px] border-l-accent-amber bg-accent-amber-bg p-3 text-body-sm text-accent-amber">
           <span>
-            {completedCount} of {questions.length} items have both answer and
-            confidence. Unanswered items will be graded as wrong.
+            {completedCount} of {questions.length} complete · {questions.filter(q => flaggedIds[q.id]).length} flagged · {questions.filter(q=>!answers[q.id]).length} unanswered.
+            Blank answers count as incorrect. Check any flagged items before grading.
           </span>
+          <button type="button" className="quiet-action" onClick={()=>setConfirmIncompleteSubmit(false)}>Keep reviewing</button>
           <button
             type="button"
-            onClick={() => onSubmit(attempt.attempt_id)}
-            className="rounded-[4px] bg-brand-navy px-3 py-1.5 text-label-sm font-semibold text-on-brand-navy hover:bg-brand-navy-hover"
+            disabled={submitting || pendingSaves > 0} onClick={() => onSubmit(attempt.attempt_id)}
+            className="min-h-11 rounded bg-brand-navy px-4 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover"
           >
-            Confirm Submit
+            {submitting ? "Grading…" : pendingSaves ? "Saving…" : "Submit for grading"}
           </button>
         </div>
       )}
@@ -416,7 +418,7 @@ export function CbtRunner({
       )}
 
       {/* Navigation & Submit Controls */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           disabled={currentIndex === 0 || submitting}
@@ -439,7 +441,7 @@ export function CbtRunner({
             Next
             <MaterialIcon name="arrow_forward" className="text-[15px]" />
           </button>
-        ) : (
+        ) : !confirmIncompleteSubmit ? (
           <button
             type="button"
             disabled={submitting}
@@ -447,25 +449,27 @@ export function CbtRunner({
             className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] bg-brand-navy px-3.5 py-1.5 text-label-sm font-semibold text-on-brand-navy transition-colors hover:bg-brand-navy-hover disabled:opacity-60"
           >
             <MaterialIcon name="check_circle" className="text-[15px]" />
-            {submitting ? "Grading…" : "Submit Attempt"}
+            {submitting ? "Grading…" : "Review before grading"}
           </button>
-        )}
+        ) : null}
       </div>
 
-      {/* Clickable Numbered Jump Grid */}
+      <p className="text-body-sm text-ink-secondary">Confidence helps you find answers to revisit.{questions.some(q => answers[q.id] && !confidences[q.id]) && ' Missing confidence choices · '+questions.filter(q => answers[q.id] && !confidences[q.id]).length}</p>
       {!focusView && <section className="rounded-[6px] border border-divider bg-paper p-3.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-label-sm font-semibold uppercase tracking-wide text-ink-muted">
             Question Navigator
           </p>
+          {currentIndex < questions.length - 1 && !confirmIncompleteSubmit && (
           <button
             type="button"
             disabled={submitting}
             onClick={handleManualSubmit}
             className="text-label-sm font-semibold text-brand-navy hover:underline disabled:opacity-50"
           >
-            {submitting ? "Grading…" : "Finish & Grade"}
+            {submitting ? "Grading…" : "Review before grading"}
           </button>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-1.5">

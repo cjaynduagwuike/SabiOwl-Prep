@@ -37,11 +37,12 @@ export function AssessmentPracticeOptions({ courseId, institutionId, demo = fals
     return () => { cancelled = true }
   }, [courseId, institutionId, demo])
 
+  if (!loading && !error && !options.length) return <p className="text-body-sm text-ink-secondary">No school assessments are listed for this course yet.</p>
   return <section className="space-y-3" aria-label="School assessment practice">
     <div><h2 className="text-headline-md font-bold text-ink-primary">School assessment practice</h2><p className="mt-1 text-body-sm text-ink-secondary">Each CBT draws only from the listed weeks. Results describe that attempt, not your readiness.</p></div>
     {loading && <p role="status" className="text-body-sm text-ink-muted">Checking assessment scope and question bank…</p>}
     {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
-    {!loading && !error && options.length === 0 && <p className="text-body-sm text-ink-muted">No school assessment scope is configured for this course.</p>}
+
     <div className="grid gap-3 md:grid-cols-2">{options.map(({ assessment, scope, bank }) => <article key={assessment.id} className="rounded-lg border border-divider bg-paper p-4">
       <h3 className="text-title-md font-bold text-ink-primary">{assessment.name}</h3>
       <p className="mt-1 text-body-sm text-ink-secondary">Weeks covered: {scope.map((row) => row.week_number).join(', ')} · {assessment.duration_minutes} minute timer</p>
