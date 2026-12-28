@@ -133,9 +133,14 @@ export function LoginPage() {
       <aside><p className="rubric">SabiOwl Prep</p><h2>One topic.<br/><em>One step at a time.</em></h2>
         <img src="/observatory.svg" alt="" />
       </aside>
-      <div className="mx-auto flex w-full max-w-[470px] flex-col justify-center px-5 py-6">
-        <Link to="/" className="mb-4 inline-flex min-h-10 items-center gap-1 self-start text-label-sm font-semibold text-brand-navy hover:underline"><MaterialIcon name="arrow_back" className="text-[17px]" />Home</Link>
-        <div className="my-5 flex items-center justify-center gap-3"><img src="/sabiowl-mark.svg" alt="" className="h-14 w-14"/><h1 className="text-2xl font-bold text-brand-navy">SabiOwl <span className="text-brand-teal">Prep</span></h1></div>
+      <div className="mx-auto flex w-full min-w-0 max-w-[470px] flex-col justify-center px-3 py-3 sm:px-5 sm:py-6">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
+          <Link to="/" className="inline-flex min-h-11 items-center gap-1 text-label-sm font-semibold text-brand-navy hover:underline"><MaterialIcon name="arrow_back" className="text-[17px]" />Home</Link>
+          <h1 className="flex items-center gap-2 text-brand-navy">
+            <img src="/sabiowl-mark.svg" alt="" className="size-10 sm:size-12"/>
+            <span>SabiOwl <span className="text-brand-teal">Prep</span></span>
+          </h1>
+        </header>
 
         <section className="space-y-4 rounded-lg border border-divider bg-paper p-4 sm:p-6" aria-labelledby="auth-heading">
           <div><h2 id="auth-heading" className="text-3xl font-bold text-ink-primary">{mode === 'sign_up' ? 'Create your study account' : 'Welcome back'}</h2><p className="mt-1 text-body-sm text-ink-secondary">{mode === 'sign_up' ? 'Save your courses and build a study plan around your week.' : 'Continue to your courses, practice, and learning plan.'}</p></div>

@@ -18,7 +18,7 @@ function CourseObservation({id, code}: {id:string; code:string}) {
     }).catch(()=>{if(active)setSummary('Practice summary unavailable.')})
     return ()=>{active=false}
   },[user,id,code,isAnonymous])
-  return <p className="note mt-4 text-body-sm">{summary}</p>
+  return <p className="note text-body-sm">{summary}</p>
 }
 import { MaterialIcon } from "../components/MaterialIcon";
 import { useCourses } from "../context/useCourses";
@@ -43,17 +43,17 @@ export function InsightsCoursesPage() {
       ) : (
         <section aria-label="Courses with insights" className="grid gap-4">
           {selectedCourses.map((course) => (
-            <article key={course.id} className={`flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-5 ${activeCourse?.id === course.id ? "border-l-[3px] border-l-brand-navy" : ""}`}>
+            <article key={course.id} className="insight-course flex min-w-0 flex-col gap-4 border border-divider" data-active={activeCourse?.id === course.id}>
               <div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex min-h-6 flex-wrap items-center gap-2">
                   <span className="text-label-sm font-bold text-brand-navy">{course.code}</span>
                   {activeCourse?.id === course.id && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active course</span>}
                 </div>
                 <h2 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h2>
-                <CourseObservation id={course.id} code={course.code} />
               </div>
+              <CourseObservation id={course.id} code={course.code} />
               <div className="border-t border-divider pt-3">
-                <Link to={`/course/${encodeURIComponent(course.code)}/insights`} className="action">
+                <Link to={`/course/${encodeURIComponent(course.code)}/insights`} className="action" aria-label={`View insights for ${course.code}`}>
                   View insights <MaterialIcon name="arrow_forward" className="text-[17px]" />
                 </Link>
               </div>
