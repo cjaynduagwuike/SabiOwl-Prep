@@ -288,6 +288,7 @@ export type BlueprintWeekRow = {
 export type DifficultyRatingRow = {
   id: string;
   user_id: string | null;
+  term_id: string;
   course_id: string;
   week_number: number;
   rating: number;
@@ -337,6 +338,7 @@ export type ChalkCheckRow = {
 export type AttemptRow = {
   id: string;
   user_id: string;
+  term_id: string;
   course_id: string;
   chalk_check_id: string | null;
   mode: AttemptMode;
@@ -427,6 +429,38 @@ export type Database = {
     Views: Record<string, never>;
     Functions: {
       get_course_difficulty_summary: {
+        Args: { p_course_id: string; p_term_id: string };
+        Returns: Json;
+      };
+      start_attempt: {
+        Args: { p_course_id: string; p_mode: AttemptMode; p_term_id: string };
+        Returns: Json;
+      };
+      start_assessment_attempt: {
+        Args: { p_assessment_id: string; p_course_id: string; p_term_id: string; p_question_count: number };
+        Returns: Json;
+      };
+      start_topic_drill: {
+        Args: { p_course_id: string; p_week_number: number; p_term_id: string };
+        Returns: Json;
+      };
+      start_weak_spot_item: {
+        Args: { p_course_id: string; p_question_id: string; p_term_id: string };
+        Returns: Json;
+      };
+      start_verify_step: {
+        Args: { p_chalk_check_id: string; p_term_id: string; p_retry_new?: boolean };
+        Returns: Json;
+      };
+      submit_difficulty_rating: {
+        Args: { p_course_id: string; p_week_number: number; p_rating: number; p_term_id: string };
+        Returns: Json;
+      };
+      get_course_intelligence: {
+        Args: { p_course_id: string; p_term_id: string };
+        Returns: Json;
+      };
+      get_course_insight_samples: {
         Args: { p_course_id: string; p_term_id: string };
         Returns: Json;
       };

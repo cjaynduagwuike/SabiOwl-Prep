@@ -4,20 +4,24 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../context/useAuth'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
 import { demoSemester } from '../lib/demoSemester'
+import { fetchSchoolCalendar } from '../lib/academicCalendar'
 
 function CourseObservation({id, code}: {id:string; code:string}) {
-  const {user,isAnonymous} = useAuth()
+  const {user,profile,isAnonymous} = useAuth()
   const [summary,setSummary] = useState('Checking practice history…')
   useEffect(()=>{
-    if (!user) return
+    if (!user || !profile?.institution_id) return
     let active=true
-    loadPracticeEvidence(user.id,id,{includeDemoReview:isAnonymous && code===demoSemester.courseCode}).then(rows=>{
+    void fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }).then(async calendar => {
+      if (!calendar) throw new Error('School calendar unavailable')
+      return loadPracticeEvidence(user.id,id,calendar.term.id,{includeDemoReview:isAnonymous && code===demoSemester.courseCode})
+    }).then(rows=>{
       if (!active) return
       const totals = Object.values(rows).reduce((sum,row)=>({correct:sum.correct+row.correct,count:sum.count+row.distinctQuestions}),{correct:0,count:0})
       setSummary(totals.count ? totals.correct+' correct across '+totals.count+' different questions' : 'No graded answers yet. Start with your class week.')
     }).catch(()=>{if(active)setSummary('Practice summary unavailable.')})
     return ()=>{active=false}
-  },[user,id,code,isAnonymous])
+  },[user,profile?.institution_id,id,code,isAnonymous])
   return <p className="note text-body-sm">{summary}</p>
 }
 import { MaterialIcon } from "../components/MaterialIcon";

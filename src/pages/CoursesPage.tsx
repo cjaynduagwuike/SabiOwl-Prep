@@ -129,7 +129,7 @@ export function CoursesPage() {
       return Promise.all(selectedCourses.map(async (course) => {
         const [weeks, evidence] = await Promise.all([
           supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
-          loadPracticeEvidence(user.id, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
+          loadPracticeEvidence(user.id, course.id, calendar?.term.id ?? '', { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         ]);
         if (weeks.error) throw weeks.error;
         return [course.id, computeCourseCardMetrics(weeks.data ?? [], state?.progress.filter((row) => row.course_id === course.id) ?? [], evidence, schoolWeek)] as const;

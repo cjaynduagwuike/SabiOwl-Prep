@@ -42,12 +42,13 @@ export function CourseInsightsMetricsPage() {
     const courseId = course.id
     void (async () => {
       const calendar = await fetchSchoolCalendar(profile.institution_id!, { demo: isAnonymous })
+      if (!calendar) throw new Error('School calendar is unavailable.')
       const [weeksResult, practice, mock, intel, cohort] = await Promise.all([
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
-        loadPracticeEvidence(userId, courseId, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
-        supabase.from('attempts').select('score,total,submitted_at').eq('user_id', userId).eq('course_id', courseId).eq('mode', 'full_mock').is('assessment_id', null).in('status', ['submitted', 'expired']).order('submitted_at', { ascending: false }).limit(1).maybeSingle(),
-        rpcGetCourseIntelligence(courseId),
-        rpcGetCourseInsightSamples(courseId),
+        loadPracticeEvidence(userId, courseId, calendar.term.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
+        supabase.from('attempts').select('score,total,submitted_at').eq('user_id', userId).eq('course_id', courseId).eq('term_id', calendar.term.id).eq('mode', 'full_mock').is('assessment_id', null).in('status', ['submitted', 'expired']).order('submitted_at', { ascending: false }).limit(1).maybeSingle(),
+        rpcGetCourseIntelligence(courseId, calendar.term.id),
+        rpcGetCourseInsightSamples(courseId, calendar.term.id),
       ])
       if (weeksResult.error) throw weeksResult.error
       if (mock.error) throw mock.error
@@ -72,8 +73,8 @@ export function CourseInsightsMetricsPage() {
     setSavingRating(weekNumber)
     setError(null)
     try {
-      await rpcSubmitDifficultyRating(course.id, weekNumber, rating)
-      const [intel, cohort] = await Promise.all([rpcGetCourseIntelligence(course.id), rpcGetCourseInsightSamples(course.id)])
+      await rpcSubmitDifficultyRating(course.id, calendar.term.id, weekNumber, rating)
+      const [intel, cohort] = await Promise.all([rpcGetCourseIntelligence(course.id, calendar.term.id), rpcGetCourseInsightSamples(course.id, calendar.term.id)])
       setIntelligence(intel)
       setSamples(cohort)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save difficulty rating.') }

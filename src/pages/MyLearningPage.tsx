@@ -126,7 +126,7 @@ export function MyLearningPage() {
       return Promise.all(selectedCourses.map(async (course) => {
         const [weeks, evidence] = await Promise.all([
           supabase.from("blueprint_weeks").select("*").eq("course_id", course.id),
-          loadPracticeEvidence(user.id, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
+          loadPracticeEvidence(user.id, course.id, calendar?.term.id ?? '', { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         ]);
         if (weeks.error) throw weeks.error;
         const progress = state?.progress.filter(row => row.course_id === course.id) ?? []
@@ -150,17 +150,19 @@ export function MyLearningPage() {
   useEffect(() => {
     if (!user?.id || selectedCourses.length === 0) return;
     let cancelled = false;
-    void supabase.from("attempts").select("id, course_id, mode, assessment_id, score, total, submitted_at")
-      .eq("user_id", user.id).in("course_id", selectedCourses.map((course) => course.id))
+    void (async () => {
+      const calendar = profile?.institution_id ? await fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }) : null;
+      if (!calendar) throw new Error('School calendar is unavailable.');
+      const { data, error: loadError } = await supabase.from("attempts").select("id, course_id, mode, assessment_id, score, total, submitted_at")
+      .eq("user_id", user.id).eq('term_id', calendar.term.id).in("course_id", selectedCourses.map((course) => course.id))
       .in("status", ["submitted", "expired"]).not("mode", "in", "(verify_step,sample_history)")
-      .order("submitted_at", { ascending: false }).limit(8)
-      .then(({ data, error: loadError }) => {
+      .order("submitted_at", { ascending: false }).limit(8);
         if (cancelled) return;
         if (loadError) setHistoryError(loadError.message);
         else { setHistory((data ?? []) as HistoryItem[]); setHistoryError(null); }
-      });
+    })().catch((cause: unknown) => { if (!cancelled) setHistoryError(cause instanceof Error ? cause.message : 'Practice history could not load.'); });
     return () => { cancelled = true; };
-  }, [user?.id, selectedCourses]);
+  }, [user?.id, selectedCourses, profile?.institution_id, isAnonymous]);
 
   function changeAllocation(courseId: string, value: number) {
     const others = selectedCourses.reduce((sum, course) => sum + (course.id === courseId ? 0 : allocations[course.id] ?? 0), 0);

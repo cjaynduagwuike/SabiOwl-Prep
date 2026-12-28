@@ -5,11 +5,12 @@ import { VerifyStepFocusModal } from './VerifyStepFocusModal'
 import { parseWorkedExamples } from '../../lib/workedExamples'
 import type { BlueprintWeekRow } from '../../types/database'
 
-export function WorkedExampleLesson({ week, courseCode, courseId, userId, initialExampleIndex = 0, initialStepNumber = 0 }: {
+export function WorkedExampleLesson({ week, courseCode, courseId, userId, termId, initialExampleIndex = 0, initialStepNumber = 0 }: {
   week: BlueprintWeekRow
   courseCode: string
   courseId: string
   userId: string
+  termId: string
   initialExampleIndex?: number
   initialStepNumber?: number
 }) {
@@ -59,6 +60,6 @@ export function WorkedExampleLesson({ week, courseCode, courseId, userId, initia
       onNextStep={() => moveToStep(Math.min(example.steps.length - 1, stepIndex + 1))}
       onOpenVerifyModal={setVerifyCheckId}
     />
-    {verifyCheckId && <VerifyStepFocusModal checkId={verifyCheckId} courseCode={courseCode} isOpen onSuccess={() => setCheckVersion((value) => value + 1)} onClose={() => setVerifyCheckId(null)} />}
+    {verifyCheckId && <VerifyStepFocusModal checkId={verifyCheckId} courseCode={courseCode} termId={termId} isOpen onSuccess={() => setCheckVersion((value) => value + 1)} onClose={() => setVerifyCheckId(null)} />}
   </section>
 }

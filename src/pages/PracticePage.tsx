@@ -29,6 +29,7 @@ import {
 } from "../lib/rpc";
 import { supabase } from "../lib/supabase";
 import { loadPracticeEvidence } from '../lib/practiceEvidence';
+import { fetchSchoolCalendar } from '../lib/academicCalendar';
 import { demoReviewPath, demoSemester } from '../lib/demoSemester';
 import { demoReviewRows } from '../lib/demoReview';
 import { notifyStudyChanged } from '../lib/studyRefresh';
@@ -92,7 +93,7 @@ export function PracticePage() {
   const weekFromLink = Number(searchParams.get("week"));
   const linkedTopicWeek = searchParams.get("mode") === "topic_drill" && !searchParams.has("review") &&
     Number.isInteger(weekFromLink) && weekFromLink > 0 ? weekFromLink : null;
-  const { user, isAnonymous } = useAuth();
+  const { user, profile, isAnonymous } = useAuth();
   const { availableCourses, activeCourse, selectedCourses } = useCourses();
   const navigate = useNavigate()
   const session = linkedTopicWeek ? readSession(searchParams, code, linkedTopicWeek) : null
@@ -127,6 +128,7 @@ export function PracticePage() {
     course?.id ?? null,
   );
   const courseStateReady = pageCourseId === course?.id;
+  const [termId, setTermId] = useState<string | null>(null);
   const currentCourseIdRef = useRef(course?.id);
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -135,6 +137,18 @@ export function PracticePage() {
   useEffect(() => {
     currentCourseIdRef.current = course?.id;
   }, [course?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTermId(null);
+    if (!profile?.institution_id) return () => { cancelled = true; };
+    void fetchSchoolCalendar(profile.institution_id, { demo: isAnonymous }).then((calendar) => {
+      if (!cancelled) setTermId(calendar?.term.id ?? null);
+    }).catch((cause: unknown) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : 'School term could not be loaded.');
+    });
+    return () => { cancelled = true; };
+  }, [profile?.institution_id, isAnonymous]);
 
   useEffect(() => {
     if (pageCourseId === (course?.id ?? null)) return;
@@ -153,7 +167,7 @@ export function PracticePage() {
   }, [course?.id, pageCourseId]);
 
   const loadCoursePracticeMeta = useCallback(
-    async (courseId: string, lastExamWeek: number, userId: string) => {
+    async (courseId: string, lastExamWeek: number, userId: string, currentTermId: string) => {
       const [countRes, attemptsRes, evidence] = await Promise.all([
         supabase
           .from("questions")
@@ -167,11 +181,12 @@ export function PracticePage() {
           .select("id, mode, status, score, total, submitted_at, assessment_id")
           .eq("user_id", userId)
           .eq("course_id", courseId)
+          .eq("term_id", currentTermId)
           .in("status", ["submitted", "expired"])
           .not("mode", "in", "(verify_step,sample_history)")
           .order("submitted_at", { ascending: false })
           .limit(5),
-        loadPracticeEvidence(userId, courseId, { includeSampleHistory: true }),
+        loadPracticeEvidence(userId, courseId, currentTermId, { includeSampleHistory: true }),
       ]);
 
       const missedTotal = Object.values(evidence).reduce((sum, item) => sum + item.answered - item.correct, 0);
@@ -189,10 +204,10 @@ export function PracticePage() {
     const courseId = course?.id;
     const userId = user?.id;
     const lastExamWeek = course?.last_exam_week ?? 10;
-    if (!courseId || !userId) return;
+    if (!courseId || !userId || !termId) return;
 
     let cancelled = false;
-    void loadCoursePracticeMeta(courseId, lastExamWeek, userId)
+    void loadCoursePracticeMeta(courseId, lastExamWeek, userId, termId)
       .then(({ count, attempts, weakSpotCount: missedTotal }) => {
         if (cancelled) return;
         setPublishedQuestionCount(count);
@@ -206,10 +221,10 @@ export function PracticePage() {
     return () => {
       cancelled = true;
     };
-  }, [course?.id, course?.last_exam_week, loadCoursePracticeMeta, user?.id]);
+  }, [course?.id, course?.last_exam_week, loadCoursePracticeMeta, user?.id, termId]);
 
   useEffect(() => {
-    if (!course?.id) return;
+    if (!course?.id || !termId) return;
     const courseId = course.id;
     let cancelled = false;
     void supabase.from("blueprint_weeks").select("week_number, title")
@@ -226,11 +241,12 @@ export function PracticePage() {
 
   const handleStartMode = async (mode: AttemptMode) => {
     if (!course?.id) return;
+    if (!termId) { setError('A current school term is required to start practice.'); return; }
     setError(null);
     setStartingMode(mode);
 
     try {
-      const attempt = await rpcStartAttempt(course.id, mode);
+      const attempt = await rpcStartAttempt(course.id, termId, mode);
       if (currentCourseIdRef.current !== course.id) return;
       setPhase({ kind: "running", mode, attempt });
     } catch (err: unknown) {
@@ -243,11 +259,11 @@ export function PracticePage() {
   };
 
   const handleStartAssessment = async (assessment: AssessmentRow, count: number) => {
-    if (!course?.id) return;
+    if (!course?.id || !termId) return;
     setError(null);
     setStartingAssessment(assessment.id);
     try {
-      const attempt = await rpcStartAssessmentAttempt(assessment.id, course.id, count);
+      const attempt = await rpcStartAssessmentAttempt(assessment.id, course.id, termId, count);
       if (currentCourseIdRef.current !== course.id) return;
       setPhase({ kind: "running", mode: "full_mock", attempt, assessmentName: assessment.name });
     } catch (err: unknown) {
@@ -267,11 +283,11 @@ export function PracticePage() {
   };
 
   const handleStartTopicDrill = async (weekNumber: number) => {
-    if (!course?.id) return;
+    if (!course?.id || !termId) return;
     setError(null);
     setStartingMode("topic_drill");
     try {
-      const attempt = await rpcStartTopicDrill(course.id, weekNumber);
+      const attempt = await rpcStartTopicDrill(course.id, termId, weekNumber);
       if (currentCourseIdRef.current !== course.id) return;
       setPhase({ kind: "running", mode: "topic_drill", attempt });
     } catch (err: unknown) {
@@ -311,6 +327,7 @@ export function PracticePage() {
             course.id,
             course.last_exam_week,
             user.id,
+            termId!,
           );
           setPublishedQuestionCount(meta.count);
           setRecentAttempts(meta.attempts);
@@ -419,14 +436,18 @@ export function PracticePage() {
       modeParam === "trap_ambush" ||
       modeParam === "free_sample"
     ) {
+      if (!termId) {
+        setError('A current school term is required to start practice.');
+        return () => { cancelled = true; };
+      }
       handledQueryRef.current = queryKey;
       setError(null);
       setStartingMode(modeParam);
-      void (focusQuestionId ? rpcStartWeakSpotItem(courseId, focusQuestionId).catch((cause: unknown) => {
+      void (focusQuestionId ? rpcStartWeakSpotItem(courseId, termId, focusQuestionId).catch((cause: unknown) => {
         const message = cause instanceof Error ? cause.message : "";
-        if (message.includes("start_weak_spot_item") || message.includes("Could not find the function")) return rpcStartAttempt(courseId, "weak_spot");
+        if (message.includes("start_weak_spot_item") || message.includes("Could not find the function")) return rpcStartAttempt(courseId, termId, "weak_spot");
         throw cause;
-      }) : rpcStartAttempt(courseId, modeParam))
+      }) : rpcStartAttempt(courseId, termId, modeParam))
         .then((attempt) => {
           if (cancelled) return;
           setPhase({ kind: "running", mode: modeParam, attempt, focusQuestionId });
@@ -449,14 +470,15 @@ export function PracticePage() {
     courseStateReady,
     searchParams,
     setSearchParams,
+    termId,
   ]);
 
   const handleDrillWeakSpots = async () => {
-    if (!course?.id) return;
+    if (!course?.id || !termId) return;
     setError(null);
     setDrillingWeakSpots(true);
     try {
-      const attempt = await rpcStartAttempt(course.id, "weak_spot");
+      const attempt = await rpcStartAttempt(course.id, termId, "weak_spot");
       if (currentCourseIdRef.current !== course.id) return;
       setPhase({ kind: "running", mode: "weak_spot", attempt });
     } catch (err: unknown) {

@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 import type { WeekEvidence } from './studyMetrics'
 import { demoSemester } from './demoSemester'
 
-export async function loadPracticeEvidence(userId: string, courseId: string, { includeSampleHistory = false, includeDemoReview = false } = {}): Promise<Record<number, WeekEvidence>> {
+export async function loadPracticeEvidence(userId: string, courseId: string, termId: string, { includeSampleHistory = false, includeDemoReview = false } = {}): Promise<Record<number, WeekEvidence>> {
   const byWeek: Record<number, WeekEvidence> = {}
   if (includeDemoReview) {
     const { demoReviewEvidence } = await import('./demoReview')
@@ -10,7 +10,7 @@ export async function loadPracticeEvidence(userId: string, courseId: string, { i
   }
   const attemptRows: { id: string; submitted_at: string | null }[] = []
   for (let offset = 0; ; offset += 500) {
-    const query = supabase.from('attempts').select('id,submitted_at').eq('user_id', userId).eq('course_id', courseId).in('status', ['submitted', 'expired']).neq('mode', 'verify_step')
+    const query = supabase.from('attempts').select('id,submitted_at').eq('user_id', userId).eq('course_id', courseId).eq('term_id', termId).in('status', ['submitted', 'expired']).neq('mode', 'verify_step')
     if (!includeSampleHistory) query.neq('mode', 'sample_history')
     const page = await query.order('submitted_at', { ascending: false }).range(offset, offset + 499)
     if (page.error) throw page.error

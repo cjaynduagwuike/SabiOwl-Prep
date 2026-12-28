@@ -64,10 +64,11 @@ export async function rpcAssessmentBankStatus(assessmentId: string, courseId: st
   return handleRpcResponse<AssessmentBankStatus | null>(data as AssessmentBankStatus | null, error);
 }
 
-export async function rpcStartAssessmentAttempt(assessmentId: string, courseId: string, questionCount: number) {
+export async function rpcStartAssessmentAttempt(assessmentId: string, courseId: string, termId: string, questionCount: number) {
   const { data, error } = await callRpc("start_assessment_attempt", {
     p_assessment_id: assessmentId,
     p_course_id: courseId,
+    p_term_id: termId,
     p_question_count: questionCount,
   });
   return handleRpcResponse<StartAttemptResult>(data as StartAttemptResult | null, error);
@@ -156,9 +157,10 @@ const callRpc = (fn: string, args?: Record<string, unknown>) =>
     }
   ).rpc(fn, args);
 
-export async function rpcStartAttempt(courseId: string, mode: AttemptMode) {
+export async function rpcStartAttempt(courseId: string, termId: string, mode: AttemptMode) {
   const { data, error } = await callRpc("start_attempt", {
     p_course_id: courseId,
+    p_term_id: termId,
     p_mode: mode,
   });
   return handleRpcResponse<StartAttemptResult>(
@@ -167,17 +169,19 @@ export async function rpcStartAttempt(courseId: string, mode: AttemptMode) {
   );
 }
 
-export async function rpcStartTopicDrill(courseId: string, weekNumber: number) {
+export async function rpcStartTopicDrill(courseId: string, termId: string, weekNumber: number) {
   const { data, error } = await callRpc("start_topic_drill", {
     p_course_id: courseId,
+    p_term_id: termId,
     p_week_number: weekNumber,
   });
   return handleRpcResponse<StartAttemptResult>(data as StartAttemptResult | null, error);
 }
 
-export async function rpcStartWeakSpotItem(courseId: string, questionId: string) {
+export async function rpcStartWeakSpotItem(courseId: string, termId: string, questionId: string) {
   const { data, error } = await callRpc("start_weak_spot_item", {
     p_course_id: courseId,
+    p_term_id: termId,
     p_question_id: questionId,
   });
   return handleRpcResponse<StartAttemptResult>(data as StartAttemptResult | null, error);
@@ -251,11 +255,13 @@ export async function rpcGetCourseProgress(courseId: string) {
 
 export async function rpcSubmitDifficultyRating(
   courseId: string,
+  termId: string,
   weekNumber: number,
   rating: number,
 ) {
   const { data, error } = await callRpc("submit_difficulty_rating", {
     p_course_id: courseId,
+    p_term_id: termId,
     p_week_number: weekNumber,
     p_rating: rating,
   });
@@ -379,9 +385,10 @@ export async function rpcRecordChalkCheck(
   );
 }
 
-export async function rpcGetCourseIntelligence(courseId: string) {
+export async function rpcGetCourseIntelligence(courseId: string, termId: string) {
   const { data, error } = await callRpc("get_course_intelligence", {
     p_course_id: courseId,
+    p_term_id: termId,
   });
   return handleRpcResponse<CourseIntelligenceResponse>(
     data as CourseIntelligenceResponse | null,
@@ -389,17 +396,19 @@ export async function rpcGetCourseIntelligence(courseId: string) {
   );
 }
 
-export async function rpcGetCourseInsightSamples(courseId: string) {
-  const { data, error } = await callRpc('get_course_insight_samples', { p_course_id: courseId });
+export async function rpcGetCourseInsightSamples(courseId: string, termId: string) {
+  const { data, error } = await callRpc('get_course_insight_samples', { p_course_id: courseId, p_term_id: termId });
   return handleRpcResponse<CourseInsightSample[]>(data as CourseInsightSample[] | null, error);
 }
 
 export async function rpcStartVerifyStep(
   chalkCheckId: string,
+  termId: string,
   retryNew = false,
 ) {
   const { data, error } = await callRpc("start_verify_step", {
     p_chalk_check_id: chalkCheckId,
+    p_term_id: termId,
     p_retry_new: retryNew,
   });
   return handleRpcResponse<{

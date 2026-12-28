@@ -60,7 +60,7 @@ export function StudyHubPage() {
       const [weekResult, scopeResult, evidence, historical, preference, rating] = await Promise.all([
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
         supabase.from('assessment_week_scope').select('assessment_id,week_number,question_pool').eq('course_id', courseId),
-        loadPracticeEvidence(userId, courseId, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
+        loadPracticeEvidence(userId, courseId, school?.term.id ?? '', { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         loadHistoricalAocEvidence(courseId),
         school ? supabase.from('student_study_preferences').select('study_path,target_assessment_id,goal_available_minutes').eq('user_id', userId).eq('term_id', school.term.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
         school ? supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', school.term.id).eq('course_id', courseId).maybeSingle() : Promise.resolve({ data: null, error: null }),
@@ -313,7 +313,7 @@ export function StudyHubPage() {
               </section>}
               {user?.id && hasExample && (!session || session.step.name === 'Follow') && <WorkedExampleLesson
                 key={`${course?.id}:${selectedWeek.week_number}:${searchParams.get('example') ?? ''}:${searchParams.get('step') ?? ''}`}
-                week={selectedWeek} courseCode={course?.code ?? code} courseId={selectedWeek.course_id} userId={user.id}
+                week={selectedWeek} courseCode={course?.code ?? code} courseId={selectedWeek.course_id} userId={user.id} termId={calendar?.term.id ?? ''}
                 initialExampleIndex={Number(searchParams.get('example'))} initialStepNumber={Number(searchParams.get('step'))}
               />}
 

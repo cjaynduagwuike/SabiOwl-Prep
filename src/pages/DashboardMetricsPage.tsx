@@ -124,7 +124,7 @@ export function DashboardMetricsPage() {
         Promise.all(courses.map((course) => rpcGetCourseDifficultySummary(calendar.term.id, course.id).catch(() => null))),
         Promise.all(courses.map((course) => Promise.all([
           supabase.from('blueprint_weeks').select('*').eq('course_id', course.id).eq('is_published', true).order('week_number'),
-          loadPracticeEvidence(userId, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
+          loadPracticeEvidence(userId, course.id, calendar.term.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
           loadHistoricalAocEvidence(course.id),
         ]))),
       ])

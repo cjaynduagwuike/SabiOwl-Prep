@@ -13,6 +13,7 @@ import { supabase } from "../../lib/supabase";
 interface VerifyStepFocusModalProps {
   checkId: string;
   courseCode?: string;
+  termId: string;
   isOpen: boolean;
   onSuccess: () => void;
   onClose: () => void;
@@ -21,6 +22,7 @@ interface VerifyStepFocusModalProps {
 export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
   checkId,
   courseCode,
+  termId,
   isOpen,
   onSuccess,
   onClose,
@@ -52,7 +54,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
       setResult(null);
       setSelectedOption(null);
       setIsGuessing(false);
-      rpcStartVerifyStep(checkId, retryNew)
+      rpcStartVerifyStep(checkId, termId, retryNew)
         .then(async (res) => {
           setAttemptId(res.attempt_id);
           setQuestion(res.question);
@@ -84,7 +86,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
         })
         .finally(() => setLoading(false));
     },
-    [checkId],
+    [checkId, termId],
   );
 
   useEffect(() => {

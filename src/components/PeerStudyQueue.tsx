@@ -36,7 +36,7 @@ export function PeerStudyQueue({ userId, termId, courses, courseFilterId }: {
     void (async () => {
       const [queueResult, intelligence] = await Promise.all([
         supabase.from('student_peer_study_queue').select('*').eq('user_id', userId).eq('term_id', termId).in('course_id', courseIds).order('created_at', { ascending: false }),
-        Promise.all(visibleCourses.map(async (course) => actionablePeerReports(course, await rpcGetCourseIntelligence(course.id)))),
+        Promise.all(visibleCourses.map(async (course) => actionablePeerReports(course, await rpcGetCourseIntelligence(course.id, termId)))),
       ])
       if (queueResult.error) throw queueResult.error
       if (active) { setQueue(queueResult.data ?? []); setReports(intelligence.flat()); setError(null); setLoadedKey(dataKey) }

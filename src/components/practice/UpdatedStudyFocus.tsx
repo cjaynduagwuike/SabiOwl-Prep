@@ -31,7 +31,7 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode,
         supabase.from('assessment_week_scope').select('assessment_id,week_number,question_pool').eq('course_id', courseId),
         supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', calendar.term.id).eq('course_id', courseId).maybeSingle(),
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
-        loadPracticeEvidence(userId, courseId, { includeDemoReview: demo && courseCode === demoSemester.courseCode }),
+        loadPracticeEvidence(userId, courseId, calendar.term.id, { includeDemoReview: demo && courseCode === demoSemester.courseCode }),
         loadHistoricalAocEvidence(courseId),
       ])
       if (preference.error) throw preference.error

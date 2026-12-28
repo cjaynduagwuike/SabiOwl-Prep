@@ -13,6 +13,7 @@ import {
   rpcResolveStumbleBounty,
   type CourseIntelligenceResponse,
 } from "../lib/rpc";
+import { fetchSchoolCalendar } from '../lib/academicCalendar';
 
 type StumbleBounty = CourseIntelligenceResponse["stumble_bounties"][number];
 
@@ -69,7 +70,7 @@ function writeDemoPreview(
 }
 
 export function CreatorPage() {
-  const { user, isAnonymous, isAdmin } = useAuth();
+  const { user, profile, isAnonymous, isAdmin } = useAuth();
   const { activeCourse } = useCourses();
 
   const [bounties, setBounties] = useState<StumbleBounty[]>([]);
@@ -119,14 +120,17 @@ export function CreatorPage() {
 
   useEffect(() => {
     const courseId = activeCourse?.id;
-    if (!courseId) return;
+    if (!courseId || !profile?.institution_id) return;
 
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    rpcGetCourseIntelligence(courseId)
-      .then((res) => {
+    void (async () => {
+      const calendar = await fetchSchoolCalendar(profile.institution_id!, { demo: isAnonymous });
+      if (!calendar) throw new Error('School calendar unavailable.');
+      return rpcGetCourseIntelligence(courseId, calendar.term.id);
+    })().then((res) => {
         if (cancelled) return;
         const sorted = [...(res.stumble_bounties ?? [])].sort(
           (a, b) => b.stumble_count - a.stumble_count,
@@ -149,7 +153,7 @@ export function CreatorPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeCourse?.id]);
+  }, [activeCourse?.id, profile?.institution_id, isAnonymous]);
 
   async function handleSaveTranslation(bounty: StumbleBounty) {
     const text = (drafts[bounty.id] ?? "").trim();
