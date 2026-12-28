@@ -82,6 +82,7 @@ export function CreatorPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<"queue" | "compose" | "published" | "review">("queue");
   const [selectedBountyId, setSelectedBountyId] = useState<string | null>(null);
+  const [termId, setTermId] = useState<string | null>(null);
   const visibleBounties = bounties.filter((bounty) =>
     view === "published" ? bounty.moderation_status === "approved"
       : view === "review" ? bounty.moderation_status === "pending" && bounty.status === "resolved"
@@ -120,6 +121,7 @@ export function CreatorPage() {
 
   useEffect(() => {
     const courseId = activeCourse?.id;
+    setTermId(null);
     if (!courseId || !profile?.institution_id) return;
 
     let cancelled = false;
@@ -129,6 +131,7 @@ export function CreatorPage() {
     void (async () => {
       const calendar = await fetchSchoolCalendar(profile.institution_id!, { demo: isAnonymous });
       if (!calendar) throw new Error('School calendar unavailable.');
+      if (!cancelled) setTermId(calendar.term.id);
       return rpcGetCourseIntelligence(courseId, calendar.term.id);
     })().then((res) => {
         if (cancelled) return;
@@ -175,7 +178,8 @@ export function CreatorPage() {
 
     setBusyId(bounty.id);
     try {
-      const res = await rpcResolveStumbleBounty(bounty.id, text);
+      if (!termId || bounty.term_id !== termId) throw new Error('This bounty is not from the current school term. Reload the page.');
+      const res = await rpcResolveStumbleBounty(bounty.id, termId, text);
       setBounties((prev) =>
         prev.map((item) =>
           item.id === bounty.id
@@ -206,7 +210,8 @@ export function CreatorPage() {
     setNotice(null);
     setBusyId(bounty.id);
     try {
-      const res = await rpcApproveStumbleBounty(bounty.id);
+      if (!termId || bounty.term_id !== termId) throw new Error('This bounty is not from the current school term. Reload the page.');
+      const res = await rpcApproveStumbleBounty(bounty.id, termId);
       setBounties((prev) =>
         prev.map((item) =>
           item.id === bounty.id

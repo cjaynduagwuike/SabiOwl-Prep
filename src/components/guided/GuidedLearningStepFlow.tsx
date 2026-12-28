@@ -13,6 +13,7 @@ interface Props {
   courseCode: string;
   courseId: string;
   userId: string;
+  termId: string;
   weekNumber: number;
   exampleIndex: number;
   step: WorkedExampleStep;
@@ -54,7 +55,7 @@ function readTutorSession(key: string): TutorSession {
 }
 
 export function GuidedLearningStepFlow({
-  courseCode, courseId, userId, weekNumber, exampleIndex, step, problem, showProblem = true, showPin = true, draft, onDraftChange, stepNumber, totalSteps,
+  courseCode, courseId, userId, termId, weekNumber, exampleIndex, step, problem, showProblem = true, showPin = true, draft, onDraftChange, stepNumber, totalSteps,
   isLastStep, hasPreviousStep, onPreviousStep, hasNextStep, onNextStep, approvedNote,
   localSessionPreviewNote, onOpenVerifyModal,
 }: Props) {
@@ -137,7 +138,7 @@ export function GuidedLearningStepFlow({
     if (hasPinned || pinBusy) return;
     setPinBusy(true);
     try {
-      await rpcLogStumblePin(courseId, weekNumber, exampleIndex, step.step_index, note);
+      await rpcLogStumblePin(courseId, termId, weekNumber, exampleIndex, step.step_index, note);
       setHasPinned(true);
       setSuggestedPinReason(null);
       notifyStudyChanged();

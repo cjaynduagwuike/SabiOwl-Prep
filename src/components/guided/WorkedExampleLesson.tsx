@@ -43,6 +43,7 @@ export function WorkedExampleLesson({ week, courseCode, courseId, userId, termId
       courseCode={courseCode}
       courseId={courseId}
       userId={userId}
+      termId={termId}
       weekNumber={week.week_number}
       exampleIndex={exampleIndex}
       step={step}

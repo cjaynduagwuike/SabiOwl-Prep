@@ -366,6 +366,7 @@ export type AttemptQuestionRow = {
 export type StumblePinRow = {
   id: string;
   user_id: string | null;
+  term_id: string;
   course_id: string;
   week_number: number;
   example_index: number;
@@ -376,6 +377,7 @@ export type StumblePinRow = {
 
 export type StumbleBountyRow = {
   id: string;
+  term_id: string;
   course_id: string;
   week_number: number;
   example_index: number;
@@ -462,6 +464,18 @@ export type Database = {
       };
       get_course_insight_samples: {
         Args: { p_course_id: string; p_term_id: string };
+        Returns: Json;
+      };
+      log_stumble_pin: {
+        Args: { p_course_id: string; p_term_id: string; p_week_number: number; p_example_index: number; p_step_index: number; p_note?: string | null };
+        Returns: Json;
+      };
+      resolve_stumble_bounty: {
+        Args: { p_bounty_id: string; p_term_id: string; p_aha_translation_md: string };
+        Returns: Json;
+      };
+      approve_stumble_bounty: {
+        Args: { p_bounty_id: string; p_term_id: string };
         Returns: Json;
       };
       list_intake_cohorts: {

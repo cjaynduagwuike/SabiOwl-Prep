@@ -106,6 +106,7 @@ export interface CourseIntelligenceResponse {
   }[];
   stumble_bounties: {
     id: string;
+    term_id: string;
     week_number: number;
     example_index: number;
     step_index: number;
@@ -281,6 +282,7 @@ export async function rpcSubmitDifficultyRating(
 
 export async function rpcLogStumblePin(
   courseId: string,
+  termId: string,
   weekNumber: number,
   exampleIndex: number,
   stepIndex: number,
@@ -288,6 +290,7 @@ export async function rpcLogStumblePin(
 ) {
   const { data, error } = await callRpc("log_stumble_pin", {
     p_course_id: courseId,
+    p_term_id: termId,
     p_week_number: weekNumber,
     p_example_index: exampleIndex,
     p_step_index: stepIndex,
@@ -295,12 +298,14 @@ export async function rpcLogStumblePin(
   });
   return handleRpcResponse<{
     bounty_id: string | null;
+    term_id: string;
     stumble_count: number;
     status: "open" | "resolved";
     already_pinned: boolean;
   }>(
     data as {
       bounty_id: string | null;
+      term_id: string;
       stumble_count: number;
       status: "open" | "resolved";
       already_pinned: boolean;
@@ -311,10 +316,12 @@ export async function rpcLogStumblePin(
 
 export async function rpcResolveStumbleBounty(
   bountyId: string,
+  termId: string,
   ahaTranslationMd: string,
 ) {
   const { data, error } = await callRpc("resolve_stumble_bounty", {
     p_bounty_id: bountyId,
+    p_term_id: termId,
     p_aha_translation_md: ahaTranslationMd,
   });
   return handleRpcResponse<{
@@ -333,9 +340,10 @@ export async function rpcResolveStumbleBounty(
   );
 }
 
-export async function rpcApproveStumbleBounty(bountyId: string) {
+export async function rpcApproveStumbleBounty(bountyId: string, termId: string) {
   const { data, error } = await callRpc("approve_stumble_bounty", {
     p_bounty_id: bountyId,
+    p_term_id: termId,
   });
   return handleRpcResponse<{
     bounty_id: string;
