@@ -363,6 +363,7 @@ export async function rpcApproveStumbleBounty(bountyId: string, termId: string) 
 
 export async function rpcRecordChalkCheck(
   courseId: string,
+  termId: string,
   weekNumber: number,
   exampleIndex: number,
   stepIndex: number,
@@ -371,6 +372,7 @@ export async function rpcRecordChalkCheck(
 ) {
   const { data, error } = await callRpc("record_chalk_check", {
     p_course_id: courseId,
+    p_term_id: termId,
     p_week_number: weekNumber,
     p_example_index: exampleIndex,
     p_step_index: stepIndex,
@@ -446,10 +448,12 @@ export async function rpcStartVerifyStep(
 export async function rpcSubmitVerifyStep(
   attemptId: string,
   chalkCheckId: string,
+  termId: string,
 ) {
   const { data, error } = await callRpc("submit_verify_step", {
     p_attempt_id: attemptId,
     p_chalk_check_id: chalkCheckId,
+    p_term_id: termId,
   });
   return handleRpcResponse<{
     attempt_id: string;

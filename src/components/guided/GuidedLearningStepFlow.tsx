@@ -105,11 +105,11 @@ export function GuidedLearningStepFlow({
     if (!userId) return;
     let cancelled = false;
     if (showPin) void supabase.from("stumble_pins").select("id").eq("user_id", userId).eq("course_id", courseId)
-      .eq("week_number", weekNumber).eq("example_index", exampleIndex).eq("step_index", step.step_index)
+      .eq("term_id", termId).eq("week_number", weekNumber).eq("example_index", exampleIndex).eq("step_index", step.step_index)
       .limit(1).then(({ data }) => { if (!cancelled) setHasPinned(Boolean(data?.length)); });
     supabase.from("chalk_checks")
       .select("id, reflection_text, self_check_status, verify_attempt_id, reserved_question_id, passed")
-      .eq("user_id", userId).eq("course_id", courseId)
+      .eq("user_id", userId).eq("term_id", termId).eq("course_id", courseId)
       .eq("week_number", weekNumber).eq("example_index", exampleIndex)
       .eq("step_index", step.step_index).maybeSingle()
       .then(async ({ data, error: readError }) => {
@@ -132,7 +132,7 @@ export function GuidedLearningStepFlow({
         }
       });
     return () => { cancelled = true; };
-  }, [userId, courseId, weekNumber, exampleIndex, step.step_index, onOpenVerifyModal, showPin]);
+  }, [userId, termId, courseId, weekNumber, exampleIndex, step.step_index, onOpenVerifyModal, showPin]);
 
   async function pinStumble(note: string | null = null) {
     if (hasPinned || pinBusy) return;
@@ -218,7 +218,7 @@ export function GuidedLearningStepFlow({
     setError(null);
     try {
       const result = await rpcRecordChalkCheck(
-        courseId, weekNumber, exampleIndex, step.step_index, reflection.trim() || null, status,
+      courseId, termId, weekNumber, exampleIndex, step.step_index, reflection.trim() || null, status,
       );
       setCheckId(result.id);
       setReservedQuestionId(result.reserved_question_id);

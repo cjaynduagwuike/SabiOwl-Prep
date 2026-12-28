@@ -94,7 +94,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
     let cancelled = false;
     async function resumeOrStart() {
       const { data: check } = await supabase.from("chalk_checks")
-        .select("verify_attempt_id").eq("id", checkId).maybeSingle();
+        .select("verify_attempt_id").eq("id", checkId).eq("term_id", termId).maybeSingle();
       let retryNew = false;
       if (check?.verify_attempt_id) {
         const { data: previous } = await supabase.from("attempts")
@@ -131,7 +131,7 @@ export const VerifyStepFocusModal: React.FC<VerifyStepFocusModalProps> = ({
         false,
         isGuessing,
       );
-      const res = await rpcSubmitVerifyStep(attemptId, checkId);
+      const res = await rpcSubmitVerifyStep(attemptId, checkId, termId);
       setResult(res);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Submission error");

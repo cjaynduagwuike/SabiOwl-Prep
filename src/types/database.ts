@@ -322,6 +322,7 @@ export type QuestionAnswerRow = {
 export type ChalkCheckRow = {
   id: string;
   user_id: string;
+  term_id: string;
   course_id: string;
   week_number: number;
   example_index: number;
