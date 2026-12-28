@@ -311,7 +311,7 @@ export function OnboardingPage() {
               SabiOwl <span className="font-semibold text-brand-teal">Prep</span>
             </span>
           </Link>
-          <span className="rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">
+          <span className="hidden sm:inline rounded-full border border-badge-border bg-badge-fill px-2.5 py-1 text-label-sm font-semibold text-badge-ink">
             Study setup
           </span>
         </header>
@@ -436,7 +436,7 @@ export function OnboardingPage() {
               className="min-h-11 w-full rounded border border-divider bg-paper px-3 py-2 text-body-md text-ink-primary"
             >
               <option value="">
-                {cohortLoading ? 'Loading intake cohorts…' : cohorts.length ? 'Select intake cohort (optional)' : 'No intake cohorts available'}
+                {cohortLoading ? 'Loading cohorts…' : cohorts.length ? 'Select a cohort' : 'No cohorts available'}
               </option>
               {cohorts.map((cohort) => (
                 <option key={cohort.id} value={cohort.id}>
@@ -468,7 +468,7 @@ export function OnboardingPage() {
                 {visibleCourses.map((course) => (
                   <label
                     key={course.id}
-                    className="flex min-h-11 items-center gap-3 border border-divider bg-paper px-3 py-2 text-body-sm transition-colors duration-state-change hover:bg-row-hover"
+                    className="grid min-h-11 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-md border border-divider bg-paper px-3 py-2 text-body-sm transition-colors duration-state-change hover:bg-row-hover sm:grid-cols-[auto_auto_1fr]"
                   >
                     <input
                       type="checkbox"
@@ -479,7 +479,7 @@ export function OnboardingPage() {
                     <span className="font-mono text-mono-code font-semibold text-brand-navy">
                       {course.code}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-ink-secondary">
+                    <span className="col-start-2 min-w-0 break-words text-ink-secondary sm:col-start-3">
                       {course.title}
                     </span>
                   </label>

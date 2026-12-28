@@ -69,12 +69,12 @@ export function CohortRequestPage() {
       <Chapter art="campus" label="School and courses" title={<>Request a <em>cohort</em></>} />
       <section className="paper-form">
         {submitted ? (
-          <div className="mt-4 space-y-3" role="status">
+          <div className="space-y-3" role="status">
             <p className="rounded border border-brand-teal bg-canvas p-3 text-body-md text-ink-primary">Your cohort request was sent to the institution admins. They can review the name and add the cohort to the selector.</p>
             <Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-sm font-semibold text-white">Return to setup</Link>
           </div>
         ) : (
-          <form onSubmit={(event) => void submitRequest(event)} className="mt-4 space-y-4">
+          <form onSubmit={(event) => void submitRequest(event)} className="space-y-4">
           <div className="note text-body-sm"><strong>{institutions.find(i=>i.id===institutionId)?.name ?? (profile?.institution_id === institutionId ? profile.institution?.name : null)}</strong><p>Intake is optional. You can finish setup while your school reviews this request.</p></div>
             {!profile?.institution_id && (
               <div>

@@ -84,7 +84,7 @@ export function SupportPage() {
     </Chapter>
     <section className="rounded-lg border border-divider bg-paper p-5">
       <h2 className="text-title-md font-bold">What do you need help with?</h2>
-      <div className="mt-4 flex flex-wrap gap-2">{['Missing course','Incorrect week','Question issue','Interrupted practice'].map(issue=>
+      <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">{['Missing course','Incorrect week','Question issue','Interrupted practice'].map(issue=>
         <button key={issue} className={subject===issue?'action':'quiet-action'} aria-pressed={subject===issue} onClick={()=>{
           setSubject(issue)
           if (!message.trim()) setMessage('Course and week · '+(activeCourse?.code ?? '')+'\nWhat happened · ')

@@ -13,7 +13,7 @@ const card = 'overflow-hidden rounded-lg border border-divider bg-paper'
 
 export function OwlSays({ children }: { children: string }) {
   return (
-    <div className="flex items-center gap-3">
+      <div className="owl-guidance flex items-center gap-3">
       <img src="/sabiowl-mark.svg" alt="" width="72" height="72" className="h-12 w-12 shrink-0 object-contain" />
       <div className="min-w-0 flex-1 rounded-lg border border-badge-border bg-badge-fill px-4 py-3">
         <p className="text-body-md text-ink-primary [overflow-wrap:anywhere]">{children}</p>

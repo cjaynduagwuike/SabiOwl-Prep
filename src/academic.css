@@ -42,7 +42,7 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
 .paper-form, .journal-settings, .journal-history, .journal section[aria-labelledby="course-progress-heading"] {
   background:var(--ivory); border:1px solid var(--rule); border-radius:12px; padding:clamp(18px,2.2vw,30px); box-shadow:var(--lift);
 }
-.rubric {display:flex;align-items:center; gap:.65rem; font:700 .7rem/1.55 var(--font-sans); letter-spacing:.14em; text-transform:uppercase; color:var(--pine);}
+.rubric {display:flex;align-items:center; gap:.65rem; font:700 .7rem/1.55 var(--font-sans); letter-spacing:.14em; text-transform:uppercase; text-wrap:balance; color:var(--pine);}
 .rubric::before {content:''; width:26px; height:2px; background:#c28c39;flex:none}
 .chapter, .setup-intro {
   position:relative; isolation:isolate; overflow:hidden; border:1px solid #d6dfd3; border-radius:16px;
@@ -100,6 +100,9 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
 .entry section[aria-labelledby] {background:var(--ivory);box-shadow:var(--lift)}
 .entry form button[type=submit] {background:var(--pine);border-color:var(--pine);color:white}
 .setup-intro {margin-bottom:1.5rem}
+.setup fieldset {min-inline-size:0}
+.setup legend {max-width:100%}
+.setup header a, .semester-tour header a:first-child {font:700 1.15rem var(--serif);letter-spacing:-.035em;color:var(--ink)}
 .setup-intro h1 {font-size:2.6rem}
 .lost-page {width:min(100%,500px);margin:3rem auto}
 .lost-page img {width:80%;margin:0 auto 2rem;border-radius:12px}
@@ -182,6 +185,18 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
  .example-note {gap:1.15rem;padding:1.65rem;justify-items:start}
 }
 @media(max-width:639px) {
+ .setup {padding-top:.75rem}
+ .setup header {margin-bottom:1rem}
+ .setup header img {width:46px;height:46px}
+ .setup fieldset button {min-height:44px}
+ .frontispiece .welcome {padding-top:1.6rem}
+ .frontispiece .welcome .rubric {margin-bottom:.7rem}
+ .frontispiece .welcome section > p:not(.rubric) {font-size:1rem;line-height:1.6}
+ .frontispiece .welcome-art {max-width:360px}
+ .frontispiece [aria-label="SabiOwl Prep home"] {white-space:nowrap;gap:4px}
+ .frontispiece [aria-label="SabiOwl Prep home"] img {width:36px}
+ .frontispiece [aria-label="Account"] {gap:4px}
+ .frontispiece [aria-label="Account"] a {padding-inline:6px}
  .masthead .wordmark,.frontispiece [aria-label="SabiOwl Prep home"] {font-size:1rem}
  .masthead [aria-label="Ask SabiOwl"] {padding-inline:9px}
  .frontispiece #hero-heading {font-size:clamp(2.75rem,12vw,4rem)}
@@ -189,7 +204,9 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
  .chapter,.setup-intro {padding:21px 18px}
  .chapter > div,.chapter.campus > div,.setup-intro > div {max-width:none}
  .chapter .compass {width:86px;top:4px;right:5px;transform:none;opacity:.55}
- .chapter:not(.campus) :is(.rubric,h1) {max-width:calc(100% - 64px)}
+ .chapter:not(.campus) .rubric {max-width:calc(100% - 64px)}
+ .chapter:not(.campus) h1 {text-wrap:balance}
+ .chapter:not(.campus) .compass {width:65px;top:0}
  .chapter.campus img,.setup-intro img {position:relative;display:block;width:75%;margin:0 -18px -21px auto}
  .setup-intro h1 {font-size:2.15rem}
  .week-strip {grid-template-columns:repeat(5,1fr)}
@@ -218,4 +235,44 @@ nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); backgro
  .daily-plan > div.space-y-5 > *:not(:last-child) {margin-bottom:.95rem}
  .daily-plan fieldset > div {margin-top:0}
  .welcome section > div {gap:.6rem}
+ .practice-steps span {padding-block:.65rem}
+ .practice-room > :is(.chapter,.practice-steps,header):not(:last-child) {margin-bottom:1rem}
+ .study-desk [aria-label="Time budget plan"] label {min-width:0;width:100%;flex:auto}
+ .study-desk [aria-label="Time budget plan"] input {width:100%}
+ .editorial [aria-label="Creator workspace sections"] {display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+ .editorial [aria-label="Creator workspace sections"] button {white-space:normal;padding-inline:3px;text-wrap:balance}
+}
+/* Keep account actions reachable above the bottom navigation in short panes. */
+#profile-menu {
+  width:min(288px,calc(100vw - 48px));
+  max-height:calc(100dvh - 9rem - env(safe-area-inset-bottom));
+  overflow-y:auto;overscroll-behavior:contain;border-radius:12px;box-shadow:0 12px 32px #132f4026;
+}
+@media(max-width:480px) {
+ .chapter:not(.campus) .compass {display:none}
+ .chapter:not(.campus) .rubric {max-width:none}
+}
+@media(max-width:420px) {
+ .masthead > div {gap:6px;padding-inline:12px}
+ .masthead a[aria-label="SabiOwl Prep, Today"] {gap:4px}
+ .masthead a[aria-label="SabiOwl Prep, Today"] > span:first-child {width:38px;height:42px}
+ .masthead [aria-label="Ask SabiOwl"]::before, .daily-title .compass, .owl-guidance > img {display:none}
+ .masthead [aria-controls="profile-menu"] {gap:3px;padding-right:6px}
+ .daily-title {padding:18px 16px}
+ #main-content .daily-title #today-topic {font-size:1.75rem}
+ .welcome section > div > :is(a,button) {width:100%;justify-content:center}
+ .practice-steps span {text-wrap:balance}
+}
+@media(max-width:359px) {
+ .frontispiece [aria-label="SabiOwl Prep home"] {font-size:.92rem}
+ .setup-intro h1 {font-size:1.9rem}
+ .setup .paper-form {padding:16px 14px}
+ .setup .folio-title {font-size:1.32rem}
+ .masthead .wordmark {font-size:.92rem}
+ .masthead [aria-label="Ask SabiOwl"] {padding-inline:7px}
+ [aria-label="Choose a study path"] {grid-template-columns:1fr 1.35fr 1fr}
+ [aria-label="Choose a study path"] button {font-size:.7rem}
+ .journal .week-strip {gap:5px}
+ .lesson-page .quiet-action,.lesson-page .action {width:100%;text-align:center}
+ .journal-settings summary {flex-wrap:wrap}
 }

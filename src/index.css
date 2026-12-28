@@ -227,7 +227,6 @@ button.bg-brand-navy {
 @media (max-width:359px) {
   #root > div > header > div { gap:4px; padding-inline:10px; }
   [aria-label="Ask SabiOwl"] img { display:none; }
-  [aria-label="Choose a study path"] { grid-template-columns:1fr; }
 }
 @media (min-width:1024px) and (max-width:1199px) {
   [aria-label="Primary Navigation"] { padding-left:0; }
@@ -253,7 +252,14 @@ button.bg-brand-navy {
 .lesson-copy { max-width:68ch; font-size:1.0625rem; line-height:1.75; }
 @media(max-width:639px) {
   input:not([type=checkbox],[type=radio],[type=range]), select, textarea { font-size:16px; }
-  #main-content { padding-bottom:6rem; }
+}
+@media(max-width:1023px) {
+  #main-content { padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
+  nav[aria-label="Mobile Navigation"] {
+    height:calc(4rem + env(safe-area-inset-bottom));
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  html { scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; }

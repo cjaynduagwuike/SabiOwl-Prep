@@ -310,7 +310,7 @@ export function MyLearningPage() {
     <div className="journal space-y-6">
       <Chapter art="campus" label="Semester journal" title={<>My <em>Learning</em></>}>
         {reviewLink && total && correct != null ?
-          <p>{demo ? 'Sample drill · MTH 101, Week 7' : recentCourse?.code+' · Latest practice'}<br/>
+          <p>{demo ? 'Sample drill · MTH 101, Week 7' : recentCourse?.code+' · Latest practice'}<br/>
             <strong>{correct} of {total} correct.</strong> {correct < total ? 'Pick one missed question and explain the first step again.' : 'Try explaining the method without your notes.'}
           </p> : <p>Keep track of your study weeks and return to the questions you’ve tried.</p>}
         <Link className="action" to={reviewLink ?? '/dashboard'}>{reviewLink ? 'Review answers' : 'Open today’s plan'} →</Link>
