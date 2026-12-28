@@ -17,7 +17,7 @@ import { currentSchoolWeek, fetchSchoolCalendar, type SchoolCalendar } from '../
 import { demoSemester } from '../lib/demoSemester'
 import { effectiveWeek, studiedProgress } from '../lib/studyMetrics'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
-import { loadHistoricalAocEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type HistoricalAocWeek, type ProductStudyPath } from '../lib/studyFlow'
+import { loadExamEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type ExamEvidence, type ProductStudyPath } from '../lib/studyFlow'
 import { notifyStudyChanged } from '../lib/studyRefresh'
 import { loadStudentWeekState, setCourseWeekOverride, setStudentWeekStatus, setWeekReviewFlag } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
@@ -42,7 +42,7 @@ export function StudyHubPage() {
   const [goalMinutes, setGoalMinutes] = useState<number | null>(null)
   const [courseRatedDifficult, setCourseRatedDifficult] = useState(false)
   const [practiceEvidence, setPracticeEvidence] = useState<Awaited<ReturnType<typeof loadPracticeEvidence>>>({})
-  const [historicalAoc, setHistoricalAoc] = useState<Record<number, HistoricalAocWeek>>({})
+  const [examEvidence, setExamEvidence] = useState<ExamEvidence>({ weeks: {}, assessmentIds: [], exclusiveScopes: [], unresolvedExclusiveAssessmentIds: [] })
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [savingWeek, setSavingWeek] = useState<number | null>(null)
@@ -61,7 +61,7 @@ export function StudyHubPage() {
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
         supabase.from('assessment_week_scope').select('assessment_id,week_number,question_pool').eq('course_id', courseId),
         loadPracticeEvidence(userId, courseId, school?.term.id ?? '', { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
-        loadHistoricalAocEvidence(courseId),
+        school ? loadExamEvidence(courseId, school.term.id) : Promise.resolve({ weeks: {}, assessmentIds: [], exclusiveScopes: [], unresolvedExclusiveAssessmentIds: [] } satisfies ExamEvidence),
         school ? supabase.from('student_study_preferences').select('study_path,target_assessment_id,goal_available_minutes').eq('user_id', userId).eq('term_id', school.term.id).maybeSingle() : Promise.resolve({ data: null, error: null }),
         school ? supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', school.term.id).eq('course_id', courseId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ])
@@ -80,7 +80,7 @@ export function StudyHubPage() {
         setFlags(state?.flags ?? [])
         setAssessmentScopes(scopeResult.data ?? [])
         setPracticeEvidence(evidence)
-        setHistoricalAoc(historical)
+        setExamEvidence(historical)
         setStudyPath(path)
         setHasPreference(Boolean(preference.data))
         setTargetAssessmentId(preference.data?.target_assessment_id ?? null)
@@ -94,12 +94,15 @@ export function StudyHubPage() {
   const schoolWeek = calendar ? currentSchoolWeek(calendar.weeks, calendar.today) : null
   const focusWeek = effectiveWeek(schoolWeek, term?.current_week_override ?? null)
   const today = calendar?.today ?? ''
-  const examAssessmentId = calendar ? targetExamAssessmentId(calendar.assessments, assessmentScopes.map((row) => row.assessment_id), today, focusWeek) : null
+  const examAssessmentId = calendar ? targetExamAssessmentId(calendar.assessments, [...assessmentScopes.map((row) => row.assessment_id), ...examEvidence.assessmentIds], today, focusWeek) : null
+  const unresolvedExclusiveScope = examEvidence.unresolvedExclusiveAssessmentIds.includes('')
+    || Boolean(examAssessmentId && examEvidence.unresolvedExclusiveAssessmentIds.includes(examAssessmentId))
+  const exclusiveScopes = unresolvedExclusiveScope ? [] : examEvidence.exclusiveScopes.filter((scope) => !scope.assessmentId || scope.assessmentId === examAssessmentId)
   const counts = studiedProgress(weeks, progress, schoolWeek)
   const allWeekRanks = weeks.map((week) => {
     const status = progress.find((row) => row.week_number === week.week_number)?.status
     const examPool = assessmentScopes.find((scope) => scope.assessment_id === examAssessmentId && scope.week_number === week.week_number)?.question_pool ?? null
-    const { score, reason, action } = rankStudyWeek({ path: studyPath, weekNumber: week.week_number, effectiveWeek: focusWeek, studied: status === 'studied', isStudying: status === 'studying', inAssessmentScope: assessmentScopes.some((scope) => scope.assessment_id === targetAssessmentId && scope.week_number === week.week_number), examPool, historicalAoc: historicalAoc[week.week_number], courseRatedDifficult, weekFlagged: flags.some((row) => row.course_id === course?.id && row.week_number === week.week_number), evidence: practiceEvidence[week.week_number] })
+    const { score, reason, action } = rankStudyWeek({ path: studyPath, weekNumber: week.week_number, effectiveWeek: focusWeek, studied: status === 'studied', isStudying: status === 'studying', inAssessmentScope: assessmentScopes.some((scope) => scope.assessment_id === targetAssessmentId && scope.week_number === week.week_number), examPool, examEvidence: examEvidence.weeks[week.week_number], targetAssessmentId: examAssessmentId, exclusiveScopeActive: exclusiveScopes.length > 0, exclusiveScopeIncluded: exclusiveScopes.some((scope) => scope.includedWeeks.includes(week.week_number)), exclusiveScopeUnresolved: unresolvedExclusiveScope, courseRatedDifficult, weekFlagged: flags.some((row) => row.course_id === course?.id && row.week_number === week.week_number), evidence: practiceEvidence[week.week_number] })
     return { week, score, reason, action, examPool }
   })
   const rankedWeeks = allWeekRanks.filter((item) => item.score > 0).sort((a, b) => b.score - a.score || a.week.week_number - b.week.week_number)
@@ -205,7 +208,6 @@ export function StudyHubPage() {
 
   const coursePath = `/course/${encodeURIComponent(course?.code ?? code)}`
   const selectedRank = allWeekRanks.find(({ week }) => week.id === selectedWeek?.id)
-  const selectedHistory = selectedWeek ? historicalAoc[selectedWeek.week_number] : null
   const examAssessment = calendar?.assessments.find((assessment) => assessment.id === examAssessmentId)
   const isBeforeTerm = calendar && calendar.term.starts_on > today
   const canTrack = Boolean(calendar && course && user?.id && profile?.institution_id)
@@ -267,7 +269,7 @@ export function StudyHubPage() {
                       className={`block w-full rounded px-3 py-2.5 text-left ${active ? 'bg-brand-navy text-on-brand-navy' : 'hover:bg-row-hover'}`}>
                       <span className="block text-label-sm font-semibold">Week {week.week_number}{status === 'studied' ? ' · Studied' : ''}</span>
                       <span className="block text-body-sm font-semibold">{week.title}</span>
-                      {showRanked && score > 0 && <span className={`mt-1 block text-label-sm ${active ? 'text-blue-100' : 'text-ink-secondary'}`}>{isBeforeTerm && reason === 'Current week' ? 'First week of the upcoming term' : reason}</span>}
+                      {showRanked && (score > 0 || studyPath === 'exam_strategy' && (reason.startsWith('Current quantified AOC has no positive weight') || reason.startsWith('Outside the lecturer-confirmed exclusive scope'))) && <span className={`mt-1 block text-label-sm ${active ? 'text-blue-100' : 'text-ink-secondary'}`}>{isBeforeTerm && reason === 'Current week' ? 'First week of the upcoming term' : reason}</span>}
                     </button>
                   </li>
                 )
@@ -280,15 +282,12 @@ export function StudyHubPage() {
               <p className="eyebrow">{course?.code ?? code} · Week {selectedWeek.week_number}{selectedStatus === 'studied' ? ' · Marked studied' : selectedStatus === 'studying' ? ' · In progress' : ''}</p>
               {session ? <h1 className="mt-2 text-headline-lg font-bold">{selectedWeek.title}</h1> : <h2 className="book-title mt-2 text-headline-lg font-bold">{selectedWeek.title}</h2>}
               {session && <p aria-live="polite" className="session-position">Step {session.index + 1} of {session.steps.length} · {session.step.name === 'Follow' ? 'Worked example' : 'Read'} · about {session.step.minutes} min</p>}
-              {selectedRank && selectedRank.score > 0 && (
+              {selectedRank && (selectedRank.score > 0 || studyPath === 'exam_strategy' && (selectedRank.reason.startsWith('Current quantified AOC has no positive weight') || selectedRank.reason.startsWith('Outside the lecturer-confirmed exclusive scope'))) && (
                 <p className="mt-2 text-body-sm text-ink-secondary">
                   {isBeforeTerm && selectedRank.reason === 'Current week' ? 'First week of the upcoming term' : selectedRank.reason}
                   {studyPath === 'exam_strategy' && selectedRank.examPool && examAssessment ? ` · ${examAssessment.name}` : ''}
                 </p>
               )}
-              {studyPath === 'exam_strategy' && !selectedRank?.examPool && selectedHistory?.averageWeightPct && selectedHistory.recurrence > 0 && selectedHistory.sourceLabels?.length
-                ? <p className="mt-1 text-label-sm text-ink-secondary">Prior exam guidance · {selectedHistory.sourceLabels.join(', ')}</p>
-                : null}
               <div className="mt-4 flex flex-wrap gap-2">
                 {!session && <><a href={hasExample ? '#worked-example' : '#week-outline'} className="action">{hasExample ? 'Worked example' : 'Read the outline'}</a>
                 <Link to={coursePath + '/cbt?mode=topic_drill&week=' + selectedWeek.week_number} className="quiet-action">Practise this topic</Link></>}

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { currentSchoolWeek, fetchSchoolCalendar } from '../../lib/academicCalendar'
 import { demoSemester } from '../../lib/demoSemester'
 import { loadPracticeEvidence } from '../../lib/practiceEvidence'
-import { loadHistoricalAocEvidence, rankStudyWeek, targetExamAssessmentId } from '../../lib/studyFlow'
+import { loadExamEvidence, rankStudyWeek, targetExamAssessmentId } from '../../lib/studyFlow'
 import { effectiveWeek } from '../../lib/studyMetrics'
 import { loadStudentWeekState } from '../../lib/studentWeekState'
 import { supabase } from '../../lib/supabase'
@@ -25,14 +25,14 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode,
     void (async () => {
       const calendar = await fetchSchoolCalendar(institutionId, { demo })
       if (!calendar) throw new Error('School calendar unavailable')
-      const [student, preference, scope, ratings, weeksResult, evidence, historicalAoc] = await Promise.all([
+      const [student, preference, scope, ratings, weeksResult, evidence, examEvidence] = await Promise.all([
         loadStudentWeekState(userId, calendar.term.id, [courseId]),
         supabase.from('student_study_preferences').select('study_path,target_assessment_id').eq('user_id', userId).eq('term_id', calendar.term.id).maybeSingle(),
         supabase.from('assessment_week_scope').select('assessment_id,week_number,question_pool').eq('course_id', courseId),
         supabase.from('course_difficulty_ratings').select('rating').eq('user_id', userId).eq('term_id', calendar.term.id).eq('course_id', courseId).maybeSingle(),
         supabase.from('blueprint_weeks').select('*').eq('course_id', courseId).eq('is_published', true).order('week_number'),
         loadPracticeEvidence(userId, courseId, calendar.term.id, { includeDemoReview: demo && courseCode === demoSemester.courseCode }),
-        loadHistoricalAocEvidence(courseId),
+        loadExamEvidence(courseId, calendar.term.id),
       ])
       if (preference.error) throw preference.error
       if (scope.error) throw scope.error
@@ -40,7 +40,10 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode,
       if (weeksResult.error) throw weeksResult.error
       const current = currentSchoolWeek(calendar.weeks, calendar.today)
       const courseWeek = effectiveWeek(current, student.terms[0]?.current_week_override ?? null)
-      const exam = targetExamAssessmentId(calendar.assessments, (scope.data ?? []).map((row) => row.assessment_id), calendar.today, courseWeek)
+      const exam = targetExamAssessmentId(calendar.assessments, [...(scope.data ?? []).map((row) => row.assessment_id), ...examEvidence.assessmentIds], calendar.today, courseWeek)
+      const unresolvedExclusiveScope = examEvidence.unresolvedExclusiveAssessmentIds.includes('')
+        || Boolean(exam && examEvidence.unresolvedExclusiveAssessmentIds.includes(exam))
+      const exclusiveScopes = unresolvedExclusiveScope ? [] : examEvidence.exclusiveScopes.filter((item) => !item.assessmentId || item.assessmentId === exam)
       const path = preference.data?.study_path ?? 'week_by_week'
       const ranked = ((weeksResult.data ?? []) as BlueprintWeekRow[]).map((week) => {
         const { score, reason } = rankStudyWeek({
@@ -50,7 +53,11 @@ export function UpdatedStudyFocus({ userId, institutionId, courseId, courseCode,
           studied: student.progress.some((row) => row.week_number === week.week_number && row.status === 'studied'),
           isStudying: student.progress.some((row) => row.week_number === week.week_number && row.status === 'studying'),
           examPool: scope.data?.find((row) => row.assessment_id === exam && row.week_number === week.week_number)?.question_pool,
-          historicalAoc: historicalAoc[week.week_number],
+          examEvidence: examEvidence.weeks[week.week_number],
+          targetAssessmentId: exam,
+          exclusiveScopeActive: exclusiveScopes.length > 0,
+          exclusiveScopeIncluded: exclusiveScopes.some((item) => item.includedWeeks.includes(week.week_number)),
+          exclusiveScopeUnresolved: unresolvedExclusiveScope,
           inAssessmentScope: scope.data?.some((row) => row.assessment_id === preference.data?.target_assessment_id && row.week_number === week.week_number) ?? false,
           courseRatedDifficult: (ratings.data?.rating ?? 0) >= 4,
           weekFlagged: student.flags.some((row) => row.week_number === week.week_number),

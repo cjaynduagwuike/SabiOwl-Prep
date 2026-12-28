@@ -11,7 +11,7 @@ import { balancedRecommendations } from '../lib/courseBudget'
 import { allocateCourseMinutesByDifficulty } from '../lib/courseAllocation'
 import { setDashboardTutorContext } from '../lib/dashboardTutorContext'
 import { effectiveWeek, studiedProgress, type WeekEvidence } from '../lib/studyMetrics'
-import { loadHistoricalAocEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type ProductStudyPath } from '../lib/studyFlow'
+import { loadExamEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type ProductStudyPath } from '../lib/studyFlow'
 
 import { getStudyVersion, subscribeStudyChanged } from '../lib/studyRefresh'
 import { loadStudentWeekState } from '../lib/studentWeekState'
@@ -125,7 +125,7 @@ export function DashboardMetricsPage() {
         Promise.all(courses.map((course) => Promise.all([
           supabase.from('blueprint_weeks').select('*').eq('course_id', course.id).eq('is_published', true).order('week_number'),
           loadPracticeEvidence(userId, course.id, calendar.term.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
-          loadHistoricalAocEvidence(course.id),
+          loadExamEvidence(course.id, calendar.term.id),
         ]))),
       ])
       if (preferences.error) throw preferences.error
@@ -133,7 +133,7 @@ export function DashboardMetricsPage() {
       const difficultyByCourse = Object.fromEntries(courses.map((course, index) => [course.id, difficultyResults[index] ?? null])) as Record<string, CourseDifficultySummary | null>
       const path = await loadStudyPath(userId, calendar.term.id, preferences.data?.study_path, Boolean(preferences.data))
       const results = courses.map((course, courseIndex) => {
-        const [weeksResult, evidence, historicalAoc] = courseData[courseIndex]!
+        const [weeksResult, evidence, examEvidence] = courseData[courseIndex]!
         if (weeksResult.error) throw weeksResult.error
         const weeks = (weeksResult.data ?? []) as BlueprintWeekRow[]
         const progress = student.progress.filter((row) => row.course_id === course.id)
@@ -141,24 +141,27 @@ export function DashboardMetricsPage() {
         const ratedDifficult = (difficultyByCourse[course.id]?.personal_rating ?? 0) >= 4
         const focus = effectiveWeek(current, student.terms.find((row) => row.course_id === course.id)?.current_week_override ?? null)
         const courseScopes = (scope.data ?? []).filter((row) => row.course_id === course.id)
-        const examAssessmentId = targetExamAssessmentId(calendar.assessments, courseScopes.map((row) => row.assessment_id), today, focus)
+        const examAssessmentId = targetExamAssessmentId(calendar.assessments, [...courseScopes.map((row) => row.assessment_id), ...examEvidence.assessmentIds], today, focus)
+        const unresolvedExclusiveScope = examEvidence.unresolvedExclusiveAssessmentIds.includes('')
+          || Boolean(examAssessmentId && examEvidence.unresolvedExclusiveAssessmentIds.includes(examAssessmentId))
+        const exclusiveScopes = unresolvedExclusiveScope ? [] : examEvidence.exclusiveScopes.filter((item) => !item.assessmentId || item.assessmentId === examAssessmentId)
         const scoped = new Set(courseScopes.filter((row) => row.assessment_id === preferences.data?.target_assessment_id).map((row) => row.week_number))
         const topics = weeks.map((week): PageTopic => {
           const status = progress.find((row) => row.week_number === week.week_number)?.status ?? 'not started'
           const weekFlagged = student.flags.some((row) => row.course_id === course.id && row.week_number === week.week_number)
           const examPool = courseScopes.find((row) => row.assessment_id === examAssessmentId && row.week_number === week.week_number)?.question_pool ?? null
-          const weekHistory = historicalAoc[week.week_number]
-          const historicalSource = weekHistory?.averageWeightPct && weekHistory.recurrence > 0
-            ? weekHistory.sourceLabels?.join(', ') : null
           return {
             courseCode: course.code, weekNumber: week.week_number, title: week.title,
             hasExample: parseWorkedExamples(week.worked_examples_json).length > 0,
-            examSource: examPool ? calendar.assessments.find((item) => item.id === examAssessmentId)?.name ?? null
-              : historicalSource || null,
+            examSource: examPool ? calendar.assessments.find((item) => item.id === examAssessmentId)?.name ?? null : null,
             input: {
               weekNumber: week.week_number, effectiveWeek: focus, studied: status === 'studied',
               isStudying: status === 'studying', inAssessmentScope: scoped.has(week.week_number),
-              examPool, historicalAoc: weekHistory, courseRatedDifficult: ratedDifficult,
+              examPool, examEvidence: examEvidence.weeks[week.week_number], targetAssessmentId: examAssessmentId,
+              exclusiveScopeActive: exclusiveScopes.length > 0,
+              exclusiveScopeIncluded: exclusiveScopes.some((scope) => scope.includedWeeks.includes(week.week_number)),
+              exclusiveScopeUnresolved: unresolvedExclusiveScope,
+              courseRatedDifficult: ratedDifficult,
               weekFlagged, evidence: evidence[week.week_number],
             },
           }
@@ -209,7 +212,10 @@ export function DashboardMetricsPage() {
   else if (loading) owlMessage = 'Finding the best place to start…'
   else if (top) {
     const greeting = isAnonymous || firstName === 'there' ? '' : `Hi ${firstName}. `
-    owlMessage = greeting + (isDemoReview && top.input.weekFlagged && top.input.studied && top.input.effectiveWeek === demoSemester.schoolWeek ? "Your class is in Week 6. You studied Week 7 early and flagged it for review. " : "") + owlReason(top, { beforeTerm, confidentMisses: isDemoReview ? confidentDemoMisses : 0 })
+    const explanation = studyPath === 'exam_strategy'
+      ? `${top.reason}${top.examSource && top.reason.startsWith('Covered by the upcoming assessment') ? ` · ${top.examSource}` : ''}${top.action === 'review' ? ' Your practice results also suggest a review.' : top.action === 'practice' ? ' A short practice set can check what stuck.' : ''}`
+      : owlReason(top, { beforeTerm, confidentMisses: isDemoReview ? confidentDemoMisses : 0 })
+    owlMessage = greeting + (isDemoReview && top.input.weekFlagged && top.input.studied && top.input.effectiveWeek === demoSemester.schoolWeek ? "Your class is in Week 6. You studied Week 7 early and flagged it for review. " : "") + explanation
   } else if (courses.length) owlMessage = 'You can revisit a topic or check your understanding with practice.'
 
   const panel = 'rounded-lg border border-divider bg-paper p-4'

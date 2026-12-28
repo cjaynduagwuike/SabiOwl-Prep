@@ -3,7 +3,7 @@ import type { ProductStudyPath } from '../lib/studyFlow'
 const paths = [
   { value: 'week_by_week', label: 'Week by Week', description: 'Follow the syllabus in order, starting with your current class week.' },
   { value: 'recommended', label: 'Recommended', description: 'Use your study log, review flags and practice results to decide what needs attention.' },
-  { value: 'exam_strategy', label: 'Exam Strategy', description: 'Use upcoming assessment scope and past lecturer guidance when available. Otherwise, follow your Recommended priorities.' },
+  { value: 'exam_strategy', label: 'Exam Strategy', description: 'Prioritise verified current AOC weights, unweighted AOCs and lecturer guidance when available; use historical AOCs as limited context. If evidence is missing, fall back to Recommended. Historical patterns are not exam predictions.' },
 ] as const
 
 export function StudyPathPicker({ path, disabled, onChange }: {
