@@ -298,8 +298,8 @@ export function OnboardingPage() {
   }
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 sm:py-8">
-      <div className="mx-auto w-full max-w-[420px]">
+    <main className="setup min-h-screen px-4 py-6">
+      <div className="mx-auto w-full max-w-[700px]">
         <header className="mb-6 flex items-center justify-between gap-3">
           <Link to="/dashboard" aria-label="SabiOwl Prep Today" className="flex items-center gap-2">
             <img
@@ -316,17 +316,11 @@ export function OnboardingPage() {
           </span>
         </header>
 
-        <section className="border-b border-divider pb-5">
-          <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-            <MaterialIcon name="tune" className="text-[17px]" />
-            01 · Where you study
-          </p>
-          <h1 className="book-title display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-            School and courses
-          </h1>
-          <p className="mt-2 text-body-md text-ink-secondary">
-            Tell us where you study so we can show your courses and recommend a topic.
-          </p>
+        <section className="setup-intro">
+          <div><p className="rubric">Study setup</p>
+          <h1>School and <em>courses</em></h1>
+          <p>Tell us where you study so your plan follows the right calendar.</p></div>
+          <img src="/observatory.svg" alt="" />
         </section>
 
         {notice && (
@@ -335,7 +329,7 @@ export function OnboardingPage() {
           </p>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+        <form onSubmit={handleSubmit} className="paper-form space-y-5"><h2 className="folio-title">01 · Where you study</h2>
           <div>
             <label htmlFor="first-name" className="mb-1.5 block text-label-sm font-semibold text-ink-secondary">
               First name
@@ -456,7 +450,7 @@ export function OnboardingPage() {
 
           <fieldset>
             <legend className="mb-1.5 text-label-sm font-semibold text-ink-secondary">
-              02 · Choose your courses
+              <span className="folio-title">02 · Choose your courses</span>
             </legend>
             <p className="mb-2 text-body-sm text-ink-muted">
               {selectedCourseIds.length} selected · {visibleCourses.filter(c=>selectedCourseIds.includes(c.id)).reduce((total,c)=>total+(c.credit_units ?? 0),0)} credits

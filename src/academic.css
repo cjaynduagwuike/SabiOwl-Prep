@@ -1,0 +1,213 @@
+/* The academic edition. All figures are ornamental except the labelled study weeks. */
+:root {
+  --serif: Georgia, Cambria, "Times New Roman", serif;
+  --ink: #132f40;
+  --pine: #115c4e;
+  --gold: #e6b566;
+  --rule: #dcdcd0;
+  --ivory: #fffdf7;
+  --lift: 0 2px 2px #193c3810, 0 14px 32px #1c352e06;
+}
+.academic-shell, .frontispiece, .setup, .semester-tour {
+  background: radial-gradient(ellipse at 80% 0%,#ecefe5,transparent 60rem) no-repeat;
+}
+.masthead, .frontispiece > header, .semester-tour > header {
+  background:var(--ivory);
+  border-bottom:1px solid var(--rule);
+  box-shadow:0 1px 0 #ffffff80;
+}
+.masthead .wordmark, .frontispiece [aria-label="SabiOwl Prep home"] {
+  font:700 1.22rem var(--serif);
+  letter-spacing:-.035em;
+}
+.masthead [aria-current=page] { color:var(--pine); border-color:var(--pine); font-weight:700; background:#e9f1e9; }
+.masthead [aria-label="Primary Navigation"] { justify-content:center; }
+.masthead [aria-label="Ask SabiOwl"] { border:1px solid #bad4c9; border-radius:99px; padding-inline:14px; }
+.masthead [aria-label="Ask SabiOwl"] img {display:none}
+.masthead [aria-label="Ask SabiOwl"]::before {content:'✦'; color:#946722; margin-right:6px; font-size:1.05rem}
+nav[aria-label="Mobile Navigation"] { background:var(--ivory); box-shadow:0 -3px 12px #193c3808; }
+nav[aria-label="Mobile Navigation"] a[aria-current] { color:var(--pine); background:#e4efe7; font-weight:700; }
+#main-content > div, #main-content > .practice-entry { padding-block:clamp(20px,3vw,44px); }
+#main-content :where(a,button), .frontispiece :where(a,button) { transition:background-color .16s,color .16s,box-shadow .16s; }
+#main-content .action, .frontispiece .action, .frontispiece .welcome .bg-brand-navy {
+  background:var(--pine); border-radius:8px; color:white; padding:.8rem 1.25rem; line-height:1.45; box-shadow:0 2px 0 #003832;
+}
+#main-content .action:hover,.frontispiece .action:hover,.frontispiece .welcome .bg-brand-navy:hover {background:#08493e}
+#main-content .quiet-action, .frontispiece .quiet-action {background:var(--ivory); border-color:#c9d1c5}
+#main-content .quiet-action:hover, .frontispiece .quiet-action:hover {background:#e4efe7}
+:is(.paper-form,.entry,.setup,.journal-settings) :where(input:not([type=range],[type=checkbox]),textarea,select) {
+  background:#fffefa; border-color:#cdd5cb; border-radius:7px; min-height:46px;
+}
+:is(.paper-form,.entry,.setup) :where(label,legend) {font-size:.88rem;color:var(--ink)}
+.paper-form, .journal-settings, .journal-history, .journal section[aria-labelledby="course-progress-heading"] {
+  background:var(--ivory); border:1px solid var(--rule); border-radius:12px; padding:clamp(18px,2.2vw,30px); box-shadow:var(--lift);
+}
+.rubric {display:flex;align-items:center; gap:.65rem; font:700 .7rem/1.55 var(--font-sans); letter-spacing:.14em; text-transform:uppercase; color:var(--pine);}
+.rubric::before {content:''; width:26px; height:2px; background:#c28c39;flex:none}
+.chapter, .setup-intro {
+  position:relative; isolation:isolate; overflow:hidden; border:1px solid #d6dfd3; border-radius:16px;
+  background:linear-gradient(110deg,#f1f3e9,#deece2); padding:clamp(24px,3.3vw,46px);
+}
+.chapter > div {position:relative; z-index:1; max-width:72%}
+.chapter .compass {position:absolute;max-height:96%;color:#427e71;width:clamp(148px,26%,300px);right:4%;top:50%;transform:translateY(-50%)}
+.chapter.campus, .setup-intro {background:linear-gradient(110deg,#fffdf7,#f3eddc);border-color:#e6deca}
+.chapter.campus > div, .setup-intro > div {max-width:57%}
+.chapter.campus img, .setup-intro img {width:47%; position:absolute;right:0;bottom:0;z-index:-1;max-height:100%;object-fit:contain;object-position:right bottom}
+#main-content .chapter h1, .semester-tour .chapter h1, #main-content .library-title h1, .setup-intro h1 {
+  font:400 clamp(2.25rem,4.2vw,3.8rem)/1.07 var(--serif);
+  letter-spacing:-.045em; margin-top:.8rem; color:var(--ink);
+}
+:is(.chapter, .welcome, .setup-intro, .library-title) em { color:var(--pine); font-weight:400; }
+.chapter p:not(.rubric), .library-title > p:not(.rubric), .setup-intro p:not(.rubric) {
+  margin-top:12px; max-width:53ch; line-height:1.65; color:#395256;
+}
+.chapter .action {margin-top:1.2rem}
+.folio-title, .journal h2, .daybook h2, .report h2:not(.text-label-sm), .help-desk h2, .editorial h2, .practice-room h2 {
+  font:500 clamp(1.45rem,2.2vw,1.85rem)/1.18 var(--serif); letter-spacing:-.025em;
+}
+.library-title {padding-bottom:1.45rem;border-bottom:1px solid #c9cbbc}
+.compass {pointer-events:none}
+:is(.daily-title,.book-cover,.entry aside,.example-note) {
+  background-color:var(--ink);
+  background-image:linear-gradient(115deg,#0d293c 18%,#0d293c99 64%,#15504766),
+    linear-gradient(#ffffff13 1px,transparent 1px),linear-gradient(90deg,#ffffff13 1px,transparent 1px);
+  background-size:auto,24px 24px,24px 24px;
+  color:var(--ivory);
+}
+:is(.daily-title,.book-cover,.entry aside,.example-note) .rubric {color:#f6d08d}
+:is(.daily-title,.book-cover,.entry aside,.example-note) .rubric::before {background:var(--gold)}
+
+/* Public reading room */
+.welcome {display:grid;grid-template-columns:1fr 1fr;gap:3vw;align-items:center;padding:clamp(40px,6vw,90px) 0 0}
+.frontispiece #hero-heading {font:400 clamp(3.3rem,6.7vw,6rem)/1.02 var(--serif); letter-spacing:-.056em;color:var(--ink)}
+.welcome-art {align-self:end;width:100%}
+.welcome section {padding-bottom:3.6rem}
+.welcome em {position:relative;white-space:nowrap}
+.welcome em::after {content:'';position:absolute;left:2%;right:-6%;height:10%;bottom:-2px;border-top:3px solid #d7a14f;border-radius:50%;transform:rotate(-3deg)}
+.example-note {display:grid;grid-template-columns:1.1fr 1fr auto;gap:2.2rem;align-items:center;padding:2.5rem;border-radius:14px 0 14px 14px;}
+.example-note h2, #sample-lesson h2, .entry aside h2 {font:400 clamp(1.8rem,3vw,2.65rem)/1.1 var(--serif);margin-top:.85rem;letter-spacing:-.035em}
+.example-note > p {font-size:.95rem;line-height:1.65;color:#d6e5e2}
+.example-note strong {display:block;color:white;margin-bottom:.4rem}
+.frontispiece #sample-lesson {margin-top:3.4rem;background:none;box-shadow:none;border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:0 0 3rem}
+#sample-lesson > div:last-child {background:#e4ede5;padding:clamp(20px,3vw,36px)}
+#sample-lesson > div:last-child p:first-child {font:italic clamp(2rem,3.6vw,3rem) var(--serif)}
+.entry {min-height:100dvh; display:grid; grid-template-columns:1fr 1.15fr;align-items:stretch}
+.entry aside {display:flex;flex-direction:column;justify-content:center;padding:5rem 0 0}
+.entry aside h2,.entry aside p {margin-inline:10%}
+.entry aside h2 {font-size:clamp(2.5rem,4vw,4.6rem);margin-block:2rem}
+.entry aside em {color:#f5d596}
+.entry aside img {margin-top:auto;width:100%}
+.entry section[aria-labelledby] {background:var(--ivory);box-shadow:var(--lift)}
+.entry form button[type=submit] {background:var(--pine);border-color:var(--pine);color:white}
+.setup-intro {margin-bottom:1.5rem}
+.setup-intro h1 {font-size:2.6rem}
+.lost-page {width:min(100%,500px);margin:3rem auto}
+.lost-page img {width:80%;margin:0 auto 2rem;border-radius:12px}
+.lost-page h1 {margin-top:1rem}
+.semester-tour nav button {border-radius:4px;min-height:68px}
+.semester-tour nav button[aria-pressed=true] {background:var(--pine)}
+.semester-tour section[aria-live] h2 {font:400 2rem/1.15 var(--serif)}
+.semester-tour section[aria-live] > div:first-child {border-bottom:4px solid var(--gold)}
+
+/* An open journal */
+.journal-settings summary {display:flex;justify-content:space-between;align-items:center;gap:.75rem;list-style:none}
+.journal-settings summary::-webkit-details-marker {display:none}
+.journal-settings summary strong {display:block; margin:.65rem 0 .25rem;font:500 1.55rem/1.18 var(--serif);color:var(--ink)}
+.journal-settings summary span span:last-child {font-size:.875rem;color:var(--color-ink-secondary)}
+.journal-settings summary::after {content:'+';font-size:1.5rem;color:var(--pine)}
+.journal-settings[open] summary::after {content:'−'}
+.journal-settings[open] summary {padding-bottom:1rem;border-bottom:1px solid var(--rule)}
+.journal-settings summary .edit-plan {margin-left:auto;font-size:.85rem;font-weight:650;color:var(--pine)}
+.journal-settings[open] .edit-plan {display:none}
+.journal-settings:first-child {background:#e5efe6;border-color:#ceddd0}
+.journal-history a {border:0;background:transparent;border-top:1px solid var(--rule);padding:1rem 0 .15rem;border-radius:0;color:var(--pine)}
+.journal-history a:hover {text-decoration:underline}
+.journal-history a[href*="week-6-starter"]::after {content:' →'}
+.journal-count {font:400 1.75rem var(--serif);color:var(--pine)}
+.journal [aria-labelledby="course-progress-heading"] h3 {font-size:1.08rem;margin-top:.5rem}
+.week-strip {display:grid; grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin:1.25rem 0 1rem}
+.week-strip a {min-height:44px; display:grid;place-items:center;font-size:.875rem;font-weight:650;border-radius:6px;background:#efeee6;color:#475957}
+.week-strip a.studied {background:var(--pine);color:white}
+.week-strip a[aria-current] {outline:2px solid #b78029;outline-offset:1px}
+.week-strip a:hover {box-shadow:inset 0 0 0 2px var(--ink)}
+.week-key {display:flex;gap:18px;flex-wrap:wrap;font-size:.8rem;color:#495e63}
+.week-key span {display:flex;align-items:center;gap:7px}
+.week-key span::before {content:'';width:12px;height:12px;background:var(--pine);border-radius:3px}
+.week-key span+span::before {background:none;border:2px solid #b78029}
+
+
+/* Today's lesson and the course shelf */
+.daily-title,.book-cover {position:relative;overflow:hidden;padding:30px 29% 30px 30px}
+:is(.daily-title,.book-cover) .compass {position:absolute;right:2%;top:50%;transform:translateY(-50%);width:26%;color:#eac588}
+#main-content .daily-title #today-topic {font:400 clamp(2rem,3.6vw,3rem)/1.1 var(--serif);color:var(--ivory);letter-spacing:-.035em;text-wrap:balance}
+.daily-plan,.course-volume,.lesson-page,.outline-list,.report-advice {background:var(--ivory);border:1px solid var(--rule);border-radius:12px;overflow:hidden;box-shadow:var(--lift)}
+.daily-plan fieldset button[aria-pressed=true] {background:var(--pine);color:white;border-color:var(--pine)}
+.daily-plan fieldset button[aria-pressed=true] * {color:white}
+.daybook [aria-label="Your term"] h2 {font-size:1.4rem}
+.book-cover {margin:-16px -16px 16px;padding:24px 30% 24px 28px;min-height:155px;display:flex;align-items:center}
+.book-cover::before {content:'';position:absolute;inset:0 auto 0 8px;width:5px;border-inline:1px solid #edc78791}
+.course-volume:nth-child(even) .book-cover {background:linear-gradient(120deg,#0f493e,#24655a)}
+.book-cover p {font-weight:700;font-size:.8rem;color:#ffd68b;letter-spacing:.1em}
+.book-cover h2 {margin-top:8px;font:400 1.7rem/1.14 var(--serif);letter-spacing:-.025em}
+.outline-list a {position:relative;padding-right:3rem;border-bottom:1px solid var(--rule)}
+.outline-list a:last-child {border:0}
+.outline-list a::after {content:'→';position:absolute;right:20px;top:50%;transform:translateY(-50%);color:var(--pine)}
+.outline-list a[aria-current] {background:#e3efe7;box-shadow:inset 4px 0 var(--pine)}
+.outline-list a:hover {background:#f6efdb}
+.outline-list h2 {font:500 1.35rem/1.25 var(--serif)}
+
+/* Study, practice and feedback */
+.lesson-page {min-width:0;border-top:4px solid var(--pine)}
+.lesson-page > header {background:linear-gradient(120deg,#e5eee4,#f5f1df)}
+.lesson-page :is(h1,h2).text-headline-lg {font:500 clamp(2rem,3vw,2.7rem)/1.16 var(--serif)}
+.lesson-page section :is(p,li).text-body-sm {font-size:1rem;line-height:1.75}
+.lesson-page section h3:not(.rubric), #general-tutor-panel h2 {font:600 1.26rem/1.32 var(--serif)}
+.session-position {margin-top:1rem;color:var(--pine);font-weight:650}
+.study-desk nav [aria-current] {box-shadow:inset 4px 0 var(--pine)}
+.practice-steps {display:grid;grid-template-columns:repeat(3,1fr);color:#516467}
+.practice-steps span {display:flex;align-items:center;gap:.65rem;padding:.85rem .25rem;border-bottom:2px solid var(--rule);font-size:.88rem;font-weight:600}
+.practice-steps b {font:italic 1.45rem var(--serif)}
+.practice-steps [aria-current] {border-color:var(--pine);color:var(--pine)}
+.practice-room.running > *+* {margin-top:1.25rem}
+.report-advice {padding:clamp(18px,2vw,28px);border-left:5px solid #cc993e}
+.report [aria-label="Course metrics"] {border-block:1px solid var(--rule);padding-block:1.25rem}
+.editorial section, .help-desk article {border-color:var(--rule);box-shadow:var(--lift)}
+
+@media(max-width:850px) {
+ .welcome,.entry,.example-note {grid-template-columns:1fr}
+ .welcome {gap:0}
+ .welcome section {padding:0}
+ .welcome-art {max-width:480px;justify-self:end}
+ .entry aside {display:none}
+ .example-note {gap:1.15rem;padding:1.65rem;justify-items:start}
+}
+@media(max-width:639px) {
+ .masthead .wordmark,.frontispiece [aria-label="SabiOwl Prep home"] {font-size:1rem}
+ .masthead [aria-label="Ask SabiOwl"] {padding-inline:9px}
+ .frontispiece #hero-heading {font-size:clamp(2.75rem,12vw,4rem)}
+ .welcome-art {margin-top:1rem}
+ .chapter,.setup-intro {padding:21px 18px}
+ .chapter > div,.chapter.campus > div,.setup-intro > div {max-width:none}
+ .chapter .compass {width:86px;top:4px;right:5px;transform:none;opacity:.55}
+ .chapter:not(.campus) :is(.rubric,h1) {max-width:calc(100% - 64px)}
+ .chapter.campus img,.setup-intro img {position:relative;display:block;width:75%;margin:0 -18px -21px auto}
+ .setup-intro h1 {font-size:2.15rem}
+ .week-strip {grid-template-columns:repeat(5,1fr)}
+ .daily-title {padding:22px 18px}
+ .daily-title .compass {top:0;transform:none;width:22%}
+ .daily-title .rubric {font-size:.63rem}
+ .practice-steps span {flex-direction:column;align-items:start;gap:.3rem;font-size:.78rem;line-height:1.25}
+ .practice-steps b {font-size:1.2rem}
+}
+
+#main-content a:has(+ .chapter), #main-content a:has(+ .library-title) {display:inline-block;margin-bottom:1rem}
+.practice-room.review .practice-steps + header {display:none}
+[aria-label="Courses with insights"] {grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+[aria-label="Courses with insights"] article {padding:clamp(20px,2vw,30px);background:var(--ivory);border-radius:12px;box-shadow:var(--lift)}
+[aria-label="Courses with insights"] h2 {font:400 1.65rem/1.18 var(--serif);letter-spacing:-.025em;margin:.75rem 0 1.25rem}
+#main-content .chapter a:not(.action) {color:var(--pine);text-underline-offset:4px}
+@media(max-width:639px) {
+ .daily-plan > div.space-y-5 > *:not(:last-child) {margin-bottom:.95rem}
+ .daily-plan fieldset > div {margin-top:0}
+ .welcome section > div {gap:.6rem}
+}

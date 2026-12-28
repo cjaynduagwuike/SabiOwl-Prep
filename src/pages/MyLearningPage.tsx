@@ -1,3 +1,4 @@
+import { Chapter } from '../components/AcademicArt'
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MaterialIcon } from "../components/MaterialIcon";
@@ -15,7 +16,9 @@ import type { AttemptMode } from "../types/database";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 type HistoryItem = { id: string; course_id: string; mode: AttemptMode; assessment_id: string | null; score: number | null; total: number | null; submitted_at: string | null };
-type CourseStatus = ReturnType<typeof computeCourseCardMetrics>;
+type CourseStatus = ReturnType<typeof computeCourseCardMetrics> & {
+  weeks: { number: number; title: string; studied: boolean; current: boolean }[]
+}
 
 const PRACTICE_MODE_LABELS: Record<AttemptMode, string> = {
   free_sample: "Free Sample Diagnostic",
@@ -126,7 +129,15 @@ export function MyLearningPage() {
           loadPracticeEvidence(user.id, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
         ]);
         if (weeks.error) throw weeks.error;
-        return [course.id, computeCourseCardMetrics(weeks.data ?? [], state?.progress.filter((row) => row.course_id === course.id) ?? [], evidence, schoolWeek)] as const;
+        const progress = state?.progress.filter(row => row.course_id === course.id) ?? []
+        const studied = new Set(progress.filter(row => row.status === 'studied').map(row => row.week_number))
+        const published = (weeks.data ?? []).filter(week => week.is_published).sort((a,b) => a.week_number - b.week_number)
+        return [course.id, {
+          ...computeCourseCardMetrics(published, progress, evidence, schoolWeek),
+          weeks: published.map(week => ({
+            number: week.week_number, title: week.title, studied: studied.has(week.week_number), current: week.week_number === schoolWeek
+          }))
+        }] as const
       }));
     })().then((entries) => {
       if (!cancelled) setCourseStatuses(Object.fromEntries(entries));
@@ -287,26 +298,63 @@ export function MyLearningPage() {
     }
   }
 
+  const recent = history.find(item => selectedCourses.some(course => course.id === item.course_id))
+  const recentCourse = selectedCourses.find(course => course.id === recent?.course_id)
+  const demo = isAnonymous && !recent
+  const correct = demo ? demoReviewEvidence.correct : recent?.score
+  const total = demo ? demoReviewEvidence.answered : recent?.total
+  const reviewLink = demo ? demoReviewPath : recent && recentCourse
+    ? '/course/'+encodeURIComponent(recentCourse.code)+'/cbt?review='+encodeURIComponent(recent.id)+'&mode='+recent.mode : null
+
   return (
-    <div className="min-w-0 space-y-4 overflow-x-hidden pb-24">
-      <header className="border-b border-divider pb-4">
-        <p className="flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal"><MaterialIcon name="school" className="text-[17px]" />Account & preferences</p>
-        <h1 className="mt-1 display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">My Learning</h1>
-        <p className="mt-1 text-body-sm text-ink-secondary">Your courses, practice, and study plan in one place.</p>
-      </header>
+    <div className="journal space-y-6">
+      <Chapter art="campus" label="Semester journal" title={<>My <em>Learning</em></>}>
+        {reviewLink && total && correct != null ?
+          <p>{demo ? 'Sample drill · MTH 101, Week 7' : recentCourse?.code+' · Latest practice'}<br/>
+            <strong>{correct} of {total} correct.</strong> {correct < total ? 'Pick one missed question and explain the first step again.' : 'Try explaining the method without your notes.'}
+          </p> : <p>Keep track of your study weeks and return to the questions you’ve tried.</p>}
+        <Link className="action" to={reviewLink ?? '/dashboard'}>{reviewLink ? 'Review answers' : 'Open today’s plan'} →</Link>
+      </Chapter>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]">
+        <div className="min-w-0 space-y-6">
+          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="course-progress-heading">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="course-progress-heading" className="text-headline-md font-bold text-ink-primary">Study weeks</h2>
+              {selectedCourses.length > 1 && <label className="min-w-0 text-label-sm font-semibold text-ink-secondary">Active course <select value={activeCourse?.id ?? ""} onChange={(event) => handleCourseChange(event.target.value)} className="ml-2 min-h-10 max-w-full rounded border border-divider bg-paper px-2 text-ink-primary">{selectedCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
+            </div>
+            {courseStatusError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{courseStatusError}</p>}
+            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is selected for this academic context. <Link className="font-semibold text-brand-navy underline" to="/onboarding">Edit school and courses</Link> or <Link className="font-semibold text-brand-navy underline" to="/support">contact support</Link> if course data is missing.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
+              const status = courseStatuses[course.id];
+              const isActive = activeCourse?.id === course.id;
+              return <article key={course.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-label-sm font-bold text-brand-teal">{course.code}</span>{isActive && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active</span>}</div><h3 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h3></div>
+                  <span className="journal-count">{status ? `${status.studied}/${status.published}` : '—'}</span>
+                </div>
+                {status && status.published > 0 && <>
+                  <div className="week-strip" aria-label={course.code+' study weeks'}>
+                    {status.weeks.map(week => <Link key={week.number}
+                      className={week.studied ? 'studied' : ''}
+                      aria-current={week.current?'step':undefined}
+                      title={week.title}
+                      aria-label={'Week '+week.number+' · '+week.title+(week.studied?' · marked studied':' · not marked studied')}
+                      to={'/course/'+encodeURIComponent(course.code)+'/study?week='+week.number}>{week.number}</Link>)}
+                  </div>
+                  <div className="week-key"><span>Marked studied</span><span>Class week</span></div>
+                  <p className="mt-4 text-body-sm text-ink-secondary">{status.answered ? status.correct+' correct across '+status.answered+' distinct questions' : 'No graded answers yet'}</p>
+                </>}
+                <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="mt-2 inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline underline-offset-2">Continue studying →</Link>
+              </article>;
+            })}</div>}
+          </section>
+          <section className="journal-history" aria-labelledby="learning-history-heading">
 
-
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-        <div className="min-w-0 space-y-4 lg:col-span-7">
-          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="learning-history-heading">
             <h2 id="learning-history-heading" className="text-headline-md font-bold text-ink-primary">Recent practice</h2>
             {isAnonymous && (
               <Link to={demoReviewPath} className="mt-3 block rounded border border-divider bg-paper p-3 text-body-sm font-semibold text-brand-navy hover:bg-row-hover">
                 Demo practice review · MTH 101 Week {demoSemester.reviewWeek} · {demoReviewEvidence.correct}/{demoReviewEvidence.answered}
               </Link>
             )}
-            <p className="mt-1 text-body-sm text-ink-secondary">Review your completed attempts and next steps.</p>
             {historyError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{historyError}</p>}
             {history.length === 0 && !historyError && !isAnonymous && <p className="mt-3 text-body-sm text-ink-muted">No completed practice attempts yet.</p>}
             {history.length > 0 && <div className="mt-3 divide-y divide-divider">{history.map((item) => {
@@ -316,30 +364,11 @@ export function MyLearningPage() {
               return <Link key={item.id} to={`/course/${encodeURIComponent(course.code)}/cbt?review=${encodeURIComponent(item.id)}&mode=${item.mode}`} className="flex min-w-0 min-h-12 items-center justify-between gap-3 py-3 text-body-sm hover:bg-row-hover"><span className="min-w-0"><strong className="block break-words text-ink-primary">{course.code} · {item.assessment_id ? 'School Assessment CBT' : PRACTICE_MODE_LABELS[item.mode]}</strong><span className="mt-0.5 block text-ink-muted">{item.submitted_at ? new Date(item.submitted_at).toLocaleDateString() : "Completed"} · {score}</span></span><span className="shrink-0 font-semibold text-brand-navy">Review answers →</span></Link>;
             })}</div>}
           </section>
-          <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-labelledby="course-progress-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="course-progress-heading" className="text-headline-md font-bold text-ink-primary">Course Progress</h2>
-              {selectedCourses.length > 1 && <label className="min-w-0 text-label-sm font-semibold text-ink-secondary">Active course <select value={activeCourse?.id ?? ""} onChange={(event) => handleCourseChange(event.target.value)} className="ml-2 min-h-10 max-w-full rounded border border-divider bg-paper px-2 text-ink-primary">{selectedCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.title}</option>)}</select></label>}
-            </div>
-            {courseStatusError && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{courseStatusError}</p>}
-            {loading ? <p role="status" className="mt-3 text-body-sm text-ink-secondary">Loading courses…</p> : selectedCourses.length === 0 ? <p className="mt-3 text-body-sm text-ink-muted">No course is selected for this academic context. <Link className="font-semibold text-brand-navy underline" to="/onboarding">Edit School and courses</Link> or <Link className="font-semibold text-brand-navy underline" to="/support">contact support</Link> if course data is missing.</p> : <div className="mt-3 divide-y divide-divider">{selectedCourses.map((course) => {
-              const status = courseStatuses[course.id];
-              const isActive = activeCourse?.id === course.id;
-              return <article key={course.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
-                <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="text-label-sm font-bold text-brand-teal">{course.code}</span>{isActive && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active</span>}</div><h3 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h3></div>
-                  <span className="shrink-0 font-mono text-title-md font-bold tabular-nums text-brand-navy">{status ? `${status.studied}/${status.published}` : '—'}</span>
-                </div>
-                <p className="mt-1 text-body-sm text-ink-secondary">Weeks marked studied · {status ? `${status.answered ? `${Math.round(100 * status.correct / status.answered)}% accuracy across ${status.answered} distinct questions` : 'No graded practice yet'}` : "Loading progress…"}</p>
-                {status && status.published > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-divider" role="progressbar" aria-label={`${course.code} weeks marked studied`} aria-valuenow={status.studied} aria-valuemin={0} aria-valuemax={status.published}><div className="h-full rounded-full bg-brand-teal" style={{ width: `${(status.studied / status.published) * 100}%` }} /></div>}
-                <Link to={`/course/${encodeURIComponent(course.code)}/study`} className="mt-2 inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline underline-offset-2">Open Study Hub →</Link>
-              </article>;
-            })}</div>}
-          </section>
         </div>
-
-        <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5 lg:col-span-5" aria-labelledby="study-plan-heading">
-          <h2 id="study-plan-heading" className="text-headline-md font-bold text-ink-primary">Your weekly plan</h2>
+        <aside className="space-y-4">
+          <details className="journal-settings">
+            <summary><span><span className="rubric">Weekly plan</span><strong>{budget} {budget===1?'hour':'hours'} a week</strong><span>{allocated} hrs allocated · {remaining < 0 ? -remaining+' hrs over budget' : remaining+' hrs left'}</span></span><span className="edit-plan">Edit plan</span></summary>
+            <div className="pt-4">
           <p className="mt-1 text-body-sm text-ink-secondary">Set your total for the week, then divide it between courses. Today’s time choice applies to one session only.</p>
           <div className="mt-4 rounded-lg bg-canvas p-3">
             <label htmlFor="global-weekly-budget" className="flex flex-wrap justify-between gap-2 text-label-sm font-semibold text-ink-primary"><span>Weekly study budget</span><strong className="tabular-nums text-brand-navy">{budget.toFixed(1)} hours</strong></label>
@@ -364,13 +393,13 @@ export function MyLearningPage() {
           <div className="mt-5 border-t border-divider pt-4">
             <h3 className="text-title-md font-bold text-ink-primary">Study preferences</h3>
             <p className="mt-2 text-body-sm text-ink-secondary">Study pace · <span className="font-semibold capitalize text-ink-primary">{profile?.study_pace ?? "Not set"}</span></p>
-            <Link to="/onboarding" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"><MaterialIcon name="tune" className="text-[18px]" />Edit School and courses</Link>
+            <Link to="/onboarding" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded border border-brand-navy px-3 py-2 text-label-sm font-semibold text-brand-navy hover:bg-row-hover"><MaterialIcon name="tune" className="text-[18px]" />Edit school and courses</Link>
           </div>
-        </section>
-      </div>
-      <details className="rounded-lg border border-divider bg-paper p-4">
-        <summary className="font-semibold text-brand-navy">Account, photo and academic details</summary>
-      <section className="min-w-0 rounded-lg border border-divider bg-paper p-4 sm:p-5" aria-label="Profile and academic details">
+            </div>
+          </details>
+          <details className="journal-settings">
+            <summary><span><span className="rubric">Account</span><strong>Academic profile</strong><span>School, preferences and photo</span></span></summary>
+            <section className="pt-5" aria-label="Profile and academic details">
         <div className="flex min-w-0 flex-wrap items-center gap-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border border-divider bg-brand-navy text-title-md font-bold text-on-brand-navy">
             {avatarUrl ? <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" /> : initials}
@@ -398,7 +427,9 @@ export function MyLearningPage() {
         {avatarError && <p className="mt-2 text-body-sm text-alert-crimson" role="alert">{avatarError}</p>}
       </section>
         <Link to="/onboarding" className="quiet-action">Edit school and courses</Link>
-      </details>
+          </details>
+        </aside>
+      </div>
       {error && <div className="border-l-[3px] border-l-alert-crimson bg-alert-crimson-bg p-3" role="alert"><p className="text-body-sm text-alert-crimson">{error}</p><button type="button" className="mt-2 text-label-sm font-semibold text-alert-crimson underline" onClick={clearError}>Dismiss error</button></div>}
     </div>
   );

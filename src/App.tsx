@@ -54,8 +54,10 @@ function NotFoundPage() {
   const destination = !user ? '/' : ready ? '/dashboard' : '/onboarding'
   return (
     <main className="grid min-h-screen place-items-center px-4">
-      <section className="w-full max-w-[420px] border-l-[3px] border-l-brand-navy bg-paper p-4">
-        <h1 className="text-headline-md font-bold text-ink-primary">
+      <section className="lost-page">
+        <img src="/observatory.svg" alt="" />
+        <p className="rubric">404 · SabiOwl Prep</p>
+        <h1 className="folio-title">
           We couldn’t find that page
         </h1>
         <p className="mt-2 text-body-sm text-ink-secondary">

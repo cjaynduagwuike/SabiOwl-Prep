@@ -1,3 +1,4 @@
+import { Compass } from '../AcademicArt'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { openStaxReadings } from '../../lib/openStaxReadings'
@@ -38,16 +39,17 @@ export function TodayCard({ topic, title, hasExample, reason, onAnother }: {
   }
 
   return (
-    <article className={card} aria-labelledby="today-topic">
-      <div className="bg-brand-navy p-5 text-white sm:p-8">
-        <p className="text-label-lg font-semibold text-teal-100">Today’s recommendation · {topic.courseCode} · Week {topic.weekNumber}</p>
+    <article className={card+' daily-plan'} aria-labelledby="today-topic">
+      <div className="daily-title"><Compass kind="orbit" />
+        <p className="text-label-lg font-semibold text-teal-100"><span className="rubric">Today’s recommendation</span><span className="block mt-5">{topic.courseCode} · Week {topic.weekNumber}</span></p>
         <h1 id="today-topic" className="mt-3 text-headline-lg font-bold">{title}</h1>
       </div>
       <div className="space-y-5 p-4 sm:p-7">
         <OwlSays>{reason}</OwlSays>
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="folio-title">Your study session</h2><span className="text-body-sm text-ink-secondary">About {minutes} minutes</span></div>
 
         <fieldset className="min-w-0">
-          <legend className="text-title-md font-bold text-ink-primary">How much time do you have?</legend>
+          <legend className="sr-only">Choose a session length</legend>
           <div className="mt-2 grid grid-cols-3 gap-2 sm:gap-3">
             {timeChoices.map((choice) => (
               <button key={choice.minutes} type="button" aria-pressed={minutes === choice.minutes} onClick={() => chooseTime(choice.minutes)}

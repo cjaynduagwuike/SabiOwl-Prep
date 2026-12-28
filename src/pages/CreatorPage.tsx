@@ -1,3 +1,4 @@
+import { Chapter } from '../components/AcademicArt'
 import { useEffect, useState } from "react";
 import { parseWorkedExamples } from '../lib/workedExamples'
 import { supabase } from '../lib/supabase'
@@ -226,21 +227,10 @@ export function CreatorPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="border-b border-divider pb-4">
-        <p className="mb-1.5 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-          <MaterialIcon name="edit_note" className="text-[17px]" />
-          {activeCourse
-            ? `${activeCourse.code} · Creator Workspace`
-            : "Creator Workspace"}
-        </p>
-        <h1 className="display-heading text-headline-lg font-bold tracking-headline-lg text-ink-primary">
-          Creator Workspace
-        </h1>
-        <p className="mt-1.5 text-body-sm text-ink-secondary">
-          {mode.description}
-        </p>
-      </header>
+    <div className="editorial space-y-5">
+      <Chapter label={(activeCourse?.code ?? 'Course')+' · Editorial desk'} title={<>Creator <em>workspace</em></>} art="solid">
+        <p>{mode.description}</p>
+      </Chapter>
 
       <nav aria-label="Creator workspace sections" className="flex flex-wrap gap-1 border-b border-divider">
         {([[

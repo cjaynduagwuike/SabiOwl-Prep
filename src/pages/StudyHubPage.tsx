@@ -200,14 +200,14 @@ export function StudyHubPage() {
   const selectedCourse = selectedCourses.some((item) => item.id === course?.id)
 
   return (
-    <div className="space-y-5">
+    <div className="study-desk space-y-5">
       <header>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">All courses</Link>
           {course && <Link to={`${coursePath}/insights`} className="text-label-sm font-semibold text-brand-navy underline">Course insights</Link>}
         </div>
         {session ? <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><Link to="/dashboard" className="font-semibold text-brand-navy">← Today · {session.minutes} min</Link><button type="button" className="quiet-action" onClick={() => setChanging(!changing)} aria-expanded={changing}>{changing ? 'Hide topics' : 'Change topic or plan'}</button></div> :
-          <><h1 className="mt-3 text-headline-lg font-bold">{course?.code ?? code} Study Hub</h1><p className="mt-2 text-body-md text-ink-secondary">{course?.title}</p></>}
+          <div className="library-title mt-4"><p className="rubric">{course?.code ?? code} · {course?.title}</p><h1>Study <em>Hub</em></h1></div>}
       </header>
 
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
@@ -262,12 +262,12 @@ export function StudyHubPage() {
               })}
             </ol>
           </nav>}
+          <article className="lesson-page">
 
-          <article className="min-w-0 overflow-hidden rounded-lg border border-divider bg-paper">
             <header className="border-b border-divider bg-row-hover p-4 sm:p-6">
               <p className="eyebrow">{course?.code ?? code} · Week {selectedWeek.week_number}{selectedStatus === 'studied' ? ' · Marked studied' : selectedStatus === 'studying' ? ' · In progress' : ''}</p>
               {session ? <h1 className="mt-2 text-headline-lg font-bold">{selectedWeek.title}</h1> : <h2 className="book-title mt-2 text-headline-lg font-bold">{selectedWeek.title}</h2>}
-              {session && <p aria-live="polite" className="mt-3 font-semibold text-brand-navy">Step {session.index + 1} of {session.steps.length} · {session.step.name === 'Follow' ? 'Worked example' : 'Read'} · about {session.step.minutes} min</p>}
+              {session && <p aria-live="polite" className="session-position">Step {session.index + 1} of {session.steps.length} · {session.step.name === 'Follow' ? 'Worked example' : 'Read'} · about {session.step.minutes} min</p>}
               {selectedRank && selectedRank.score > 0 && (
                 <p className="mt-2 text-body-sm text-ink-secondary">
                   {isBeforeTerm && selectedRank.reason === 'Current week' ? 'First week of the upcoming term' : selectedRank.reason}
@@ -287,7 +287,7 @@ export function StudyHubPage() {
             <div className="space-y-5 p-4 sm:p-6">
               {session?.step.name !== "Follow" && selectedConcepts.length > 0 && (
                 <section>
-                  <h3 className="text-title-md font-bold text-ink-primary">Concepts to learn</h3>
+                  <h3 className="rubric">What to look for</h3>
                   <ul className="mt-2 list-disc space-y-1 pl-5 text-body-sm text-ink-secondary">
                     {selectedConcepts.map((concept) => <li key={concept}><MathText text={concept} /></li>)}
                   </ul>

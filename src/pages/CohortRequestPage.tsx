@@ -1,3 +1,4 @@
+import { Chapter } from '../components/AcademicArt'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
@@ -63,11 +64,10 @@ export function CohortRequestPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-8">
-      <Link to="/onboarding" className="text-label-sm font-semibold text-brand-navy underline">← Back to setup</Link>
-      <section className="mt-4 rounded-lg border border-divider bg-paper p-5 sm:p-7">
-        <p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Cohort selection</p>
-        <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">Request a cohort</h1>
+    <main className="mx-auto max-w-3xl space-y-5">
+      <Link to="/onboarding" className="text-body-sm font-semibold text-brand-navy underline">← Back to setup</Link>
+      <Chapter art="campus" label="School and courses" title={<>Request a <em>cohort</em></>} />
+      <section className="paper-form">
         {submitted ? (
           <div className="mt-4 space-y-3" role="status">
             <p className="rounded border border-brand-teal bg-canvas p-3 text-body-md text-ink-primary">Your cohort request was sent to the institution admins. They can review the name and add the cohort to the selector.</p>

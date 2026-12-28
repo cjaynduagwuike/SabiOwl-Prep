@@ -223,8 +223,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-canvas text-ink-primary">
-      <header className="sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
+    <div className="academic-shell min-h-screen bg-canvas text-ink-primary">
+      <header className="masthead sticky top-0 z-40 h-header-h border-b border-divider bg-paper">
         <div className="mx-auto flex h-full max-w-[1240px] items-center gap-3 px-4 md:px-6">
           <Link
             to={setupOnly ? "/onboarding" : "/dashboard"}
@@ -238,7 +238,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="h-full w-full object-contain"
               />
             </span>
-            <span className="whitespace-nowrap text-[12px] font-extrabold text-brand-navy sm:text-title-md">
+            <span className="wordmark whitespace-nowrap text-[12px] font-extrabold text-brand-navy sm:text-title-md">
               SabiOwl{" "}
               <span className="font-semibold text-brand-teal">Prep</span>
             </span>
@@ -411,7 +411,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="min-h-screen min-w-0 pb-24 focus:outline-none" id="main-content" tabIndex={-1}>
+      <main className="min-w-0 pb-12 focus:outline-none" id="main-content" tabIndex={-1}>
         <div className="mx-auto w-full min-w-0 max-w-[1200px] px-4 py-6 sm:py-8 md:px-6">
           <FloatingTutorProvider onHiddenChange={setTutorHiddenByPage}>{children}</FloatingTutorProvider>
         </div>

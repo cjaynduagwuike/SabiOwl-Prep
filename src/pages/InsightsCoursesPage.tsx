@@ -1,3 +1,4 @@
+import { Chapter } from '../components/AcademicArt'
 import { Link, Navigate } from "react-router-dom";
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/useAuth'
@@ -27,13 +28,9 @@ export function InsightsCoursesPage() {
   if(!loading && !error && selectedCourses.length===1) return <Navigate replace to={'/course/'+encodeURIComponent(selectedCourses[0]!.code)+'/insights'} />
   return (
     <div className="space-y-6">
-      <header className="border-b border-divider pb-5">
-        <p className="mb-2 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-          <MaterialIcon name="insights" className="text-[17px]" /> Insights
-        </p>
-        <h1 className="text-headline-lg font-bold text-ink-primary">Course Insights</h1>
-        <p className="mt-2 text-body-md text-ink-secondary">Choose a course to see what your practice answers suggest.</p>
-      </header>
+      <Chapter label="Practice record" title={<>Course <em>insights</em></>} art="arc">
+        <p>Choose a course to compare your study log with the questions you’ve answered.</p>
+      </Chapter>
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
       {loading ? (
         <p role="status" className="text-body-md text-ink-secondary">Loading your courses…</p>
@@ -44,7 +41,7 @@ export function InsightsCoursesPage() {
           <div className="mt-4 flex flex-wrap gap-3"><Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">School and courses</Link><Link to="/support" className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">Contact support</Link></div>
         </section>
       ) : (
-        <section aria-label="Courses with insights" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <section aria-label="Courses with insights" className="grid gap-4">
           {selectedCourses.map((course) => (
             <article key={course.id} className={`flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-divider bg-paper p-5 ${activeCourse?.id === course.id ? "border-l-[3px] border-l-brand-navy" : ""}`}>
               <div>
@@ -56,8 +53,8 @@ export function InsightsCoursesPage() {
                 <CourseObservation id={course.id} code={course.code} />
               </div>
               <div className="border-t border-divider pt-3">
-                <Link to={`/course/${encodeURIComponent(course.code)}/insights`} className="inline-flex min-h-10 items-center gap-1.5 rounded bg-brand-navy px-3.5 py-2 text-label-lg font-semibold text-on-brand-navy hover:bg-brand-navy-hover">
-                  View Insights <MaterialIcon name="arrow_forward" className="text-[17px]" />
+                <Link to={`/course/${encodeURIComponent(course.code)}/insights`} className="action">
+                  View insights <MaterialIcon name="arrow_forward" className="text-[17px]" />
                 </Link>
               </div>
             </article>

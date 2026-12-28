@@ -21,7 +21,7 @@ export function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink-primary">
+    <div className="frontispiece">
       <header className="border-b border-divider bg-paper">
         <div className="mx-auto flex min-h-16 max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className="flex min-w-0 items-center gap-2 font-extrabold text-brand-navy" aria-label="SabiOwl Prep home">
@@ -41,11 +41,12 @@ export function LandingPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1120px] items-center gap-10 px-4 py-12 sm:px-6 sm:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
+      <main className="mx-auto max-w-[1200px] px-5 sm:px-8">
+        <div className="welcome">
         <section aria-labelledby="hero-heading">
-          <p className="eyebrow mb-5">Your semester · Your study plan</p>
-          <h1 id="hero-heading" className="max-w-[13ch] text-[clamp(2.75rem,6vw,5rem)] font-bold text-brand-navy">Know what to<br/> study <em className="text-brand-teal">next.</em></h1>
-          <p className="mt-5 max-w-[44ch] text-lg leading-relaxed text-ink-secondary">Start with one topic, chosen from your class schedule, study log and practice answers. See why it matters and work through it one step at a time.</p>
+          <p className="rubric">A study companion for your semester</p>
+          <h1 id="hero-heading">Know what to<br/> study <em>next.</em></h1>
+          <p className="mt-5 max-w-[44ch] text-lg leading-relaxed text-ink-secondary">Your class schedule, study log and practice answers help SabiOwl choose one topic for today. Work through an example, then try it yourself.</p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             {canContinue && !demoError && !actionLoading ? (
               <Link to="/dashboard" className="inline-flex min-h-12 items-center gap-2 rounded bg-brand-navy px-5 py-3 text-label-lg font-bold text-on-brand-navy hover:bg-brand-navy-hover">
@@ -64,19 +65,13 @@ export function LandingPage() {
             <p className="mt-4 text-body-sm text-ink-secondary">Explore a sample student’s Week 6. No sign-up required.</p>
           )}
         </section>
-
-        <section aria-labelledby="example-heading" className="overflow-hidden rounded-2xl border border-divider bg-white shadow-[0_18px_55px_#17375e16]">
-          <div className="flex items-center justify-between gap-4 bg-brand-navy px-6 py-4 text-white">
-            <div><p className="text-label-lg font-medium text-teal-100">Sample recommendation</p>
-            <p className="mt-1 font-bold">MTH 101 · Week 7</p></div>
-            <img src="/sabiowl-wave.svg" alt="" className="h-16 w-16" />
-          </div>
-          <div className="space-y-5 p-6 sm:p-8">
-            <div><p className="eyebrow">Review · Series and the binomial theorem</p>
-              <h2 id="example-heading" className="book-title mt-2 text-3xl font-bold text-brand-navy">Arithmetic and geometric series</h2></div>
-            <div className="note text-body-sm"><strong>Why Week 7 during Week 6?</strong><p className="mt-1">You studied ahead, flagged this topic for review and answered 2 of 5 different questions correctly.</p></div>
-            <a className="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-navy underline underline-offset-4" href="#sample-lesson">Try a question <MaterialIcon name="arrow_forward" /></a>
-          </div>
+        <img className="welcome-art" src="/observatory.svg" alt="" />
+        </div>
+        <section className="example-note" aria-labelledby="example-heading">
+          <div><p className="rubric">Sample recommendation · MTH 101</p>
+            <h2 id="example-heading">Arithmetic and geometric series</h2></div>
+          <p><strong>Why Week 7 during Week 6?</strong> You studied ahead, flagged this topic and answered 2 of 5 questions correctly. Let’s check the pattern first.</p>
+          <a className="quiet-action" href="#sample-lesson">Try a question →</a>
         </section>
         <section id="sample-lesson" className="sheet grid gap-6 rounded-2xl border border-divider bg-paper p-6 sm:p-10 lg:col-span-2 lg:grid-cols-2">
           <div><p className="eyebrow">MTH 101 · A short lesson</p>
@@ -87,7 +82,7 @@ export function LandingPage() {
             <div className="flex flex-wrap gap-2">{['Add 4','Multiply by 3'].map((choice,i) => <button key={choice} aria-pressed={answer===i} className={answer===i?'action':'quiet-action'} onClick={()=>setAnswer(i)}>{choice}</button>)}</div>
             <p className="mt-4 text-body-sm" role="status">{answer===null?'Choose a rule to check your reasoning. This example is not saved.':answer===0?'Adding 4 works once, but 6 + 4 = 10. Try a ratio instead.':'Exactly. Both 6 ÷ 2 and 18 ÷ 6 equal 3. A constant ratio makes this sequence geometric.'}</p></div>
         </section>
-        <footer className="flex flex-wrap items-center justify-between gap-5 lg:col-span-2"><div><h2 className="book-title text-2xl font-bold">Ready for your own plan?</h2><p className="mt-2 text-body-sm text-ink-secondary">The demo covers MTH 101. Check available courses for your school, department and level during setup.</p></div><Link className="action" to={canContinue?'/dashboard':'/login?mode=sign_up'}>{canContinue?'Go to Today':'Build my plan'} →</Link></footer>
+        <footer className="flex flex-wrap items-center justify-between gap-5 py-12"><div><h2 className="book-title text-2xl font-bold">Ready for your own plan?</h2><p className="mt-2 text-body-sm text-ink-secondary">The demo covers MTH 101. Check available courses for your school, department and level during setup.</p></div><Link className="action" to={canContinue?'/dashboard':'/login?mode=sign_up'}>{canContinue?'Go to Today':'Build my plan'} →</Link></footer>
       </main>
     </div>
   )

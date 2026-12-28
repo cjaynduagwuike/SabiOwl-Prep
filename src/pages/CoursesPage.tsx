@@ -1,3 +1,4 @@
+import { Compass } from '../components/AcademicArt'
 import { useEffect, useState } from "react";
 import { getDashboardTutorContext } from '../lib/dashboardTutorContext'
 import { Link, useSearchParams } from "react-router-dom";
@@ -29,17 +30,13 @@ function CourseCard({ course, status, active, userId, termId, institutionId }: {
     : 0;
 
   return (
-    <article className={`flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-paper p-4 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
+    <article className={`course-volume flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-divider bg-paper p-4 ${active ? "border-l-[3px] border-l-brand-navy" : ""}`}>
       <div className="space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-label-sm font-bold text-brand-navy">{course.code}</span>
-              {active && <span className="rounded bg-badge-fill px-2 py-0.5 text-label-sm font-semibold text-badge-ink">Active course</span>}
-            </div>
-            <h2 className="mt-1 break-words text-title-md font-bold text-ink-primary">{course.title}</h2>
-          </div>
+        <div className="book-cover"><Compass kind={course.code.startsWith('MTH')?'solid':'orbit'} />
+          <div><p>{course.code}</p><h2>{course.title}</h2></div>
         </div>
+        {active && <p className="rubric">Active course</p>}
+
         {status && status.published > 0 ? (
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="min-w-0 rounded-md bg-canvas p-3">
@@ -148,7 +145,7 @@ export function CoursesPage() {
 
   if (preview) return (
     <div className="space-y-6">
-      <header className="border-b border-divider pb-5">
+      <header className="library-title">
         <Link to="/courses" className="text-label-sm font-semibold text-brand-navy underline">← All courses</Link>
         <p className="mt-3 text-label-sm font-semibold text-brand-teal">{preview.code} · {preview.creditUnits} credit units · Demo course</p>
         <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">{preview.title}</h1>
@@ -173,9 +170,8 @@ export function CoursesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-divider pb-5">
-        <p className="mb-2 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">Enrolled courses{profile?.level ? ` · ${profile.level}L` : ""}</p>
-        <h1 className="text-headline-lg font-bold text-ink-primary">Courses</h1>
+      <header className="library-title"><p className="rubric">Course library {profile?.level ? '· '+profile.level+'L' : ''}</p>
+        <h1>My <em>courses</em></h1><p>Open a course to study, or browse its outline week by week.</p>
       </header>
       {error && <p role="alert" className="rounded border border-alert-crimson-border bg-alert-crimson-bg p-3 text-body-sm text-alert-crimson">{error}</p>}
       {statusError && <p role="alert" className="rounded border border-accent-amber-border bg-accent-amber-bg p-3 text-body-sm text-accent-amber">{statusError}</p>}
@@ -189,7 +185,7 @@ export function CoursesPage() {
           <div className="mt-4 flex flex-wrap gap-3"><Link to="/onboarding" className="inline-flex min-h-10 items-center rounded bg-brand-navy px-3 py-2 text-label-lg font-semibold text-on-brand-navy">School and courses</Link><Link to="/support" className="inline-flex min-h-10 items-center text-label-sm font-semibold text-brand-navy underline">Contact support</Link></div>
         </section>
       ) : (
-        <section aria-label="Enrolled courses" className={selectedCourses.length === 1 ? 'space-y-4' : 'grid grid-cols-1 items-start gap-4 md:grid-cols-2'}>
+        <section aria-label="Enrolled courses" className={selectedCourses.length === 1 ? 'space-y-4' : 'grid grid-cols-1 gap-4 md:grid-cols-2'}>
           {selectedCourses.map((course) => <CourseCard key={course.id} course={course} status={statuses[course.id]} active={activeCourse?.id === course.id} userId={user?.id ?? null} termId={termId} institutionId={profile?.institution_id ?? null} />)}
           {demoCourses.filter(({ code }) => !selectedCourses.some((course) => course.code === code)).map((course) => (
             <Link key={course.code} to={`/courses?preview=${encodeURIComponent(course.code)}`} aria-label={`Open ${course.code} demo course`}

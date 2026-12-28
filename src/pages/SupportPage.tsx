@@ -1,3 +1,4 @@
+import { Chapter } from '../components/AcademicArt'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useCourses } from '../context/useCourses'
@@ -77,8 +78,10 @@ export function SupportPage() {
     } finally { setSaving(false) }
   }
 
-  return <div className="mx-auto max-w-3xl space-y-6 pb-24">
-    <header><p className="text-label-sm font-bold uppercase tracking-wide text-brand-teal">Help</p><h1 className="mt-1 text-display-lg font-bold text-ink-primary">Support</h1><p className="mt-2 text-body-md text-ink-secondary">Tell us what happened. Include your course and school term if a calendar or lesson is missing.</p></header>
+  return <div className="help-desk mx-auto max-w-4xl space-y-6">
+    <Chapter label="Student support" title={<>Where are you <em>stuck?</em></>} art="campus">
+      <p>Choose a topic below. Include your course and week so we can follow the same steps.</p>
+    </Chapter>
     <section className="rounded-lg border border-divider bg-paper p-5">
       <h2 className="text-title-md font-bold">What do you need help with?</h2>
       <div className="mt-4 flex flex-wrap gap-2">{['Missing course','Incorrect week','Question issue','Interrupted practice'].map(issue=>

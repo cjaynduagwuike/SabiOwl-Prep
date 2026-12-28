@@ -1,24 +1,25 @@
 @import "tailwindcss";
+@import "./academic.css";
 
 @custom-variant short-wide (@media (min-width: 640px) and (max-height: 500px));
 
 @theme {
-  --color-canvas: #f4f7f6;
+  --color-canvas: #f8f6f0;
   --color-paper: #ffffff;
-  --color-on-canvas: #0f172a;
-  --color-brand-navy: #17375e;
+  --color-on-canvas: #162f39;
+  --color-brand-navy: #132f40;
   --color-on-brand-navy: #ffffff;
-  --color-brand-navy-hover: #102b4d;
-  --color-brand-teal: #08776e;
+  --color-brand-navy-hover: #214a56;
+  --color-brand-teal: #106854;
   --color-on-brand-teal: #1d1d1d;
-  --color-badge-fill: #e6f4f1;
-  --color-badge-ink: #0f766e;
+  --color-badge-fill: #e5f1ea;
+  --color-badge-ink: #15634f;
   --color-badge-border: #cbe7e1;
-  --color-row-hover: #ebf4f6;
-  --color-ink-primary: #0f172a;
-  --color-ink-secondary: #475569;
-  --color-ink-muted: #64748b;
-  --color-divider: #dce5e5;
+  --color-row-hover: #f0f4ed;
+  --color-ink-primary: #162f39;
+  --color-ink-secondary: #495e63;
+  --color-ink-muted: #586b70;
+  --color-divider: #deded4;
   --color-border-strong: #cbd8dc;
   --color-alert-crimson: #b91c1c;
   --color-alert-crimson-bg: #fef2f2;
@@ -77,7 +78,7 @@
   --radius-sm: 4px;
   --radius: 8px;
   --radius-md: 6px;
-  --radius-lg: 14px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
 
   --duration-state-change: 120ms;
@@ -187,7 +188,7 @@ button.bg-brand-navy {
   height: 10px;
   margin: 12px 0;
   border-radius: 999px;
-  background: linear-gradient(to right, #08776e var(--slider-progress), #dbe5e9 var(--slider-progress));
+  background: linear-gradient(to right, #106854 var(--slider-progress), #dbe5e9 var(--slider-progress));
   cursor: pointer;
 }
 .study-slider::-webkit-slider-thumb {
@@ -196,8 +197,8 @@ button.bg-brand-navy {
   height: 24px;
   border: 3px solid #fff;
   border-radius: 50%;
-  background: #08776e;
-  box-shadow: 0 1px 7px #17375e55;
+  background: #106854;
+  box-shadow: 0 1px 7px #132f4055;
   transition: box-shadow 150ms ease, transform 150ms ease;
 }
 .study-slider::-moz-range-thumb {
@@ -205,11 +206,11 @@ button.bg-brand-navy {
   height: 18px;
   border: 3px solid #fff;
   border-radius: 50%;
-  background: #08776e;
-  box-shadow: 0 1px 7px #17375e55;
+  background: #106854;
+  box-shadow: 0 1px 7px #132f4055;
 }
 .study-slider:hover::-webkit-slider-thumb { transform: scale(1.08); }
-.study-slider:focus-visible { outline: 3px solid #08776e; outline-offset: 5px; }
+.study-slider:focus-visible { outline: 3px solid #106854; outline-offset: 5px; }
 
 /* Shared reading and navigation surfaces */
 @layer base {

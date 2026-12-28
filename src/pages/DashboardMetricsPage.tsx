@@ -29,7 +29,7 @@ const CourseInsightMatrix = lazy(() => import('../components/CourseInsightMatrix
 type PageTopic = RankingTopic & { hasExample: boolean }
 type CourseSummary = { code: string; studied: number; published: number; dueStudied: number; due: number; answered: number; correct: number }
 const pathChoices: { value: ProductStudyPath; label: string }[] = [
-  { value: 'recommended', label: 'My results' },
+  { value: 'recommended', label: 'Study evidence' },
   { value: 'week_by_week', label: 'This week’s class' },
   { value: 'exam_strategy', label: 'The next exam' },
 ]
@@ -204,9 +204,9 @@ export function DashboardMetricsPage() {
   const textLink = 'inline-flex min-h-11 items-center text-body-sm font-semibold text-brand-navy underline underline-offset-4'
 
   return (
-    <div className="mx-auto max-w-[680px] space-y-5 lg:max-w-none">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-        <section aria-label="Study recommendation" className={`min-w-0 space-y-3 lg:col-start-1 lg:row-start-1 ${hasRecommendation ? 'short-wide:grid short-wide:grid-cols-[minmax(0,240px)_minmax(0,1fr)] short-wide:items-start short-wide:gap-5 short-wide:space-y-0' : ''}`}>
+    <div className="daybook mx-auto max-w-[740px] space-y-8 lg:max-w-none">
+      <div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <section aria-label="Study recommendation" className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
           {!hasRecommendation && <OwlSays>{owlMessage}</OwlSays>}
           {error ? (
             <div className={panel}>
@@ -267,12 +267,12 @@ export function DashboardMetricsPage() {
 
         {(loading || calendarInfo) && <aside className="min-w-0 space-y-4 rounded-lg border border-divider bg-paper p-4 lg:col-start-2 lg:row-start-1" aria-label="Your term">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-headline-md font-bold text-ink-primary">Your term</h2>
+            <h2 className="text-headline-md font-bold text-ink-primary">Semester map</h2>
             {calendarInfo && <SchoolWeekPill calendar={calendarInfo.calendar} today={calendarInfo.today} />}
           </div>
           {pathWeeks.length > 0 && <TermPath courseCode={pathWeeks[0]!.courseCode} weeks={pathWeeks.map(({ weekNumber, title, input }) => ({ weekNumber, title, state: weekState(input) }))} />}
           {termId && (
-            <label className="block text-body-sm text-ink-secondary">Order topics by
+            <label className="block text-body-sm text-ink-secondary">Choose my focus by
               <select value={studyPath} disabled={savingPath || loading} onChange={(event) => void changeStudyPath(event.target.value as ProductStudyPath)}
                 className="mt-1 block min-h-11 w-full rounded border border-divider bg-paper px-3 text-body-md text-ink-primary disabled:opacity-70 sm:max-w-[300px]">
                 {pathChoices.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -288,7 +288,7 @@ export function DashboardMetricsPage() {
 
       {isAnonymous && !loading && !error && (
         <section id="explore-demo" aria-labelledby="demo-explore" className="scroll-mt-24">
-          <h2 id="demo-explore" className="text-headline-md font-bold">Explore the demo</h2>
+          <h2 id="demo-explore" className="text-headline-md font-bold">More to explore</h2>
           <p className="mt-1 text-body-sm text-ink-secondary">This is a sample student in Week 6. Nothing here needs an account.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {[

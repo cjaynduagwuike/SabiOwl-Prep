@@ -1,3 +1,4 @@
+import { Chapter } from '../components/AcademicArt'
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MathText } from '../components/MathText'
@@ -480,11 +481,10 @@ export function PracticePage() {
     const topic = topicWeeks.find((week) => week.week_number === linkedTopicWeek);
     const coursePath = `/course/${encodeURIComponent(course?.code ?? normalizedCode)}`;
     return (
-      <section className="mx-auto max-w-[680px] space-y-4">
+      <section className="practice-entry mx-auto max-w-[820px] space-y-6">
         <Link className="font-semibold text-brand-navy underline" to={session && session.index > 0 ? sessionLink(session.steps,session.index-1,session.minutes) : coursePath+'/study?week='+linkedTopicWeek}>← Back to lesson</Link>
-        <div className="rounded-lg border border-divider bg-paper p-5 sm:p-7">
-          <p className="text-label-sm font-semibold text-brand-teal">{course?.code ?? normalizedCode} · Week {linkedTopicWeek}</p>
-          <h1 className="mt-1 text-headline-lg font-bold text-ink-primary">{topic?.title ?? 'Topic practice'}</h1>
+        <Chapter label={(course?.code ?? normalizedCode)+' · Week '+linkedTopicWeek} title={topic?.title ?? 'Topic practice'} art="solid" />
+        <div className="paper-form">
           {session && <p className="mt-3 font-semibold text-badge-ink">Step {session.index+1} of {session.steps.length} · Allow about {session.step.minutes} min</p>}
           {courseStateReady && publishedQuestionCount === 0 ? <div className="note mt-5">No practice questions are available yet. <Link className="font-bold underline" to={coursePath+'/study?week='+linkedTopicWeek+'#week-outline'}>Review the outline</Link></div> : <p className="mt-3 text-body-md">Up to 5 questions. Check your reasoning before choosing how sure you feel.</p>}
           {error && <p role="alert" className="mt-3 text-body-sm text-alert-crimson">{error}</p>}
@@ -500,30 +500,22 @@ export function PracticePage() {
   }
 
   return (
-    <div className={phase.kind === "running" ? "mx-auto max-w-[840px] space-y-3 pb-20" : phase.kind === "review" ? "space-y-6 pb-24" : "space-y-4"}>
-      <nav aria-label="Practice progression" className="grid grid-cols-3 gap-1 rounded-lg border border-divider bg-paper p-1 text-center text-label-sm font-semibold sm:max-w-[520px]">
+    <div className={'practice-room '+phase.kind+' '+(phase.kind==='running'?'mx-auto max-w-[840px]':'space-y-6')}>
+      {phase.kind!=='running' && <Chapter label={course ? course.code+' · '+course.title : normalizedCode} title={phase.kind==='select'?<>Practice <em>room</em></>:<>Your practice <em>review</em></>} art={phase.kind==='select'?'solid':'arc'}>
+        {phase.kind==='select' && <p>Choose one week for a quick check, or practise across the course.</p>}
+        {phase.kind==='review' && <Link className="mt-3 inline-block text-body-sm font-semibold underline" to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}>Course outline →</Link>}
+      </Chapter>}
+      <nav aria-label="Practice progression" className="practice-steps">
         {(["Choose practice", "Answer questions", "Review answers"] as const).map((stage, index) => {
           const current = phase.kind === "select" ? 0 : phase.kind === "running" ? 1 : 2;
-          return <span key={stage} aria-current={current === index ? "step" : undefined} className={`rounded px-2 py-2 ${current === index ? "bg-brand-navy text-white" : "text-ink-muted"}`}>{stage}</span>;
+          return <span key={stage} aria-current={current===index?'step':undefined}><b>0{index+1}</b>{stage}</span>
         })}
       </nav>
 
-      <header className={`border-b border-divider ${phase.kind === "running" ? "pb-2" : phase.kind === "select" ? "pb-3" : "pb-5"}`}>
-        <p className="mb-1 flex items-center gap-1.5 text-label-sm font-semibold uppercase tracking-wide text-brand-teal">
-          <MaterialIcon name="edit_note" className="text-[17px]" />
-          Computer-based test · CBT
-        </p>
-        <div className={`flex flex-wrap justify-between gap-2 ${phase.kind === "running" ? "items-center" : "items-baseline"}`}>
-          <div>
-            <h1 className={`display-heading font-bold text-ink-primary ${phase.kind === "running" ? "text-headline-md" : "text-headline-lg tracking-headline-lg"}`}>
-              {phase.kind === "review" ? "Your practice review" : "Practice"}
-            </h1>
-            <p className={`${phase.kind === "running" ? "text-body-sm" : "mt-1 text-body-md"} text-ink-secondary`}>
-              {course ? `${course.code} · ${course.title}` : normalizedCode}
-            </p>
-          </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        {phase.kind === 'running' && <h1 className="text-headline-md font-semibold">{course?.code ?? normalizedCode} · Practice</h1>}
           {phase.kind === 'select' && selectedCourses.length > 1 && <label className="text-body-sm">Course <select className="rounded border border-divider bg-paper px-3" value={course?.code} onChange={e=>navigate('/course/'+encodeURIComponent(e.target.value)+'/cbt')}>{selectedCourses.map(c=><option key={c.id}>{c.code}</option>)}</select></label>}
-          {phase.kind !== "running" && <Link
+          {phase.kind === "select" && <Link
             to={`/course/${encodeURIComponent(course?.code ?? normalizedCode)}/blueprint`}
             target="_blank"
             rel="noopener noreferrer"
@@ -532,7 +524,6 @@ export function PracticePage() {
             Course outline
             <MaterialIcon name="arrow_forward" className="text-[16px]" />
           </Link>}
-        </div>
       </header>
 
       {courseStateReady && error && (
