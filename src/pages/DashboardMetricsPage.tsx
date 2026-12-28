@@ -7,7 +7,8 @@ import { demoCoursePath, demoReviewPath, demoSemester } from '../lib/demoSemeste
 import { demoReviewRows, featuredDemoMistake } from '../lib/demoReview'
 import { demoCourseMatrices, rankDemoRecommendations, type RankingTopic } from '../lib/demoRecommendations'
 import { loadPracticeEvidence } from '../lib/practiceEvidence'
-import { allocateCourseMinutes, balancedRecommendations } from '../lib/courseBudget'
+import { balancedRecommendations } from '../lib/courseBudget'
+import { allocateCourseMinutesByDifficulty } from '../lib/courseAllocation'
 import { setDashboardTutorContext } from '../lib/dashboardTutorContext'
 import { effectiveWeek, studiedProgress, type WeekEvidence } from '../lib/studyMetrics'
 import { loadHistoricalAocEvidence, loadStudyPath, rankStudyWeek, saveStudyPath, targetExamAssessmentId, type ProductStudyPath } from '../lib/studyFlow'
@@ -15,6 +16,7 @@ import { loadHistoricalAocEvidence, loadStudyPath, rankStudyWeek, saveStudyPath,
 import { getStudyVersion, subscribeStudyChanged } from '../lib/studyRefresh'
 import { loadStudentWeekState } from '../lib/studentWeekState'
 import { supabase } from '../lib/supabase'
+import { rpcGetCourseDifficultySummary, type CourseDifficultySummary } from '../lib/rpc'
 import { SchoolWeekPill } from '../components/SchoolWeekPill'
 import { OwlSays, TodayCard, TodaySkeleton } from '../components/today/TodayCard'
 import { TermPath } from '../components/today/TermPath'
@@ -40,6 +42,7 @@ export function DashboardMetricsPage() {
   const { selectedCourses, activeCourse, loading: coursesLoading, error: courseError } = useCourses()
   const [topics, setTopics] = useState<PageTopic[]>([])
   const [summaries, setSummaries] = useState<CourseSummary[]>([])
+  const [courseDifficulty, setCourseDifficulty] = useState<Record<string, CourseDifficultySummary | null>>({})
   const [schoolWeek, setSchoolWeek] = useState<number | null>(null)
   const [calendarInfo, setCalendarInfo] = useState<{ calendar: SchoolCalendar; today: string } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -55,7 +58,11 @@ export function DashboardMetricsPage() {
   const refreshVersion = useSyncExternalStore(subscribeStudyChanged, getStudyVersion, getStudyVersion)
   const courses = useMemo(() => selectedCourses.length ? selectedCourses : activeCourse ? [activeCourse] : [], [selectedCourses, activeCourse])
   const weeklyMinutes = Math.round((profile?.weekly_budget_hours ?? 6) * 60)
-  const courseMinutes = useMemo(() => allocateCourseMinutes(courses.map((course) => course.code), weeklyMinutes), [courses, weeklyMinutes])
+  const courseMinutes = useMemo(() => allocateCourseMinutesByDifficulty(courses.map((course) => ({
+    courseCode: course.code,
+    averageRating: courseDifficulty[course.id]?.average_rating ?? null,
+    eligibleRaters: courseDifficulty[course.id]?.eligible_raters ?? 0,
+  })), weeklyMinutes), [courses, courseDifficulty, weeklyMinutes])
   const recommendations = useMemo(() => balancedRecommendations(topics.map((topic) => ({
     ...topic, ...rankStudyWeek({ ...topic.input, path: studyPath }),
   })), courseMinutes), [topics, studyPath, courseMinutes])
@@ -103,17 +110,18 @@ export function DashboardMetricsPage() {
           setHasPreference(Boolean(preference.data))
           setTopics([])
           setSummaries([])
+          setCourseDifficulty({})
           setError(courseError)
         }
         return
       }
       const current = currentSchoolWeek(calendar.weeks, today)
       const courseIds = courses.map((course) => course.id)
-      const [student, preferences, scope, ratings, courseData] = await Promise.all([
+      const [student, preferences, scope, difficultyResults, courseData] = await Promise.all([
         loadStudentWeekState(userId, calendar.term.id, courseIds),
         supabase.from('student_study_preferences').select('*').eq('user_id', userId).eq('term_id', calendar.term.id).maybeSingle(),
         supabase.from('assessment_week_scope').select('assessment_id,course_id,week_number,question_pool').in('course_id', courseIds),
-        supabase.from('course_difficulty_ratings').select('course_id,rating').eq('user_id', userId).eq('term_id', calendar.term.id).in('course_id', courseIds),
+        Promise.all(courses.map((course) => rpcGetCourseDifficultySummary(calendar.term.id, course.id).catch(() => null))),
         Promise.all(courses.map((course) => Promise.all([
           supabase.from('blueprint_weeks').select('*').eq('course_id', course.id).eq('is_published', true).order('week_number'),
           loadPracticeEvidence(userId, course.id, { includeDemoReview: isAnonymous && course.code === demoSemester.courseCode }),
@@ -122,7 +130,7 @@ export function DashboardMetricsPage() {
       ])
       if (preferences.error) throw preferences.error
       if (scope.error) throw scope.error
-      if (ratings.error) throw ratings.error
+      const difficultyByCourse = Object.fromEntries(courses.map((course, index) => [course.id, difficultyResults[index] ?? null])) as Record<string, CourseDifficultySummary | null>
       const path = await loadStudyPath(userId, calendar.term.id, preferences.data?.study_path, Boolean(preferences.data))
       const results = courses.map((course, courseIndex) => {
         const [weeksResult, evidence, historicalAoc] = courseData[courseIndex]!
@@ -130,7 +138,7 @@ export function DashboardMetricsPage() {
         const weeks = (weeksResult.data ?? []) as BlueprintWeekRow[]
         const progress = student.progress.filter((row) => row.course_id === course.id)
         const counts = studiedProgress(weeks, progress, current)
-        const ratedDifficult = (ratings.data ?? []).some((row) => row.course_id === course.id && row.rating >= 4)
+        const ratedDifficult = (difficultyByCourse[course.id]?.personal_rating ?? 0) >= 4
         const focus = effectiveWeek(current, student.terms.find((row) => row.course_id === course.id)?.current_week_override ?? null)
         const courseScopes = (scope.data ?? []).filter((row) => row.course_id === course.id)
         const examAssessmentId = targetExamAssessmentId(calendar.assessments, courseScopes.map((row) => row.assessment_id), today, focus)
@@ -161,6 +169,7 @@ export function DashboardMetricsPage() {
       if (cancelled) return
       setStudyPath(path)
       setHasPreference(Boolean(preferences.data))
+      setCourseDifficulty(difficultyByCourse)
       setSummaries(results.map((item) => item.summary))
       setTopics(results.flatMap((item) => item.topics))
       setError(null)

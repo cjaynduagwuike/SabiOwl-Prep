@@ -125,6 +125,23 @@ export interface CourseInsightSample {
   wrong_pct: number | null;
 }
 
+export interface CourseDifficultySummary {
+  personal_rating: number | null;
+  responses: number;
+  eligible_raters: number;
+  average_rating: number | null;
+  difficult_responses: number;
+  majority_difficult: boolean | null;
+}
+
+export async function rpcGetCourseDifficultySummary(termId: string, courseId: string) {
+  const { data, error } = await callRpc('get_course_difficulty_summary', {
+    p_term_id: termId,
+    p_course_id: courseId,
+  });
+  return handleRpcResponse<CourseDifficultySummary | null>(data as CourseDifficultySummary | null, error);
+}
+
 // Temporary cast while the remaining 13 RPCs aren't declared in Database.public.Functions yet
 const callRpc = (fn: string, args?: Record<string, unknown>) =>
   (

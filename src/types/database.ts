@@ -426,6 +426,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      get_course_difficulty_summary: {
+        Args: { p_course_id: string; p_term_id: string };
+        Returns: Json;
+      };
       list_intake_cohorts: {
         Args: { p_institution_id: string };
         Returns: IntakeCohortRow[];
